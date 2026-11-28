@@ -8,7 +8,7 @@
 // Secrets criados (namespace garms):
 //   garms-redis     password
 //   garms-rabbitmq  user, password
-//   garms-eapi      REDIS_URL, RABBITMQ_URL (com os hosts internos do cluster: redis, rabbitmq)
+//   garms-eapi      REDIS_URL, RABBITMQ_URL (com os hosts internos do cluster: redis, rabbitmq), INTERNAL_API_KEY
 // O do MySQL (Azure) entra quando houver serviços com BD.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ function lerEnv(caminho) {
 }
 
 const env = lerEnv(ficheiro);
-const obrigatorias = ['REDIS_PASSWORD', 'RABBITMQ_USER', 'RABBITMQ_PASSWORD'];
+const obrigatorias = ['REDIS_PASSWORD', 'RABBITMQ_USER', 'RABBITMQ_PASSWORD', 'INTERNAL_API_KEY'];
 const emFalta = obrigatorias.filter((nome) => !env[nome]);
 if (emFalta.length) {
   console.error(`Faltam no ${ficheiro}: ${emFalta.join(', ')} (ver .env.example)`);
@@ -45,6 +45,7 @@ const secrets = {
   'garms-eapi': {
     REDIS_URL: `redis://:${cod(env.REDIS_PASSWORD)}@redis:6379/0`,
     RABBITMQ_URL: `amqp://${cod(env.RABBITMQ_USER)}:${cod(env.RABBITMQ_PASSWORD)}@rabbitmq:5672/garms`,
+    INTERNAL_API_KEY: env.INTERNAL_API_KEY,
   },
 };
 

@@ -30,6 +30,11 @@ configMapGenerator:
       - LOG_LEVEL=info
       # Um proxy à frente da EAPI (o Traefik): o IP do cliente vem em X-Forwarded-For
       - TRUST_PROXY=1
+      # Auth0: não são segredo (o client_secret da Account PAPI vai num Secret próprio)
+      - AUTH0_DOMAIN=login.garms.pt
+      - AUTH0_AUDIENCE=https://garms.pt/api
+      # Endereços internos (Services do namespace garms)
+      - ACCOUNT_PAPI_URL=http://account-papi:3004/api/v1
   - name: redis-config
     files:
       - redis/redis.conf

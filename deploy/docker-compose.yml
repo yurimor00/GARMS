@@ -22,6 +22,12 @@ services:
       # As passwords vão no URL: se tiverem caracteres especiais (@ : / #), têm de estar em URL-encoding no .env.
       REDIS_URL: redis://:${REDIS_PASSWORD:?Falta REDIS_PASSWORD no .env}@redis:6379/0
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?Falta RABBITMQ_USER no .env}:${RABBITMQ_PASSWORD:?Falta RABBITMQ_PASSWORD no .env}@rabbitmq:5672/garms
+      # Validação do access token (issuer https://<AUTH0_DOMAIN>/, audience da API «GARMS EAPI»)
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:?Falta AUTH0_DOMAIN no .env}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:?Falta AUTH0_AUDIENCE no .env}
+      # ACC-01: a Account PAPI entra no compose depois; até lá, o primeiro pedido de cada conta dá 503
+      ACCOUNT_PAPI_URL: http://account-papi:3004/api/v1
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
     ports:
       - "127.0.0.1:${EAPI_PORT:-3000}:3000"
     depends_on:

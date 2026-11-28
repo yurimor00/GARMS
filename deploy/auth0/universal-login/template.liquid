@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+  {%- auth0:head -%}
+  <title>{{ prompt.screen.texts.pageTitle }}</title>
+  <link rel="preconnect" href="https://rsms.me">
+  <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+  <style>
+    /* Tokens do Figma (Digital Wardrobe – Phase 2 Mockups) */
+    :root {
+      --brand-primary: #2f5d50;   /* brand/primary */
+      --bg-app: #faf8f5;          /* bg/app */
+      --ink-primary: #1f2623;     /* ink/primary */
+      --ink-secondary: #5e6762;   /* ink/secondary */
+      --ink-on-primary: #ffffff;  /* ink/on-primary */
+      --logo-ink: #1a1a1a;        /* logo-ink */
+      --logo-paper: #f7f6f3;      /* logo-paper */
+      --radius-sm: 10px;          /* radius/sm */
+
+      /* Painel da esquerda (desktop). Para trocar o verde, basta mudar estas 3 variáveis.
+         Alternativa clara (areia):  --panel-bg: #efe9e0; --panel-ink: #1f2623; --panel-ink-soft: #5e6762; */
+      --panel-bg: var(--brand-primary);
+      --panel-ink: #ffffff;
+      --panel-ink-soft: rgba(255, 255, 255, 0.78);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg-app);
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: var(--ink-primary);
+    }
+
+    .garms-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      min-height: 100vh;
+    }
+
+    /* ---------- Painel da marca (só desktop) ---------- */
+    .garms-panel {
+      display: none;
+      background: var(--panel-bg);
+      color: var(--panel-ink);
+      padding: 56px;
+      flex-direction: column;
+    }
+
+    .garms-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .garms-brand__icon {
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      background: var(--logo-paper);
+      color: var(--logo-ink);
+      font-weight: 600;
+      font-size: 15px;
+    }
+
+    .garms-brand__wordmark {
+      font-size: 17px;
+      letter-spacing: 0.32em;
+      font-weight: 400;
+    }
+
+    .garms-panel__content {
+      margin-top: auto;
+      margin-bottom: auto;
+      max-width: 528px;
+      padding-top: 40px;
+    }
+
+    .garms-tiles {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .garms-tiles__row {
+      display: flex;
+      gap: 14px;
+    }
+
+    .garms-tiles__row--offset { padding-left: 60px; }
+
+    .garms-tile {
+      width: 120px;
+      height: 120px;
+      border-radius: var(--radius-sm);
+      display: grid;
+      place-items: center;
+    }
+
+    .garms-tile svg { width: 70px; height: 70px; }
+
+    .garms-panel__title {
+      margin: 48px 0 0;
+      font-size: 40px;
+      line-height: 1.15;
+      font-weight: 700;
+    }
+
+    .garms-panel__text {
+      margin: 28px 0 0;
+      font-size: 15px;
+      line-height: 22px;
+      color: var(--panel-ink-soft);
+    }
+
+    /* ---------- Coluna do formulário ---------- */
+    .garms-form {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    @media (min-width: 960px) {
+      .garms-layout { grid-template-columns: 1fr 1fr; }
+      .garms-panel { display: flex; }
+
+      /* No desktop o logótipo está no painel, por isso escondemos o do widget.
+         Depende do id interno do Auth0; se mudar, remover esta regra. */
+      #prompt-logo-center { display: none; }
+    }
+
+    @media (max-width: 1180px) and (min-width: 960px) {
+      .garms-tile { width: 96px; height: 96px; }
+      .garms-tile svg { width: 56px; height: 56px; }
+      .garms-tiles__row--offset { padding-left: 40px; }
+      .garms-panel__title { font-size: 32px; }
+    }
+
+    /* Campo "Name" acrescentado no registo (prompt partial). */
+    .garms-field { margin-bottom: 16px; text-align: left; }
+    .garms-field label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+    .garms-field input {
+      width: 100%;
+      height: 52px;
+      padding: 0 16px;
+      border: 1px solid #e9e4dc;
+      border-radius: var(--radius-sm);
+      background: #ffffff;
+      font: inherit;
+      font-size: 15px;
+      color: var(--ink-primary);
+    }
+    .garms-field input::placeholder { color: #98a09b; }
+    .garms-field input:focus {
+      outline: none;
+      border-color: var(--brand-primary);
+      box-shadow: 0 0 0 1px var(--brand-primary);
+    }
+  </style>
+</head>
+<body>
+  <div class="garms-layout">
+    <aside class="garms-panel" aria-hidden="true">
+      <div class="garms-brand">
+        <span class="garms-brand__icon">G.</span>
+        <span class="garms-brand__wordmark">GARMS</span>
+      </div>
+
+      <div class="garms-panel__content">
+        <div class="garms-tiles">
+          <div class="garms-tiles__row">
+            <!-- T-shirt -->
+            <div class="garms-tile" style="background:#e1ece6">
+              <svg viewBox="0 0 70 70"><path fill="#86ab99" d="M24 12 L14 16 L6 28 L15 33 L19 27 L19 60 L51 60 L51 27 L55 33 L64 28 L56 16 L46 12 Q35 20 24 12 Z"/></svg>
+            </div>
+            <!-- Casaco -->
+            <div class="garms-tile" style="background:#f2e6d6">
+              <svg viewBox="0 0 70 70"><path fill="#c79a68" d="M25 10 L13 15 L6 46 L15 48 L19 30 L19 60 L51 60 L51 30 L55 48 L64 46 L57 15 L45 10 Q35 17 25 10 Z"/><rect x="18" y="55" width="34" height="5" fill="#b78a5a"/></svg>
+            </div>
+            <!-- Vestido -->
+            <div class="garms-tile" style="background:#fbe5dc">
+              <svg viewBox="0 0 70 70"><path fill="#de7a57" d="M28 8 L42 8 L42 22 L47 30 L56 62 L14 62 L23 30 L28 22 Z"/></svg>
+            </div>
+          </div>
+          <div class="garms-tiles__row garms-tiles__row--offset">
+            <!-- Calças -->
+            <div class="garms-tile" style="background:#e1e7f0">
+              <svg viewBox="0 0 70 70"><path fill="#2f4a73" d="M22 8 L48 8 L51 62 L39 62 L35 26 L31 62 L19 62 Z"/></svg>
+            </div>
+            <!-- Sapatilha -->
+            <div class="garms-tile" style="background:#ede7de">
+              <svg viewBox="0 0 70 70"><path fill="#ffffff" stroke="#cfc7ba" stroke-width="1.5" d="M8 46 L8 36 L22 34 L32 40 L54 44 Q62 46 62 52 L62 54 L8 54 Z"/></svg>
+            </div>
+            <!-- T-shirt escura -->
+            <div class="garms-tile" style="background:#e5e6e4">
+              <svg viewBox="0 0 70 70"><path fill="#4a504c" d="M24 12 L14 16 L6 28 L15 33 L19 27 L19 60 L51 60 L51 27 L55 33 L64 28 L56 16 L46 12 Q35 20 24 12 Z"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <h1 class="garms-panel__title">Everything you own, one tap away.</h1>
+        <p class="garms-panel__text">Organize your pieces, build outfits and get suggestions that fit the weather.</p>
+      </div>
+    </aside>
+
+    <main class="garms-form">
+      {%- auth0:widget -%}
+    </main>
+  </div>
+</body>
+</html>

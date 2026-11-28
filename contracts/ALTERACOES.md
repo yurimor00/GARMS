@@ -51,6 +51,15 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
   - **404 `NAO_ENCONTRADO` em rotas que não existem:** o mesmo código dos contratos, com a mensagem «Rota não encontrada.», em vez da página HTML do Express.
 - **Cabeçalho `X-Correlation-Id`:** todas as respostas o devolvem. Se o pedido trouxer um válido (até 100 caracteres, `[A-Za-z0-9._:-]`), é reutilizado; senão é criado um UUID. Serve para seguir um pedido nos logs de todos os serviços. Ainda não está declarado nos `.yaml`.
 
+### openapi.yaml (EAPI) 2.0.1
+
+- **Servidor da demo:** passa de `https://api.{dominio}/api/v1` para `https://{dominio}/api/v1` (ex.: `https://garms.pt/api/v1`). O frontend e a EAPI ficam no mesmo domínio e o Traefik encaminha `/` para o frontend e `/api` e `/ws` para a EAPI.
+  - **Porquê:** a app e a API ficam na mesma origem, por isso o browser não precisa de CORS; há menos um hostname no DNS e no Cloudflare Tunnel; e o URL deixa de repetir «api» (`api.garms.pt/api/v1`). Os caminhos e o resto do contrato não mudam.
+- **Audience do Auth0:** o identificador da API no Auth0 é `https://garms.pt/api`, o prefixo onde a EAPI responde, sem a versão (o audience tem de sobreviver a um `/v2`). O Auth0 não chama este URL: é só o valor que põe na claim `aud` e que a EAPI compara.
+- **Tenant do Auth0:** o `openIdConnectUrl` do esquema de segurança `auth0` deixa de usar o tenant de exemplo (`garms.eu.auth0.com`) e passa a apontar para `https://login.garms.pt`, o custom domain do tenant real `dev-zy7sl46y8cdt7ess.eu.auth0.com` (região UE). O nome do tenant foi gerado pelo Auth0: o plano gratuito não deixou criar um segundo tenant com nome escolhido.
+  - **Porquê o custom domain:** a página de login com o design do GARMS (page template e campo «Name» no registo, em `deploy/auth0/universal-login/`) só funciona com um domínio próprio. O login fica também num endereço da marca.
+  - **Consequência:** os tokens trazem `iss` = `https://login.garms.pt/`, e é esse o issuer que a EAPI valida. A Management API não funciona pelo custom domain, por isso a Account PAPI usa o domínio original do tenant (`AUTH0_MGMT_DOMAIN`).
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

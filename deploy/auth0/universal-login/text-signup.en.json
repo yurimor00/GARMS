@@ -1,0 +1,12 @@
+{
+  "signup": {
+    "pageTitle": "Create your account | GARMS",
+    "title": "Create your account",
+    "description": "Your wardrobe stays private and only you can access it.",
+    "buttonText": "Create account",
+    "emailPlaceholder": "E-mail",
+    "passwordPlaceholder": "Password",
+    "loginActionText": "",
+    "loginActionLinkText": "I already have an account"
+  }
+}

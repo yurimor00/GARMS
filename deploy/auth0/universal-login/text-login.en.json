@@ -1,0 +1,12 @@
+{
+  "login": {
+    "pageTitle": "Sign in | GARMS",
+    "title": "Welcome back",
+    "description": "Sign in to see everything you own, all in one place.",
+    "buttonText": "Sign in",
+    "emailPlaceholder": "E-mail",
+    "passwordPlaceholder": "Password",
+    "signupActionText": "New here?",
+    "signupActionLinkText": "Create an account"
+  }
+}

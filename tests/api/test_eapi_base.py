@@ -25,7 +25,8 @@ def test_EAPI_health_com_dependencias_ligadas(eapi):
 
 
 def test_EAPI_rota_inexistente_404_no_formato_erro(eapi):
-    resposta = eapi.get("/api/v1/rota-que-nao-existe")
+    # Fora do /api/v1: lá dentro, sem token, a resposta é 401 (ver test_acc01_autenticacao.py)
+    resposta = eapi.get("/rota-que-nao-existe")
     assert resposta.status == 404
     assert resposta.headers["content-type"].startswith("application/json")
     corpo = resposta.json()

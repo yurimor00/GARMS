@@ -4,7 +4,14 @@
 const NIVEIS_LOG = ['error', 'warn', 'info', 'debug'];
 
 export function lerConfig(env = process.env) {
-  const emFalta = ['REDIS_URL', 'RABBITMQ_URL'].filter((nome) => !env[nome]);
+  const emFalta = [
+    'REDIS_URL',
+    'RABBITMQ_URL',
+    'AUTH0_DOMAIN',
+    'AUTH0_AUDIENCE',
+    'ACCOUNT_PAPI_URL',
+    'INTERNAL_API_KEY',
+  ].filter((nome) => !env[nome]);
   if (emFalta.length) {
     throw new Error(`Faltam variáveis de ambiente: ${emFalta.join(', ')} (ver .env.example)`);
   }
@@ -12,6 +19,12 @@ export function lerConfig(env = process.env) {
   const nivelLog = env.LOG_LEVEL ?? 'info';
   if (!NIVEIS_LOG.includes(nivelLog)) {
     throw new Error(`LOG_LEVEL inválido: ${nivelLog} (usar ${NIVEIS_LOG.join(', ')})`);
+  }
+
+  // Só o domínio (ex.: login.garms.pt): o issuer é https://<domínio>/
+  const auth0Dominio = env.AUTH0_DOMAIN.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  if (!/^[a-z0-9.-]+$/i.test(auth0Dominio)) {
+    throw new Error(`AUTH0_DOMAIN inválido: "${env.AUTH0_DOMAIN}" (ex.: login.garms.pt)`);
   }
 
   // Só PORT. Não usar <SERVICO>_PORT: o Kubernetes injeta variáveis com esse nome para cada Service
@@ -23,6 +36,10 @@ export function lerConfig(env = process.env) {
     nivelLog,
     redisUrl: env.REDIS_URL,
     rabbitmqUrl: env.RABBITMQ_URL,
+    auth0Dominio,
+    auth0Audience: env.AUTH0_AUDIENCE,
+    accountPapiUrl: env.ACCOUNT_PAPI_URL,
+    chaveInterna: env.INTERNAL_API_KEY,
     // Atrás do Traefik (e do Cloudflare) o IP do cliente vem em X-Forwarded-For.
     // Só confiar nesse cabeçalho quando há mesmo um proxy à frente (no cluster), senão pode ser falsificado.
     trustProxy: env.TRUST_PROXY ? inteiro(env.TRUST_PROXY, 0, 'TRUST_PROXY', 0, 10) : false,

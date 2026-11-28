@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.1
+  version: 2.0.2
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -78,6 +78,8 @@ paths:
               example:
                 codigo: EMAIL_JA_REGISTADO
                 mensagem: Já existe uma conta com este email. Entre com o método que usou da primeira vez.
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     patch:
       operationId: updateMe
       summary: Alterar o nome
@@ -108,6 +110,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     delete:
       operationId: deleteMe
       summary: Eliminar a conta e todos os dados
@@ -142,6 +146,8 @@ paths:
               example:
                 codigo: AUTH_INDISPONIVEL
                 mensagem: Não foi possível eliminar a conta. Tente daqui a pouco.
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /me/avatar:
     put:
       operationId: updateAvatar
@@ -187,6 +193,8 @@ paths:
               example:
                 codigo: FORMATO_INVALIDO
                 mensagem: Formato não suportado
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /me/location:
     put:
       operationId: updateLocation
@@ -223,6 +231,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /me/preferences:
     get:
       operationId: getPreferences
@@ -244,6 +254,8 @@ paths:
                 $ref: '#/components/schemas/PreferenciasVista'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     put:
       operationId: putPreferences
       summary: Guardar as preferências de estilo
@@ -274,6 +286,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /me/notifications:
     put:
       operationId: updateNotifications
@@ -303,6 +317,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /me/export:
     get:
       operationId: exportMyData
@@ -329,6 +345,8 @@ paths:
                 example: attachment; filename="digital-wardrobe-7.json"
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /catalog:
     get:
       operationId: getCatalog
@@ -350,6 +368,8 @@ paths:
                 $ref: '#/components/schemas/Catalogo'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /pieces:
     get:
       operationId: listPieces
@@ -432,6 +452,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     post:
       operationId: createPiece
       summary: Guardar a peça (passo 3 de 3)
@@ -476,6 +498,8 @@ paths:
                 mensagem: A foto não existe ou não é do utilizador
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /pieces/{idPeca}:
     parameters:
     - name: idPeca
@@ -507,6 +531,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     patch:
       operationId: updatePiece
       summary: Editar a peça
@@ -544,6 +570,8 @@ paths:
           $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     delete:
       operationId: deletePiece
       summary: Eliminar a peça
@@ -564,6 +592,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /pieces/{idPeca}/favourite:
     parameters:
     - name: idPeca
@@ -603,6 +633,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /photos:
     post:
       operationId: uploadPhoto
@@ -648,6 +680,8 @@ paths:
               example:
                 codigo: FORMATO_INVALIDO
                 mensagem: Formato não suportado
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /outfits:
     get:
       operationId: listOutfits
@@ -710,6 +744,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     post:
       operationId: createOutfit
       summary: Criar conjunto
@@ -763,6 +799,8 @@ paths:
                 mensagem: Uma das peças não é do utilizador
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /outfits/{idConjunto}:
     parameters:
     - name: idConjunto
@@ -790,6 +828,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     patch:
       operationId: updateOutfit
       summary: Editar conjunto
@@ -822,6 +862,8 @@ paths:
           $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     delete:
       operationId: deleteOutfit
       summary: Eliminar conjunto
@@ -842,6 +884,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /outfits/{idConjunto}/favourite:
     parameters:
     - name: idConjunto
@@ -881,6 +925,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /today:
     get:
       operationId: getToday
@@ -1024,6 +1070,8 @@ paths:
               example:
                 codigo: SUGESTAO_FECHADA
                 mensagem: A sugestão já foi aceite ou trocada
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /weather:
     get:
       operationId: getWeather
@@ -1209,6 +1257,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     post:
       operationId: createWearLog
       summary: Registar o conjunto usado num dia
@@ -1244,6 +1294,8 @@ paths:
           $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /wear-logs/{idRegistoUso}:
     parameters:
     - name: idRegistoUso
@@ -1275,6 +1327,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /wear-logs/stats:
     get:
       operationId: getWearStats
@@ -1316,6 +1370,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /calendar/events:
     get:
       operationId: listEvents
@@ -1364,6 +1420,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     post:
       operationId: createEvent
       summary: Criar evento
@@ -1415,6 +1473,8 @@ paths:
                 mensagem: O conjunto não é do utilizador
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /calendar/events/{idEvento}:
     parameters:
     - name: idEvento
@@ -1458,6 +1518,8 @@ paths:
           $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     delete:
       operationId: deleteEvent
       summary: Eliminar o evento
@@ -1472,6 +1534,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
 components:
   securitySchemes:
     auth0:
@@ -2522,6 +2586,15 @@ components:
             campos:
             - campo: nome
               erro: máximo 45 caracteres
+    ServicoIndisponivel:
+      description: Não foi possível validar a sessão (o Auth0 não respondeu) ou, no primeiro pedido de uma conta, a Account PAPI não respondeu (ACC-01). A app pode tentar outra vez; não é motivo para voltar ao login
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+          example:
+            codigo: SERVICO_INDISPONIVEL
+            mensagem: Não foi possível validar a sessão. Tente daqui a pouco.
     DemasiadosPedidos:
       description: Demasiados pedidos (rate limiting da EAPI)
       content:

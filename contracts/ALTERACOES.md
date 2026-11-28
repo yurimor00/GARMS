@@ -63,7 +63,9 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
 ### EAPI: autenticação do `/api/v1` (ACC-01)
 
 - **401 antes do 404:** sem token válido, qualquer caminho dentro do `/api/v1` responde 401 `NAO_AUTENTICADO`, mesmo os que não existem. Assim, quem não tem sessão não consegue descobrir que rotas existem. Com sessão, uma rota que não existe continua a dar 404 `NAO_ENCONTRADO`.
-- **503 `SERVICO_INDISPONIVEL` em qualquer rota autenticada:** aparece quando a EAPI não consegue validar o token (o JWKS do Auth0 não responde) ou, no primeiro pedido de uma conta, quando a Account PAPI não responde (ACC-01). Os contratos só preveem 401 e 409 no `GET /me`. Ainda não está declarado nos `.yaml`.
+- **503 `SERVICO_INDISPONIVEL` em qualquer rota autenticada:** aparece quando a EAPI não consegue validar o token (o JWKS do Auth0 não responde) ou, no primeiro pedido de uma conta, quando a Account PAPI não responde (ACC-01). Antes, o contrato só previa 401 e 409 no `GET /me`.
+  - **No `openapi.yaml` 2.0.2:** nova resposta reutilizável `ServicoIndisponivel`, referenciada nas 32 operações autenticadas que ainda não tinham 503. O webhook de alertas fica de fora, porque usa assinatura e não token.
+  - **Operações que já tinham um 503 próprio:** `GET /today`, `POST /today/shuffle`, `GET /weather` e `GET /locations` mantêm a descrição que tinham (Recommendation Service ou meteorologia indisponível). Nestas, o 503 também pode vir da autenticação, com o código `SERVICO_INDISPONIVEL` em vez de `METEO_INDISPONIVEL`.
 - **Nome por omissão no ACC-01:** se o token não trouxer `https://garms/name`, a EAPI usa a parte do email antes do `@` (o `nome` é obrigatório em `ContaResolver`) e corta-o aos 45 caracteres.
 - **Cabeçalho `WWW-Authenticate`:** os 401 de token levam `WWW-Authenticate: Bearer …` (RFC 6750). Não está declarado nos `.yaml`.
 

@@ -1,0 +1,5 @@
+{
+  "signup": {
+    "form-content-start": "<div class=\"garms-field\"><label for=\"ulp-name\">Name</label><input type=\"text\" id=\"ulp-name\" name=\"ulp-name\" placeholder=\"Your name\" autocomplete=\"name\" required minlength=\"1\" maxlength=\"45\"></div>"
+  }
+}

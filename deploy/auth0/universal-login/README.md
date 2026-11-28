@@ -66,7 +66,19 @@ Depois, criar a Action em Actions → Library → Create Action → «Pre User R
 
 A Action pós-login (claims `https://garms/*`) deve preencher `https://garms/name` com `event.user.user_metadata.name ?? event.user.name`. Assim, quem se regista por email fica com o nome que escreveu e quem entra com o Google fica com o nome do Google.
 
-**7. Testar:** em Branding → Universal Login, o botão **Try** abre a página de login real. Estreitar a janela (menos de 960px) para ver a versão mobile.
+**7. Testar:** o dashboard já não tem o botão «Try». Abrir a página real no browser, com o `client_id` da aplicação «GARMS Web» (é público):
+
+```
+https://login.garms.pt/authorize?client_id=<AUTH0_SPA_CLIENT_ID>&response_type=code&redirect_uri=https%3A%2F%2Fgarms.pt&audience=https%3A%2F%2Fgarms.pt%2Fapi&scope=openid%20profile%20email&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256
+```
+
+- **Registo:** acrescentar `&screen_hint=signup` ao fim do URL.
+- **Versão mobile:** estreitar a janela (menos de 960px).
+- **Porquê `redirect_uri=https://garms.pt`:** com `localhost`, o Auth0 mostra sempre o ecrã de consentimento.
+- **Depois do login:** o browser volta para `https://garms.pt/?code=...`. Enquanto não houver frontend, essa página dá erro, e é normal: o login funcionou.
+- **Confirmar o nome:** depois de um registo, em User Management → Users, o utilizador deve ter `user_metadata.name`.
+
+Em Branding → Universal Login, as opções «No-code customizations» e «Pro-code customizations» não são precisas. O editor no-code é o mesmo tema do `theme.json`, por isso guardar lá escreve por cima dele. O pro-code (ACUL) substitui o page template e os partials, por isso não se ativa.
 
 **8. Frontend:** com o custom domain ativo, o `AUTH0_DOMAIN` do SPA passa a ser o domínio próprio (ex.: `login.garms.pt`), senão a página personalizada não aparece.
 

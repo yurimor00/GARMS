@@ -60,6 +60,13 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
   - **Porquê o custom domain:** a página de login com o design do GARMS (page template e campo «Name» no registo, em `deploy/auth0/universal-login/`) só funciona com um domínio próprio. O login fica também num endereço da marca.
   - **Consequência:** os tokens trazem `iss` = `https://login.garms.pt/`, e é esse o issuer que a EAPI valida. A Management API não funciona pelo custom domain, por isso a Account PAPI usa o domínio original do tenant (`AUTH0_MGMT_DOMAIN`).
 
+### EAPI: autenticação do `/api/v1` (ACC-01)
+
+- **401 antes do 404:** sem token válido, qualquer caminho dentro do `/api/v1` responde 401 `NAO_AUTENTICADO`, mesmo os que não existem. Assim, quem não tem sessão não consegue descobrir que rotas existem. Com sessão, uma rota que não existe continua a dar 404 `NAO_ENCONTRADO`.
+- **503 `SERVICO_INDISPONIVEL` em qualquer rota autenticada:** aparece quando a EAPI não consegue validar o token (o JWKS do Auth0 não responde) ou, no primeiro pedido de uma conta, quando a Account PAPI não responde (ACC-01). Os contratos só preveem 401 e 409 no `GET /me`. Ainda não está declarado nos `.yaml`.
+- **Nome por omissão no ACC-01:** se o token não trouxer `https://garms/name`, a EAPI usa a parte do email antes do `@` (o `nome` é obrigatório em `ContaResolver`) e corta-o aos 45 caracteres.
+- **Cabeçalho `WWW-Authenticate`:** os 401 de token levam `WWW-Authenticate: Bearer …` (RFC 6750). Não está declarado nos `.yaml`.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

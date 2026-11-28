@@ -73,6 +73,9 @@ jobs:
           RABBITMQ_USER=garms
           RABBITMQ_PASSWORD=$(gerar)
           REDIS_PASSWORD=$(gerar)
+          INTERNAL_API_KEY=$(gerar)
+          AUTH0_DOMAIN=login.garms.pt
+          AUTH0_AUDIENCE=https://garms.pt/api
           LOG_LEVEL=debug
           EOF
 
@@ -93,6 +96,14 @@ jobs:
         run: pytest
         env:
           EAPI_URL: http://localhost:3000
+          # Token real de um utilizador de teste (GARMS Testes). Sem estes secrets no repositório,
+          # os testes que precisam de token são saltados; os de 401 correm sempre.
+          AUTH0_DOMAIN: login.garms.pt
+          AUTH0_AUDIENCE: https://garms.pt/api
+          AUTH0_TEST_CLIENT_ID: ${{ secrets.AUTH0_TEST_CLIENT_ID }}
+          AUTH0_TEST_CLIENT_SECRET: ${{ secrets.AUTH0_TEST_CLIENT_SECRET }}
+          TEST_USER1_EMAIL: teste1@garms.pt
+          TEST_USER1_PASSWORD: ${{ secrets.TEST_USER1_PASSWORD }}
 
       - name: Logs dos containers (se falhar)
         if: failure()

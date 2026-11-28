@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.0
+  version: 2.0.1
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -22,12 +22,12 @@ info:
 
     **Tempo real (SUG-06, fora do âmbito do OpenAPI):** WebSocket em `/ws`, com o access token do Auth0 no handshake (`auth.token`). Cada utilizador fica na sala `user:{idUtilizador}` e recebe `suggestion:updated` e, se tiver notificações ativas, `weather:alert`. A app só recebe; todas as ações são REST. Os eventos do broker estão na folha de endpoints (separador «Eventos e WebSocket»).
 servers:
-- url: https://api.{dominio}/api/v1
-  description: Demo (atrás do Traefik e do Cloudflare Tunnel, só HTTPS)
+- url: https://{dominio}/api/v1
+  description: Demo (atrás do Traefik e do Cloudflare Tunnel, só HTTPS). Mesmo domínio do frontend; o Traefik encaminha `/api` e `/ws` para a EAPI
   variables:
     dominio:
       default: garms.pt
-      description: Domínio registado (a confirmar)
+      description: Domínio registado
 - url: http://localhost:3000/api/v1
   description: Desenvolvimento local
 security:
@@ -1476,9 +1476,9 @@ components:
   securitySchemes:
     auth0:
       type: openIdConnect
-      openIdConnectUrl: https://garms.eu.auth0.com/.well-known/openid-configuration
+      openIdConnectUrl: https://login.garms.pt/.well-known/openid-configuration
       description: |-
-        Access token (JWT RS256) emitido pelo Auth0 com `audience` = identificador da API do GARMS. A app obtém-no com o Authorization Code Flow com PKCE e envia-o em `Authorization: Bearer`. O URL acima usa o nome de tenant `garms` como exemplo: trocar pelo tenant real.
+        Access token (JWT RS256) emitido pelo Auth0 com `iss` = `https://login.garms.pt/` (custom domain do tenant de desenvolvimento `dev-zy7sl46y8cdt7ess.eu.auth0.com`, região UE) e `audience` = `https://garms.pt/api`, o identificador da API «GARMS EAPI» no Auth0. A app obtém-no com o Authorization Code Flow com PKCE e envia-o em `Authorization: Bearer`.
     assinaturaWebhook:
       type: apiKey
       in: header

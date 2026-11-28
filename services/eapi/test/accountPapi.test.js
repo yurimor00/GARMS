@@ -1,0 +1,85 @@
+// Cliente da Account PAPI: POST /accounts (ACC-01), contra um servidor local que faz de PAPI.
+import express from 'express';
+import { afterEach, describe, expect, it } from 'vitest';
+import { comCorrelationId } from '@garms/common';
+import { criarClienteAccountPapi } from '../src/accountPapi.js';
+
+const CONTA = { authSub: 'auth0|teste1', nome: 'Teste Um', email: 'teste1@garms.pt' };
+let servidor;
+
+// Arranca uma "Account PAPI" que responde o que o teste quiser e guarda o último pedido
+async function papiFalsa(responder) {
+  const recebido = {};
+  const app = express();
+  app.use(express.json());
+  app.post('/api/v1/accounts', (req, res) => {
+    recebido.cabecalhos = req.headers;
+    recebido.corpo = req.body;
+    responder(res);
+  });
+  await new Promise((resolve) => {
+    servidor = app.listen(0, '127.0.0.1', resolve);
+  });
+  const url = `http://127.0.0.1:${servidor.address().port}/api/v1`;
+  return { recebido, cliente: criarClienteAccountPapi({ url, chaveInterna: 'chave-de-teste', timeoutMs: 500 }) };
+}
+
+afterEach(
+  () =>
+    new Promise((resolve) => {
+      if (!servidor) return resolve();
+      servidor.closeAllConnections(); // o teste do timeout deixa um pedido pendurado
+      servidor.close(resolve);
+      servidor = undefined;
+    }),
+);
+
+describe('Account PAPI: resolverConta (POST /accounts)', () => {
+  it.each([200, 201])('%i: devolve o idUtilizador', async (estado) => {
+    const { cliente } = await papiFalsa((res) => res.status(estado).json({ idUtilizador: 7, nome: 'Teste Um' }));
+    expect(await cliente.resolverConta(CONTA)).toBe(7);
+  });
+
+  it('envia a chave interna, o correlationId e os dados do token', async () => {
+    const { cliente, recebido } = await papiFalsa((res) => res.status(201).json({ idUtilizador: 7 }));
+    await comCorrelationId('pedido-123', () => cliente.resolverConta(CONTA));
+    expect(recebido.cabecalhos['x-internal-api-key']).toBe('chave-de-teste');
+    expect(recebido.cabecalhos['x-correlation-id']).toBe('pedido-123');
+    expect(recebido.corpo).toEqual(CONTA);
+  });
+
+  it('409: EMAIL_JA_REGISTADO com a mensagem da PAPI', async () => {
+    const { cliente } = await papiFalsa((res) =>
+      res.status(409).json({ codigo: 'EMAIL_JA_REGISTADO', mensagem: 'Já existe uma conta com este email.' }),
+    );
+    await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({
+      estado: 409,
+      codigo: 'EMAIL_JA_REGISTADO',
+      message: 'Já existe uma conta com este email.',
+    });
+  });
+
+  it.each([
+    ['401 (chave interna errada)', (res) => res.status(401).json({ codigo: 'NAO_AUTORIZADO', mensagem: 'x' })],
+    ['422 (dados inválidos)', (res) => res.status(422).json({ codigo: 'VALIDACAO', mensagem: 'x' })],
+    ['500', (res) => res.status(500).send('erro')],
+    ['200 sem idUtilizador', (res) => res.status(200).json({ nome: 'x' })],
+  ])('%s: 503 SERVICO_INDISPONIVEL, com a causa para o log', async (_, responder) => {
+    const { cliente } = await papiFalsa(responder);
+    await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({
+      estado: 503,
+      codigo: 'SERVICO_INDISPONIVEL',
+      causa: expect.any(String),
+    });
+  });
+
+  it('PAPI que não responde a tempo: 503', async () => {
+    const { cliente } = await papiFalsa(() => {}); // nunca responde
+    await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({ estado: 503 });
+  });
+
+  it('PAPI desligada: 503', async () => {
+    const cliente = criarClienteAccountPapi({ url: 'http://127.0.0.1:9/api/v1', chaveInterna: 'x', timeoutMs: 500 });
+    await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({ estado: 503 });
+  });
+});

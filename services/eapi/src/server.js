@@ -4,8 +4,11 @@
 import { readFileSync } from 'node:fs';
 import { createClient } from 'redis';
 import { criarLogger, criarLigacaoRabbit } from '@garms/common';
+import { criarClienteAccountPapi } from './accountPapi.js';
 import { criarApp, SERVICO } from './app.js';
+import { validarToken } from './auth.js';
 import { lerConfig } from './config.js';
+import { criarCacheUtilizadores, resolverUtilizador } from './utilizador.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -33,8 +36,18 @@ redis.connect().catch(() => {}); // as falhas já são registadas no evento "err
 // RabbitMQ: a EAPI vai consumir recommendation.ready e weather.alert (WebSocket)
 const rabbit = criarLigacaoRabbit({ url: config.rabbitmqUrl, logger, nomeLigacao: SERVICO });
 
+// Autenticação de todo o /api/v1: token do Auth0 → sub → idUtilizador (ACC-01)
+const autenticar = [
+  validarToken({ dominio: config.auth0Dominio, audience: config.auth0Audience, logger }),
+  resolverUtilizador({
+    cache: criarCacheUtilizadores(redis, { logger }),
+    accountPapi: criarClienteAccountPapi({ url: config.accountPapiUrl, chaveInterna: config.chaveInterna }),
+  }),
+];
+
 const app = criarApp({
   logger,
+  autenticar,
   versao,
   trustProxy: config.trustProxy,
   verificacoes: {

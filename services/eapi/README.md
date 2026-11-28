@@ -7,8 +7,32 @@ Experience API: única porta pública. Valida o access token do Auth0, rate limi
 
 ## Estado
 
-Esqueleto: arranque, ligações ao Redis e ao RabbitMQ, health checks, logs, `correlationId` e erros no formato `Erro`.
-Ainda **não** tem a validação do token do Auth0, o rate limiting nem as rotas do contrato.
+Arranque, ligações ao Redis e ao RabbitMQ, health checks, logs, `correlationId`, erros no formato `Erro`
+e a **autenticação de todo o `/api/v1`** (token do Auth0 e ACC-01).
+Ainda **não** tem o rate limiting nem as rotas do contrato (`/me`, `/pieces`, …).
+
+## Autenticação (`/api/v1`)
+
+Cada pedido passa por dois middlewares, por esta ordem:
+
+1. **`validarToken`** ([src/auth.js](src/auth.js)): valida o access token com `express-oauth2-jwt-bearer`.
+   Só RS256, chaves do JWKS de `https://<AUTH0_DOMAIN>/.well-known/jwks.json`, `iss` = `https://<AUTH0_DOMAIN>/`
+   e `aud` = `AUTH0_AUDIENCE`.
+   - **Sem token ou com um token inválido:** 401 `NAO_AUTENTICADO`, com o cabeçalho `WWW-Authenticate`.
+     Também numa rota que não existe, para não se revelar o que existe.
+   - **Token expirado:** a mensagem é «Sessão expirada.».
+   - **JWKS do Auth0 inacessível:** 503 `SERVICO_INDISPONIVEL`, para a app tentar outra vez em vez de voltar ao login.
+2. **`resolverUtilizador`** ([src/utilizador.js](src/utilizador.js), **ACC-01**): converte o `sub` no `idUtilizador`.
+   - **Cache:** procura `eapi:utilizador:<sub>` no Redis (TTL de 6 h).
+   - **Primeiro pedido de uma conta:** chama `POST /accounts` da Account PAPI com `authSub`, `nome` e `email` das claims
+     `https://garms/*`, e guarda o resultado na cache. Se o token não tiver nome, usa a parte do email antes do `@`.
+   - **Redis em baixo:** a EAPI continua a funcionar, só perde a cache.
+   - **Erros:** 409 `EMAIL_JA_REGISTADO` (o email já pertence a outra conta); 503 se a Account PAPI falhar;
+     401 se o token não tiver a claim de email (falta a Action post-login).
+   - **Depois:** `req.idUtilizador` fica disponível para as rotas, que o enviam às PAPIs em `X-User-Id`.
+
+Os health checks ficam fora do `/api/v1` e não pedem token. A validação nunca se desliga: os testes unitários usam
+um JWKS local ([test/auth.helpers.js](test/auth.helpers.js)) e os de API um token real de um utilizador de teste.
 
 ## Correr
 
@@ -25,6 +49,10 @@ No Docker a porta fica em `127.0.0.1:3000` (`EAPI_PORT` no `.env` muda a porta p
 | --- | --- | --- |
 | `REDIS_URL` | Sim | Cache partilhada (rate limiting, `sub` → `idUtilizador`, catálogo) |
 | `RABBITMQ_URL` | Sim | Eventos (`recommendation.ready`, `weather.alert` para o WebSocket) |
+| `AUTH0_DOMAIN` | Sim | Domínio do login (`login.garms.pt`). O issuer dos tokens é `https://<AUTH0_DOMAIN>/` |
+| `AUTH0_AUDIENCE` | Sim | Identificador da API «GARMS EAPI» no Auth0 (`https://garms.pt/api`) |
+| `ACCOUNT_PAPI_URL` | Sim | Account PAPI, para o ACC-01 (`http://account-papi:3004/api/v1` no compose e no cluster) |
+| `INTERNAL_API_KEY` | Sim | Chave enviada em `X-Internal-Api-Key` aos serviços internos (segredo) |
 | `PORT` | Não (3000) | Porta onde a EAPI escuta. **Não** usar `EAPI_PORT`: o Kubernetes injeta essa variável (`tcp://IP:porta`) para o Service `eapi` |
 | `LOG_LEVEL` | Não (`info`) | `error`, `warn`, `info` ou `debug` |
 | `TRUST_PROXY` | Não | Número de proxies à frente (1 no cluster, atrás do Traefik); vazio em local |
@@ -48,7 +76,10 @@ src/
   server.js   arranque: config, ligações, listen, encerramento limpo (sem testes unitários: coberto pelos testes de API)
   app.js      monta o Express (middlewares, rotas, erros); recebe as dependências, por isso é testável
   config.js   lê e valida as variáveis de ambiente
-test/         Vitest + supertest
+  auth.js     validação do access token do Auth0
+  utilizador.js  ACC-01: sub → idUtilizador (cache no Redis + Account PAPI)
+  accountPapi.js cliente da Account PAPI (POST /accounts)
+test/         Vitest + supertest (auth.helpers.js: chaves e JWKS de teste)
 Dockerfile    build a partir da raiz do repositório
 ```
 

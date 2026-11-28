@@ -14,12 +14,18 @@ export const SERVICO = 'eapi';
 /**
  * @param {{
  *   logger: import('pino').Logger,
+ *   autenticar: import('express').RequestHandler[],
  *   versao?: string,
  *   verificacoes?: Record<string, () => Promise<unknown>>,
  *   trustProxy?: number | false,
  * }} opcoes
+ *   autenticar: validação do token e resolução do utilizador (ACC-01), aplicadas a todo o /api/v1.
+ *   É obrigatório: a EAPI não arranca com a API sem autenticação.
  */
-export function criarApp({ logger, versao, verificacoes = {}, trustProxy = false }) {
+export function criarApp({ logger, autenticar, versao, verificacoes = {}, trustProxy = false }) {
+  if (!Array.isArray(autenticar) || autenticar.length === 0) {
+    throw new Error('criarApp: falta a autenticação do /api/v1');
+  }
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
@@ -31,9 +37,12 @@ export function criarApp({ logger, versao, verificacoes = {}, trustProxy = false
 
   app.use(rotasHealth({ servico: SERVICO, versao, verificacoes, logger }));
 
-  // API pública (contracts/openapi.yaml). As rotas entram aqui, por episódio:
-  // validação do token do Auth0 e rate limiting primeiro, depois /me, /pieces, /outfits, /today, ...
+  // API pública (contracts/openapi.yaml). Todo o /api/v1 exige o access token do Auth0:
+  // sem token, até uma rota que não existe responde 401 (não se revela o que existe).
+  // As rotas entram depois da autenticação, por episódio: /me, /pieces, /outfits, /today, ...
+  // O webhook de alertas (assinatura própria, não token) vai entrar antes deste router.
   const api = express.Router();
+  api.use(...autenticar);
   app.use('/api/v1', api);
 
   app.use(rotaInexistente());

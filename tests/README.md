@@ -3,11 +3,11 @@
 | Tipo | Onde | Ferramenta | Corre na CI |
 | --- | --- | --- | --- |
 | Unitários | `packages/*/test/`, `services/*/test/` | Vitest (+ supertest), cobertura v8 | Sim, em cada PR |
-| API | `tests/api/` | pytest + Playwright (`APIRequestContext`), relatório `pytest-html` | Sim, em cada PR (contra a EAPI no compose) |
+| API | `tests/api/` | pytest + Playwright (`APIRequestContext`), relatório `pytest-html` | Sim, em cada PR (contra a EAPI e a User SAPI no compose, com o MySQL real) |
 | E2E | `tests/e2e/` | Playwright (`pytest-playwright`), fluxos dos episódios principais | Ainda não há testes |
 
 Nomes com o código do endpoint ou da US: `test_PER01_nome_demasiado_longo`. O comportamento comum da EAPI
-(health checks, formato `Erro`, `correlationId`) usa o prefixo `test_EAPI_`.
+(health checks, formato `Erro`, `correlationId`) usa o prefixo `test_EAPI_`; o da User SAPI, `test_USERSAPI_`.
 
 ## Unitários (na raiz do repositório)
 
@@ -33,6 +33,18 @@ cd tests
 .venv/Scripts/python -m pytest              # relatório em tests/reports/api.html
 $env:EAPI_URL="http://localhost:3000"       # outro endereço, se for preciso
 ```
+
+Os testes da User SAPI (`api/test_user_sapi.py`) chamam-na diretamente, com a chave interna. Sem
+`INTERNAL_API_KEY` no ambiente, são saltados. Com a User SAPI no compose (`up -d user-sapi`, que levanta o MySQL):
+
+```powershell
+cd tests
+$env:INTERNAL_API_KEY = (Select-String -Path ../.env -Pattern '^INTERNAL_API_KEY=(.*)').Matches[0].Groups[1].Value
+.venv/Scripts/python -m pytest
+```
+
+Cada teste cria utilizadores com um `authSub` aleatório (`teste|pytest-…`). Ainda não são apagados: falta o
+`DELETE /users/{id}` (SCRUM-99). Na CI, a BD é descartada no fim.
 
 Os testes de API não precisam de browser: o Playwright só faz os pedidos HTTP. Os testes E2E vão precisar de
 `playwright install chromium`. O estado de login (`storageState`) não vai para o Git.

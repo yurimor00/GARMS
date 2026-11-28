@@ -2,6 +2,10 @@
 
 Os testes chamam a EAPI a correr (no compose, no cluster ou em `npm run dev:eapi`).
 Endereço em EAPI_URL (por omissão http://localhost:3000).
+
+Os testes de integração da User SAPI chamam-na diretamente (só existe na rede interna; no compose
+a porta fica em 127.0.0.1). Precisam de USER_SAPI_URL (por omissão http://localhost:3001/api/v1)
+e de INTERNAL_API_KEY; sem a chave, são saltados.
 """
 
 import os
@@ -10,6 +14,7 @@ import pytest
 from playwright.sync_api import APIRequestContext, Playwright
 
 EAPI_URL = os.environ.get("EAPI_URL", "http://localhost:3000")
+USER_SAPI_URL = os.environ.get("USER_SAPI_URL", "http://localhost:3001/api/v1").rstrip("/")
 
 # Fluxo de teste do Auth0 (aplicação «GARMS Testes», grant Password): token real de um utilizador
 # de teste, validado pela EAPI como outro qualquer. Nunca se desliga a validação do token.
@@ -22,6 +27,17 @@ CREDENCIAIS_TESTE = ("AUTH0_TEST_CLIENT_ID", "AUTH0_TEST_CLIENT_SECRET", "TEST_U
 def eapi(playwright: Playwright) -> APIRequestContext:
     """Cliente HTTP para a EAPI (não abre browser nenhum)."""
     contexto = playwright.request.new_context(base_url=EAPI_URL)
+    yield contexto
+    contexto.dispose()
+
+
+@pytest.fixture(scope="session")
+def user_sapi(playwright: Playwright) -> APIRequestContext:
+    """Cliente HTTP para a User SAPI, já com a X-Internal-Api-Key. Os testes usam f"{USER_SAPI_URL}/users"."""
+    chave = os.environ.get("INTERNAL_API_KEY")
+    if not chave:
+        pytest.skip("sem INTERNAL_API_KEY: os testes da User SAPI precisam da chave interna")
+    contexto = playwright.request.new_context(extra_http_headers={"X-Internal-Api-Key": chave})
     yield contexto
     contexto.dispose()
 

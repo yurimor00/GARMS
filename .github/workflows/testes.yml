@@ -1,7 +1,7 @@
 # Testes em cada pull request para a main (e em cada merge).
 # - unitarios: Vitest com cobertura, em todos os workspaces (packages/* e services/*).
-# - api: levanta Redis, RabbitMQ e EAPI com o mesmo docker-compose do ambiente local
-#        e corre os testes pytest (tests/api) contra a EAPI.
+# - api: levanta Redis, RabbitMQ, EAPI, MySQL e User SAPI com o mesmo docker-compose do ambiente local
+#        e corre os testes pytest (tests/api) contra a EAPI e contra a User SAPI (integração com o MySQL real).
 # Os relatórios (cobertura e pytest-html) ficam como artefactos da execução: evidência para o relatório.
 
 name: Testes
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@v4
 
       # Valores só para a CI (descartáveis). O compose valida todas as variáveis obrigatórias,
-      # mesmo as dos serviços que aqui não arrancam (MySQL, túnel).
+      # mesmo as dos serviços que aqui não arrancam (túnel).
       - name: Criar ci.env
         run: |
           gerar() { openssl rand -hex 16; }
@@ -79,8 +79,10 @@ jobs:
           LOG_LEVEL=debug
           EOF
 
-      - name: Levantar Redis, RabbitMQ e EAPI
-        run: $COMPOSE up -d --build --wait --wait-timeout 180 redis rabbitmq rabbitmq-init eapi
+      # O MySQL corre as migrações e os seeds no primeiro arranque (~40 s); a User SAPI só fica
+      # "healthy" depois de o /health conseguir o SELECT 1.
+      - name: Levantar Redis, RabbitMQ, EAPI, MySQL e User SAPI
+        run: $COMPOSE up -d --build --wait --wait-timeout 240 redis rabbitmq rabbitmq-init eapi mysql user-sapi
 
       - uses: actions/setup-python@v5
         with:
@@ -93,9 +95,13 @@ jobs:
 
       - name: Testes de API
         working-directory: tests
-        run: pytest
+        # A chave interna é a gerada no ci.env (descartável): os testes da User SAPI chamam-na diretamente
+        run: |
+          export INTERNAL_API_KEY="$(grep '^INTERNAL_API_KEY=' ../ci.env | cut -d= -f2-)"
+          pytest
         env:
           EAPI_URL: http://localhost:3000
+          USER_SAPI_URL: http://localhost:3001/api/v1
           # Token real de um utilizador de teste (GARMS Testes). Sem estes secrets no repositório,
           # os testes que precisam de token são saltados; os de 401 correm sempre.
           AUTH0_DOMAIN: login.garms.pt

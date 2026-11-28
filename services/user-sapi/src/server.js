@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { criarLogger, criarPoolMysql } from '@garms/common';
 import { criarApp, SERVICO } from './app.js';
 import { lerConfig } from './config.js';
+import { criarRepositorioUtilizadores } from './utilizadores.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -21,6 +22,7 @@ const app = criarApp({
   logger,
   versao,
   chaveInterna: config.chaveInterna,
+  utilizadores: criarRepositorioUtilizadores(mysql.pool),
   verificacoes: { mysql: () => mysql.verificar() },
 });
 

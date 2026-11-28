@@ -9,6 +9,7 @@ import {
   rotasHealth,
   tratarErros,
 } from '@garms/common';
+import { rotasUtilizadores } from './rotas/utilizadores.js';
 
 export const SERVICO = 'user-sapi';
 
@@ -16,11 +17,12 @@ export const SERVICO = 'user-sapi';
  * @param {{
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
+ *   utilizadores: ReturnType<typeof import('./utilizadores.js').criarRepositorioUtilizadores>,
  *   versao?: string,
  *   verificacoes?: Record<string, () => Promise<unknown>>,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, versao, verificacoes = {} }) {
+export function criarApp({ logger, chaveInterna, utilizadores, versao, verificacoes = {} }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -35,9 +37,8 @@ export function criarApp({ logger, chaveInterna, versao, verificacoes = {} }) {
   app.use(exigirChaveInterna(chaveInterna));
   app.use(express.json({ limit: '100kb' }));
 
-  // Rotas do contrato (contracts/user-sapi.yaml): entram no passo 4
-  const api = express.Router();
-  app.use('/api/v1', api);
+  // Rotas do contrato (contracts/user-sapi.yaml)
+  app.use('/api/v1', rotasUtilizadores(utilizadores));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

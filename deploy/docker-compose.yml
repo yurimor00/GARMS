@@ -1,7 +1,7 @@
 # GARMS: ambiente local (Docker Desktop)
 # Correr a partir da raiz do repositório:
 #   docker compose --env-file .env -f deploy/docker-compose.yml up -d
-# Tem o MySQL, o RabbitMQ, o Redis, a EAPI, o Cloudflare Tunnel e um nginx de teste;
+# Tem o MySQL, o RabbitMQ, o Redis, a EAPI, a User SAPI, o Cloudflare Tunnel e um nginx de teste;
 # os outros serviços e o frontend entram aqui depois.
 # Depois de mudar o código de um serviço: acrescentar --build ao "up -d".
 
@@ -36,6 +36,39 @@ services:
       rabbitmq-init:
         condition: service_completed_successfully
 
+  # User SAPI (porta 3001): utilizadores e preferências em dw_principal. Serviço interno: só a
+  # Account PAPI a chama (com X-Internal-Api-Key). A porta só fica em 127.0.0.1 para os testes no PC.
+  user-sapi:
+    build:
+      context: ..
+      dockerfile: services/user-sapi/Dockerfile
+    image: garms-user-sapi:local
+    container_name: garms-user-sapi
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
+      # Dentro do compose o MySQL é o serviço "mysql" na porta 3306 (o MYSQL_PORT do .env é a porta no PC)
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      # Utilizador só com Utilizador, PreferenciaUtilizador e EstiloUtilizador (database/users/)
+      MYSQL_USER: garms_user_sapi
+      MYSQL_PASSWORD: ${MYSQL_PW_USER_SAPI:?Falta MYSQL_PW_USER_SAPI no .env}
+      MYSQL_DB_PRINCIPAL: dw_principal
+      # Certificado autoassinado do MySQL local: encripta mas não verifica (no Azure fica true)
+      MYSQL_SSL_VERIFICAR: "false"
+    ports:
+      - "127.0.0.1:${USER_SAPI_PORT:-3001}:3001"
+    # /health (com SELECT 1) em vez do /health/live da imagem: "healthy" só quando já fala com a BD
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3001/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    depends_on:
+      mysql:
+        condition: service_healthy
 
   mysql:
     image: mysql:8.4

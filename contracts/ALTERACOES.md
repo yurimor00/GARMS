@@ -69,6 +69,15 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
 - **Nome por omissão no ACC-01:** se o token não trouxer `https://garms/name`, a EAPI usa a parte do email antes do `@` (o `nome` é obrigatório em `ContaResolver`) e corta-o aos 45 caracteres.
 - **Cabeçalho `WWW-Authenticate`:** os 401 de token levam `WWW-Authenticate: Bearer …` (RFC 6750). Não está declarado nos `.yaml`.
 
+### user-sapi.yaml 2.0.1 (SCRUM-105)
+
+- **Novo 422 `VALIDACAO` em `GET /users` e `GET /users/{idUtilizador}`:** antes, estes dois endpoints só previam 200, 401 e 404.
+  - **`GET /users`:** 422 se faltar o `authSub`, se estiver vazio ou se tiver mais de 255 caracteres (`campos: [{ campo: authSub, … }]`).
+  - **`GET /users/{idUtilizador}`:** 422 se o id não for um inteiro maior ou igual a 1 (ex.: `abc`, `0`, `7.5`).
+  - **Porquê 422 e não 404:** é um erro de quem chama, não um recurso que falta. Com um 404, um bug na Account PAPI (ex.: esquecer o `authSub`) seria lido como «a conta não existe» e levava a criar uma conta. O 422 já era a resposta de validação do `POST /users`, por isso o formato é o mesmo.
+- **Validação do `POST /users`:** os espaços nas pontas do `authSub`, do `nome` e do `email` são tirados antes de validar e de guardar. Os campos que não estão em `UtilizadorCriar` são ignorados. O 422 lista todos os campos inválidos de uma vez.
+- **409 `EMAIL_JA_REGISTADO`:** é o mesmo para o email e para o `authSub` repetidos, como o contrato já dizia. Quem distingue os dois casos é a Account PAPI, que volta a procurar pelo `authSub`.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

@@ -2,7 +2,7 @@
   "name": "@garms/common",
   "version": "0.1.0",
   "private": true,
-  "description": "Código partilhado pelos serviços do GARMS: logs, correlationId, erros, chave interna e health checks",
+  "description": "Código partilhado pelos serviços do GARMS: logs, correlationId, erros, chave interna, health checks, RabbitMQ e MySQL",
   "type": "module",
   "exports": {
     ".": "./src/index.js"
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "amqplib": "^2.4.1",
+    "mysql2": "^3.24.6",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0"
   },

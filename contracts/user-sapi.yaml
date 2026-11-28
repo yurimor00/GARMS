@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — User SAPI (System API)
-  version: 2.0.0
+  version: 2.0.1
   description: |-
     System API dos dados do utilizador em `dw_principal`: Utilizador, PreferenciaUtilizador e EstiloUtilizador.
 
@@ -48,6 +48,18 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          description: Falta o authSub, está vazio ou tem mais de 255 caracteres
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: VALIDACAO
+                mensagem: Há campos inválidos.
+                campos:
+                - campo: authSub
+                  erro: obrigatório
     post:
       operationId: createUser
       summary: Criar utilizador
@@ -109,6 +121,18 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          description: O idUtilizador não é um inteiro maior ou igual a 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: VALIDACAO
+                mensagem: Há campos inválidos.
+                campos:
+                - campo: idUtilizador
+                  erro: tem de ser um inteiro maior ou igual a 1
     patch:
       operationId: updateUser
       summary: Alterar utilizador

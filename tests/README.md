@@ -34,14 +34,28 @@ cd tests
 $env:EAPI_URL="http://localhost:3000"       # outro endereço, se for preciso
 ```
 
-Os testes da User SAPI (`api/test_user_sapi.py`) chamam-na diretamente, com a chave interna. Sem
-`INTERNAL_API_KEY` no ambiente, são saltados. Com a User SAPI no compose (`up -d user-sapi`, que levanta o MySQL):
+**O pytest não lê o `.env`.** Os testes que precisam de credenciais são saltados (`SKIPPED`) se as variáveis
+não estiverem no terminal:
+
+| Variáveis | Testes | Sem elas |
+| --- | --- | --- |
+| `INTERNAL_API_KEY` | User SAPI (`api/test_user_sapi.py`), que é chamada diretamente | Saltados |
+| `AUTH0_TEST_CLIENT_ID`, `AUTH0_TEST_CLIENT_SECRET`, `TEST_USER1_EMAIL`, `TEST_USER1_PASSWORD` | Os que precisam de um token real do Auth0 (ex.: ACC-01) | Saltados |
+
+Para correr tudo, com a EAPI e a User SAPI no compose (`up -d eapi user-sapi`; a User SAPI levanta o MySQL),
+copiar as variáveis do `.env` para o terminal (PowerShell, na pasta `tests`). Só ficam nesse terminal e os
+valores não aparecem no ecrã:
 
 ```powershell
 cd tests
-$env:INTERNAL_API_KEY = (Select-String -Path ../.env -Pattern '^INTERNAL_API_KEY=(.*)').Matches[0].Groups[1].Value
-.venv/Scripts/python -m pytest
+foreach ($v in 'INTERNAL_API_KEY','AUTH0_DOMAIN','AUTH0_AUDIENCE','AUTH0_TEST_CLIENT_ID','AUTH0_TEST_CLIENT_SECRET','TEST_USER1_EMAIL','TEST_USER1_PASSWORD') {
+  $linha = Select-String -Path ../.env -Pattern "^$v=(.*)$"
+  if ($linha) { Set-Item "env:$v" $linha.Matches[0].Groups[1].Value }
+}
+.venv/Scripts/python -m pytest              # deve dar "passed" sem nenhum "skipped"
 ```
+
+Na CI, as credenciais do Auth0 vêm dos secrets do repositório e a chave interna é gerada no `ci.env`.
 
 Cada teste cria utilizadores com um `authSub` aleatório (`teste|pytest-…`). Ainda não são apagados: falta o
 `DELETE /users/{id}` (SCRUM-99). Na CI, a BD é descartada no fim.

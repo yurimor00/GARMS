@@ -1,18 +1,21 @@
 {
   "name": "garms",
   "private": true,
-  "description": "GARMS (Digital Wardrobe): monorepo dos serviços Node (npm workspaces)",
+  "description": "GARMS (Digital Wardrobe): monorepo do frontend e dos serviços Node (npm workspaces)",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "workspaces": [
     "packages/*",
-    "services/*"
+    "services/*",
+    "frontend"
   ],
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "test:coverage": "npm run test:coverage --workspaces --if-present",
-    "dev:eapi": "npm run dev -w @garms/eapi"
+    "lint": "npm run lint --workspaces --if-present",
+    "dev:eapi": "npm run dev -w @garms/eapi",
+    "dev:frontend": "npm run dev -w @garms/frontend"
   }
 }

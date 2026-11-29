@@ -1,0 +1,148 @@
+/* Mobile (por omissão): conteúdo em cima, navegação fixa em baixo. */
+.app {
+  min-height: 100dvh;
+}
+
+.conteudo {
+  max-width: var(--largura-maxima-conteudo);
+  margin: 0 auto;
+  padding: var(--espaco-6) var(--espaco-4);
+  /* espaço para a barra de baixo não tapar o fim da página */
+  padding-bottom: calc(var(--altura-navegacao) + var(--espaco-6) + env(safe-area-inset-bottom));
+}
+
+.lateral {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 10;
+  background: var(--cor-superficie);
+  border-top: 1px solid var(--cor-borda);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.marca,
+.avisoFalsos {
+  display: none;
+}
+
+.navegacao {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: var(--altura-navegacao);
+}
+
+.destino {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 0.75rem;
+  color: var(--cor-texto-secundario);
+  text-decoration: none;
+}
+
+.ativo {
+  color: var(--cor-primaria);
+  font-weight: var(--peso-forte);
+}
+
+.saltar {
+  position: absolute;
+  left: var(--espaco-4);
+  top: -100px;
+  z-index: 20;
+  padding: var(--espaco-2) var(--espaco-4);
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
+  border-radius: var(--raio-pequeno);
+}
+
+.saltar:focus {
+  top: var(--espaco-4);
+}
+
+/* Desktop: navegação passa a barra lateral, com a marca GARMS. */
+@media (min-width: 900px) {
+  .app {
+    display: grid;
+    grid-template-columns: var(--largura-navegacao-lateral) 1fr;
+  }
+
+  .lateral {
+    position: sticky;
+    top: 0;
+    inset: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--espaco-8);
+    height: 100dvh;
+    padding: var(--espaco-6) var(--espaco-4);
+    border-top: none;
+    border-right: 1px solid var(--cor-borda);
+  }
+
+  .marca {
+    display: flex;
+    align-items: center;
+    gap: var(--espaco-3);
+    padding: 0 var(--espaco-3);
+  }
+
+  .icone {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--raio-pequeno);
+    background: var(--cor-primaria);
+    color: var(--cor-sobre-primaria);
+    font-weight: 700;
+  }
+
+  .wordmark {
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+  }
+
+  .navegacao {
+    display: flex;
+    flex-direction: column;
+    gap: var(--espaco-1);
+    height: auto;
+  }
+
+  .destino {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--espaco-3);
+    padding: var(--espaco-3);
+    border-radius: var(--raio-pequeno);
+    font-size: var(--texto-base);
+  }
+
+  .destino:hover {
+    background: var(--cor-fundo);
+  }
+
+  .ativo {
+    background: var(--cor-primaria-suave);
+  }
+
+  .avisoFalsos {
+    display: block;
+    margin-top: auto;
+    padding: var(--espaco-2) var(--espaco-3);
+    border-radius: var(--raio-pequeno);
+    background: var(--cor-erro-suave);
+    color: var(--cor-erro);
+    font-size: var(--texto-pequeno);
+    text-align: center;
+  }
+
+  .conteudo {
+    width: 100%;
+    padding: var(--espaco-8);
+  }
+}

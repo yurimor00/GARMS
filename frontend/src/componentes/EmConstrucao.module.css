@@ -1,0 +1,14 @@
+.cartao {
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--cor-texto-secundario);
+}
+
+.etiqueta {
+  margin-bottom: var(--espaco-2);
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+  color: var(--cor-primaria);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

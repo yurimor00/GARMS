@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.2
+  version: 2.0.3
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -55,7 +55,9 @@ paths:
       description: |-
         **ACC-01, ACC-04** · Primeiro pedido da app depois do login no Auth0. Se a conta do Auth0 ainda não tem Utilizador, a EAPI cria-o antes de responder (ACC-01). Devolve nome, foto e contadores para o perfil e a barra lateral.
 
-        **Fluxo:** EAPI → Account PAPI POST /accounts (só se o `sub` não estiver em cache) → EAPI agrega: Account PAPI (dados da conta) + Wardrobe PAPI (contadores).
+        **Fluxo:** EAPI → Account PAPI POST /accounts (só se o `sub` não estiver em cache) → EAPI agrega, em paralelo: Account PAPI (dados da conta) + Wardrobe PAPI (contadores).
+
+        Se só os contadores falharem (a Wardrobe PAPI não responde em 2 s), responde 200 com `contadores = null`: a app mostra a conta e «—» nos contadores. Se a conta já não existir (eliminada com a sessão ainda aberta), responde 401 e a app volta ao login.
 
         **Rastreabilidade:** US12, US13, US14 · UC-01, UC-02, UC-04 · FR-01, NFR-01
       tags:
@@ -2388,7 +2390,10 @@ components:
       - type: object
         properties:
           contadores:
-            $ref: '#/components/schemas/Contadores'
+            description: null se a Wardrobe PAPI não responder (o resto do /me continua a funcionar)
+            anyOf:
+            - $ref: '#/components/schemas/Contadores'
+            - type: 'null'
         required:
         - contadores
     ContaAlterar:

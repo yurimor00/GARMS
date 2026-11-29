@@ -9,6 +9,7 @@ Código partilhado pelos serviços Node do GARMS. Cada serviço importa-o como u
 | `logger.js` | `criarLogger`, `registoPedidos` | Logs JSON (pino): `level`, `time` (UTC), `servico`, `correlationId`, `msg`. Uma linha por pedido HTTP. Oculta `authorization`, cookies, chave interna, `password`, `token`, `email` |
 | `erros.js` | `ErroApi`, `naoEncontrado`, `validacao`, …, `rotaInexistente`, `tratarErros` | Formato `Erro` dos contratos (`{ codigo, mensagem, campos? }`); 500 `ERRO_INTERNO` sem detalhes para fora, com o stack no log |
 | `chaveInterna.js` | `exigirChaveInterna` | `X-Internal-Api-Key` nos serviços internos (401 `NAO_AUTORIZADO`); o `/health` fica de fora |
+| `clienteInterno.js` | `criarClienteInterno`, `respostaInesperada` | Chamar outro serviço interno: envia a `X-Internal-Api-Key` e o `X-Correlation-Id`, tem tempo limite (5 s), e dá 503 `SERVICO_INDISPONIVEL` se o serviço não responder. Devolve `{ estado, corpo }`: quem chama trata os estados do contrato e usa `respostaInesperada` (503, com a `causa` no log) para os outros |
 | `health.js` | `rotasHealth` | `GET /health/live` (liveness) e `GET /health` (readiness, verifica as dependências, 503 se alguma falhar) |
 | `rabbitmq.js` | `criarLigacaoRabbit` | Ligação ao RabbitMQ com reconexão (espera crescente até 30 s). Publicar e consumir eventos entram aqui depois |
 

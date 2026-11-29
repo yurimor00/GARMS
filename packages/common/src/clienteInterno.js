@@ -1,0 +1,80 @@
+// Cliente HTTP para chamar outro serviço interno (PAPI → SAPI, EAPI → PAPI, Recommendation → SAPI).
+// Faz sempre o mesmo em todos os serviços, para nenhum se esquecer de uma parte:
+// - envia a X-Internal-Api-Key (regra 1: os serviços internos recusam pedidos sem ela);
+// - passa o X-Correlation-Id do pedido em curso, para o mesmo pedido se seguir nos logs de todos os serviços;
+// - tem um tempo limite: um serviço pendurado não pode pendurar quem o chama;
+// - se o outro serviço não responder (rede, timeout), lança 503 SERVICO_INDISPONIVEL.
+//
+// Não decide o que cada estado HTTP significa: devolve { estado, corpo } e quem chama trata os casos
+// do contrato (ex.: 404 → «não existe», 409 → conflito). Para os estados que o contrato não prevê,
+// usar `respostaInesperada`, que também dá 503 (o problema não é do utilizador).
+import { CABECALHO_CHAVE_INTERNA } from './chaveInterna.js';
+import { CABECALHO_CORRELATION_ID, obterCorrelationId } from './contexto.js';
+import { servicoIndisponivel } from './erros.js';
+
+const TIMEOUT_POR_OMISSAO_MS = 5000;
+
+/**
+ * @param {{
+ *   servico: string,        nome do serviço chamado, só para os logs (ex.: 'user-sapi')
+ *   url: string,            base com o /api/v1 (ex.: http://user-sapi:3001/api/v1)
+ *   chaveInterna: string,
+ *   timeoutMs?: number,
+ *   fetch?: typeof fetch,   para os testes
+ * }} opcoes
+ */
+export function criarClienteInterno({ servico, url, chaveInterna, timeoutMs = TIMEOUT_POR_OMISSAO_MS, fetch: fetchFn = fetch }) {
+  if (!url) throw new Error(`URL do serviço ${servico} não está definido`);
+  if (!chaveInterna) throw new Error('INTERNAL_API_KEY não está definida');
+  const base = url.replace(/\/+$/, '');
+
+  return {
+    /**
+     * @param {string} metodo GET, POST, PATCH, PUT, DELETE
+     * @param {string} caminho a partir do /api/v1 (ex.: '/users'); os valores variáveis já codificados
+     * @param {{ corpo?: unknown, consulta?: Record<string, string | number> }} [opcoes]
+     * @returns {Promise<{ estado: number, corpo: any }>} corpo = JSON da resposta, ou null se não houver
+     */
+    async pedido(metodo, caminho, { corpo, consulta } = {}) {
+      const consultaTexto = consulta ? `?${new URLSearchParams(consulta)}` : '';
+      const cabecalhos = { Accept: 'application/json', [CABECALHO_CHAVE_INTERNA]: chaveInterna };
+      const correlationId = obterCorrelationId();
+      if (correlationId) cabecalhos[CABECALHO_CORRELATION_ID] = correlationId;
+      if (corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
+
+      let resposta;
+      try {
+        resposta = await fetchFn(`${base}${caminho}${consultaTexto}`, {
+          method: metodo,
+          headers: cabecalhos,
+          body: corpo === undefined ? undefined : JSON.stringify(corpo),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (erro) {
+        const motivo = erro.name === 'TimeoutError' ? `sem resposta em ${timeoutMs} ms` : erro.message;
+        throw indisponivel(`${servico} não respondeu a ${metodo} ${caminho}: ${motivo}`);
+      }
+
+      // 204 ou corpo que não é JSON (ex.: página de erro de um proxy): corpo = null
+      const corpoResposta = await resposta.json().catch(() => null);
+      return { estado: resposta.status, corpo: corpoResposta };
+    },
+  };
+}
+
+/**
+ * Estado que o contrato do serviço chamado não prevê neste caso (ex.: 401 por chave errada, 500, 422
+ * a dados que já foram validados). Para fora é 503; o detalhe fica em `causa`, que vai para o log.
+ * @param {string} servico
+ * @param {string} operacao ex.: 'GET /users'
+ * @param {{ estado: number, corpo: any }} resposta
+ */
+export function respostaInesperada(servico, operacao, { estado, corpo }) {
+  return indisponivel(`${servico} respondeu ${estado} (${corpo?.codigo ?? 'sem código'}) a ${operacao}`);
+}
+
+function indisponivel(causa) {
+  const erro = servicoIndisponivel();
+  erro.causa = causa;
+  return erro;
+}

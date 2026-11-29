@@ -11,6 +11,7 @@ export {
   tratarErros,
 } from './erros.js';
 export { CABECALHO_CHAVE_INTERNA, exigirChaveInterna } from './chaveInterna.js';
+export { criarClienteInterno, respostaInesperada } from './clienteInterno.js';
 export { rotasHealth } from './health.js';
 export { criarLigacaoRabbit } from './rabbitmq.js';
 export { criarPoolMysql, lerConfigMysql } from './mysql.js';

@@ -78,6 +78,19 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
 - **Validação do `POST /users`:** os espaços nas pontas do `authSub`, do `nome` e do `email` são tirados antes de validar e de guardar. Os campos que não estão em `UtilizadorCriar` são ignorados. O 422 lista todos os campos inválidos de uma vez.
 - **409 `EMAIL_JA_REGISTADO`:** é o mesmo para o email e para o `authSub` repetidos, como o contrato já dizia. Quem distingue os dois casos é a Account PAPI, que volta a procurar pelo `authSub`.
 
+### account-papi.yaml 2.0.1 (SCRUM-106)
+
+- **Novo 503 `SERVICO_INDISPONIVEL` em todas as operações:** nova resposta reutilizável `ServicoIndisponivel`. Aparece quando a User SAPI não responde em 5 s, está desligada ou responde fora do seu contrato (ex.: 401 por chave interna errada, 500, ou 422 a dados que a Account PAPI já validou).
+  - **Porquê em todas:** todas as operações da Account PAPI dependem da User SAPI. Antes, o contrato não dizia o que acontecia se ela falhasse.
+  - **Porquê 503 e não 500 ou 502:** é o mesmo código que a EAPI já usa quando a Account PAPI não responde (`openapi.yaml` 2.0.2), por isso a falha chega à app com o mesmo significado: «tente daqui a pouco». O detalhe (que serviço, que estado, que operação) fica só no log, com o `correlationId`.
+  - **`DELETE /me` mantém o 502 `AUTH_INDISPONIVEL`:** esse é só para o Auth0. O 503 é para a User SAPI.
+- **Novo 422 `VALIDACAO` em `GET /accounts/{idUtilizador}`:** se o id não for um inteiro maior ou igual a 1 (ex.: `abc`, `0`, `7.5`). Pela mesma razão do 422 nos `GET` da User SAPI: um id inválido é um erro de quem chama, não uma conta que não existe.
+- **Pedidos simultâneos no `POST /accounts`:** a descrição explica o que já estava implícito em «idempotente». Se o `POST /users` da User SAPI der 409, a Account PAPI volta a procurar pelo `authSub`: encontra → 200 (outro pedido criou a conta entretanto); não encontra → 409 (o email é de outra conta).
+- **Sem mudanças nos schemas,** mas há dois pormenores da implementação:
+  - **`Conta` não inclui o `authSub`:** ele fica só entre serviços, porque a app não precisa de o ver.
+  - **`fotoPerfilUrl` vem sempre a `null` por agora:** o URL assinado é dado pela Wardrobe SAPI (regra 6), que ainda não existe. O schema já aceitava `null`.
+- **Validação do `POST /accounts`:** igual à do `POST /users` da User SAPI. Os espaços nas pontas são tirados, os campos a mais são ignorados, e o 422 lista todos os campos inválidos de uma vez.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

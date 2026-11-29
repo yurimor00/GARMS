@@ -1,7 +1,8 @@
 # Testes em cada pull request para a main (e em cada merge).
 # - unitarios: ESLint e Vitest com cobertura, em todos os workspaces (packages/*, services/* e frontend).
-# - api: levanta Redis, RabbitMQ, EAPI, MySQL e User SAPI com o mesmo docker-compose do ambiente local
-#        e corre os testes pytest (tests/api) contra a EAPI e contra a User SAPI (integração com o MySQL real).
+# - api: levanta Redis, RabbitMQ, EAPI, Account PAPI, User SAPI e MySQL com o mesmo docker-compose do
+#        ambiente local e corre os testes pytest (tests/api) contra a EAPI, a Account PAPI e a User SAPI
+#        (integração com o MySQL real).
 # Os relatórios (cobertura e pytest-html) ficam como artefactos da execução: evidência para o relatório.
 
 name: Testes
@@ -84,9 +85,9 @@ jobs:
           EOF
 
       # O MySQL corre as migrações e os seeds no primeiro arranque (~40 s); a User SAPI só fica
-      # "healthy" depois de o /health conseguir o SELECT 1.
-      - name: Levantar Redis, RabbitMQ, EAPI, MySQL e User SAPI
-        run: $COMPOSE up -d --build --wait --wait-timeout 240 redis rabbitmq rabbitmq-init eapi mysql user-sapi
+      # "healthy" depois de o /health conseguir o SELECT 1, e a Account PAPI espera por ela.
+      - name: Levantar Redis, RabbitMQ, EAPI, Account PAPI, User SAPI e MySQL
+        run: $COMPOSE up -d --build --wait --wait-timeout 240 redis rabbitmq rabbitmq-init eapi account-papi user-sapi mysql
 
       - uses: actions/setup-python@v5
         with:
@@ -99,13 +100,14 @@ jobs:
 
       - name: Testes de API
         working-directory: tests
-        # A chave interna é a gerada no ci.env (descartável): os testes da User SAPI chamam-na diretamente
+        # A chave interna é a gerada no ci.env (descartável): os testes da User SAPI e da Account PAPI chamam-nas diretamente
         run: |
           export INTERNAL_API_KEY="$(grep '^INTERNAL_API_KEY=' ../ci.env | cut -d= -f2-)"
           pytest
         env:
           EAPI_URL: http://localhost:3000
           USER_SAPI_URL: http://localhost:3001/api/v1
+          ACCOUNT_PAPI_URL: http://localhost:3004/api/v1
           # Token real de um utilizador de teste (GARMS Testes). Sem estes secrets no repositório,
           # os testes que precisam de token são saltados; os de 401 correm sempre.
           AUTH0_DOMAIN: login.garms.pt

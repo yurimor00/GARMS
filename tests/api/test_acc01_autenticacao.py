@@ -53,12 +53,12 @@ def test_ACC01_token_forjado_hs256_401(eapi):
 
 
 def test_ACC01_token_real_passa_a_validacao(eapi, token_teste1):
-    """Com um token do Auth0, a EAPI aceita-o e passa à resolução da conta (ACC-01).
+    """Com um token do Auth0, a EAPI aceita-o e resolve a conta (ACC-01) pela Account PAPI e pela User SAPI.
 
-    Enquanto a Account PAPI não existir no ambiente, o primeiro pedido de uma conta responde 503;
-    com ela, responde 200 (GET /me) ou 404 numa rota que ainda não existe. Nunca 401.
+    Responde 200 (GET /me) ou, enquanto o GET /me não existir (SCRUM-107), 404. Nunca 401 (token
+    recusado) nem 503 (Account PAPI ou User SAPI em baixo: estão as duas no compose e na CI).
     """
     resposta = eapi.get("/api/v1/me", headers={"Authorization": f"Bearer {token_teste1}"})
-    assert resposta.status != 401, resposta.text()
+    assert resposta.status not in (401, 503), resposta.text()
     if resposta.status >= 400:
         validar_formato_erro(resposta.json())

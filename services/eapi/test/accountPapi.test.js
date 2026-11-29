@@ -78,6 +78,22 @@ describe('Account PAPI: resolverConta (POST /accounts)', () => {
     await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({ estado: 503 });
   });
 
+  it('o 503 traz a mensagem da conta (a que a app mostra), venha de um estado inesperado ou de falta de resposta', async () => {
+    const mensagem = 'Não foi possível carregar a conta. Tente daqui a pouco.';
+    const { cliente } = await papiFalsa((res) => res.status(500).json({ codigo: 'ERRO_INTERNO', mensagem: 'x' }));
+    await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({ estado: 503, message: mensagem });
+    const desligada = criarClienteAccountPapi({ url: 'http://127.0.0.1:9/api/v1', chaveInterna: 'x', timeoutMs: 500 });
+    await expect(desligada.resolverConta(CONTA)).rejects.toMatchObject({ estado: 503, message: mensagem });
+  });
+
+  it('409 sem corpo: usa a mensagem do contrato', async () => {
+    const { cliente } = await papiFalsa((res) => res.status(409).end());
+    await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({
+      estado: 409,
+      message: 'Já existe uma conta com este email. Entre com o método que usou da primeira vez.',
+    });
+  });
+
   it('PAPI desligada: 503', async () => {
     const cliente = criarClienteAccountPapi({ url: 'http://127.0.0.1:9/api/v1', chaveInterna: 'x', timeoutMs: 500 });
     await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({ estado: 503 });

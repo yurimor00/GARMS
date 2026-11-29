@@ -1,16 +1,22 @@
-// Cliente da Account PAPI (contracts/account-papi.yaml). Por agora só o POST /accounts (ACC-01).
-// Envia sempre a chave interna (regra 1) e o correlationId (para seguir o pedido nos logs).
-import { CABECALHO_CHAVE_INTERNA, ErroApi, obterCorrelationId, servicoIndisponivel } from '@garms/common';
+// Cliente da Account PAPI (contracts/account-papi.yaml 2.0.1). Por agora só o POST /accounts (ACC-01).
+// O transporte (chave interna, correlationId, tempo limite, 503 se não responder) é o criarClienteInterno
+// do @garms/common, igual em todos os serviços; aqui fica só o que cada estado HTTP da Account PAPI quer dizer.
+import { ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
+
+const SERVICO = 'account-papi';
 
 const MENSAGEM_EMAIL_JA_REGISTADO =
   'Já existe uma conta com este email. Entre com o método que usou da primeira vez.';
+
+// A app mostra esta mensagem no 503 (mais útil do que a genérica do @garms/common)
+const MENSAGEM_INDISPONIVEL = 'Não foi possível carregar a conta. Tente daqui a pouco.';
 
 /**
  * @param {{ url: string, chaveInterna: string, timeoutMs?: number, fetch?: typeof fetch }} opcoes
  *   url: ACCOUNT_PAPI_URL (ex.: http://account-papi:3004/api/v1)
  */
-export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs = 5000, fetch: fetchFn = fetch }) {
-  const base = url.replace(/\/$/, '');
+export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch }) {
+  const cliente = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs, fetch });
 
   return {
     /**
@@ -19,41 +25,32 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs = 5000, f
      * @returns {Promise<number>} idUtilizador
      */
     async resolverConta(conta) {
-      let resposta;
-      try {
-        resposta = await fetchFn(`${base}/accounts`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            [CABECALHO_CHAVE_INTERNA]: chaveInterna,
-            'X-Correlation-Id': obterCorrelationId() ?? '',
-          },
-          body: JSON.stringify(conta),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch (erro) {
-        throw indisponivel(`Account PAPI não respondeu: ${erro.message}`);
-      }
+      const resposta = await comMensagemDaConta(cliente.pedido('POST', '/accounts', { corpo: conta }));
+      const { estado, corpo } = resposta;
 
-      const corpo = await resposta.json().catch(() => null);
-
-      if (resposta.status === 200 || resposta.status === 201) {
-        const id = corpo?.idUtilizador;
-        if (!Number.isInteger(id) || id < 1) throw indisponivel('Account PAPI devolveu uma conta sem idUtilizador');
-        return id;
+      if ((estado === 200 || estado === 201) && Number.isInteger(corpo?.idUtilizador) && corpo.idUtilizador >= 1) {
+        return corpo.idUtilizador;
       }
-      if (resposta.status === 409) {
+      if (estado === 409) {
         throw new ErroApi(409, 'EMAIL_JA_REGISTADO', corpo?.mensagem ?? MENSAGEM_EMAIL_JA_REGISTADO);
       }
-      // 401 (chave interna errada), 422 (dados do token inválidos) ou 5xx: problema do lado do servidor
-      throw indisponivel(`Account PAPI respondeu ${resposta.status} (${corpo?.codigo ?? 'sem código'})`);
+      // 401 (chave interna errada), 422 (dados do token inválidos), 5xx ou conta sem idUtilizador:
+      // problema do lado dos servidores, não do utilizador
+      throw indisponivel(respostaInesperada(SERVICO, 'POST /accounts', resposta));
     },
   };
 }
 
-// 503 para fora; o detalhe fica na propriedade `causa` para o log
-function indisponivel(causa) {
-  const erro = servicoIndisponivel('Não foi possível carregar a conta. Tente daqui a pouco.');
-  erro.causa = causa;
+/** Se a Account PAPI não responder, o 503 do cliente interno sai com a mensagem da conta. */
+async function comMensagemDaConta(pedido) {
+  try {
+    return await pedido;
+  } catch (erro) {
+    throw indisponivel(erro);
+  }
+}
+
+function indisponivel(erro) {
+  if (erro instanceof ErroApi && erro.estado === 503) erro.message = MENSAGEM_INDISPONIVEL;
   return erro;
 }

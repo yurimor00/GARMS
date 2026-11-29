@@ -28,6 +28,8 @@ services:
       # ACC-01: POST /accounts no primeiro pedido de cada conta. Sem depends_on de propósito: se a
       # Account PAPI estiver em baixo, a EAPI arranca na mesma e responde 503 só a esses pedidos.
       ACCOUNT_PAPI_URL: http://account-papi:3004/api/v1
+      # GET /me: contadores. A Wardrobe PAPI ainda não está no compose: até lá o /me responde contadores: null
+      WARDROBE_PAPI_URL: http://wardrobe-papi:3006/api/v1
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
     ports:
       - "127.0.0.1:${EAPI_PORT:-3000}:3000"

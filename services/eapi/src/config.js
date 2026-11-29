@@ -10,6 +10,8 @@ export function lerConfig(env = process.env) {
     'AUTH0_DOMAIN',
     'AUTH0_AUDIENCE',
     'ACCOUNT_PAPI_URL',
+    // Obrigatória mesmo antes de a Wardrobe PAPI existir: sem ela o /me responde contadores: null
+    'WARDROBE_PAPI_URL',
     'INTERNAL_API_KEY',
   ].filter((nome) => !env[nome]);
   if (emFalta.length) {
@@ -39,6 +41,7 @@ export function lerConfig(env = process.env) {
     auth0Dominio,
     auth0Audience: env.AUTH0_AUDIENCE,
     accountPapiUrl: env.ACCOUNT_PAPI_URL,
+    wardrobePapiUrl: env.WARDROBE_PAPI_URL,
     chaveInterna: env.INTERNAL_API_KEY,
     // Atrás do Traefik (e do Cloudflare) o IP do cliente vem em X-Forwarded-For.
     // Só confiar nesse cabeçalho quando há mesmo um proxy à frente (no cluster), senão pode ser falsificado.

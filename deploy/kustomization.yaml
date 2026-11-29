@@ -35,6 +35,7 @@ configMapGenerator:
       - AUTH0_AUDIENCE=https://garms.pt/api
       # Endereços internos (Services do namespace garms)
       - ACCOUNT_PAPI_URL=http://account-papi:3004/api/v1
+      - WARDROBE_PAPI_URL=http://wardrobe-papi:3006/api/v1
   - name: redis-config
     files:
       - redis/redis.conf

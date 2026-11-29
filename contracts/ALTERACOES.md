@@ -69,6 +69,15 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
 - **Nome por omissão no ACC-01:** se o token não trouxer `https://garms/name`, a EAPI usa a parte do email antes do `@` (o `nome` é obrigatório em `ContaResolver`) e corta-o aos 45 caracteres.
 - **Cabeçalho `WWW-Authenticate`:** os 401 de token levam `WWW-Authenticate: Bearer …` (RFC 6750). Não está declarado nos `.yaml`.
 
+### openapi.yaml (EAPI) 2.0.3: `GET /me` (SCRUM-107)
+
+- **`Me.contadores` passa a aceitar `null`:** antes era um objeto `Contadores` obrigatório. Continua a vir sempre na resposta, mas é `null` quando a Wardrobe PAPI não responde em 2 s (ou responde fora do seu contrato).
+  - **Porquê:** a regra 7 diz que a falha de um serviço não pode derrubar o resto da app. Os contadores são secundários (perfil e barra lateral), mas o `/me` é o primeiro pedido depois do login. Se a falha dos contadores desse 503, ninguém conseguia entrar na app. É o mesmo padrão que o contrato já usava no `GET /today` (`meteorologia = null`).
+  - **Porquê `null` e não `0`:** `0` é um valor verdadeiro (um utilizador sem peças). Com `0`, a app não conseguia distinguir «não tenho peças» de «não foi possível contar». Com `null`, a app mostra «—».
+  - **Durante o desenvolvimento:** enquanto a Wardrobe PAPI não existir, o `/me` responde sempre `contadores: null` e demora mais cerca de 2 s (o pedido a um serviço que ainda não existe só desiste no tempo limite). Desaparece quando a Wardrobe PAPI entrar no compose e no cluster.
+- **Conta que já não existe:** se a Account PAPI responder 404 (o `sub` ainda estava em cache no Redis, mas a conta foi eliminada), a EAPI apaga a chave do Redis e responde 401 `NAO_AUTENTICADO`. O 401 já estava no contrato; a descrição do `GET /me` passa a dizer quando acontece.
+- **Agregação em paralelo:** a conta e os contadores são pedidos ao mesmo tempo. Só muda a descrição.
+
 ### user-sapi.yaml 2.0.1 (SCRUM-105)
 
 - **Novo 422 `VALIDACAO` em `GET /users` e `GET /users/{idUtilizador}`:** antes, estes dois endpoints só previam 200, 401 e 404.

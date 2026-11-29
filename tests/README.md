@@ -40,7 +40,7 @@ não estiverem no terminal:
 | Variáveis | Testes | Sem elas |
 | --- | --- | --- |
 | `INTERNAL_API_KEY` | User SAPI e Account PAPI (`api/test_user_sapi.py`, `api/test_account_papi.py`), que são chamadas diretamente | Saltados |
-| `AUTH0_TEST_CLIENT_ID`, `AUTH0_TEST_CLIENT_SECRET`, `TEST_USER1_EMAIL`, `TEST_USER1_PASSWORD` | Os que precisam de um token real do Auth0 (ex.: ACC-01) | Saltados |
+| `AUTH0_TEST_CLIENT_ID`, `AUTH0_TEST_CLIENT_SECRET`, `TEST_USER1_EMAIL`, `TEST_USER1_PASSWORD` | Os que precisam de um token real do Auth0 (ACC-01 e `GET /me`, em `api/test_me.py`) | Saltados |
 
 Para correr tudo, com a EAPI e a Account PAPI no compose (`up -d eapi account-papi`; a Account PAPI levanta a User SAPI e o MySQL),
 copiar as variáveis do `.env` para o terminal (PowerShell, na pasta `tests`). Só ficam nesse terminal e os
@@ -56,6 +56,10 @@ foreach ($v in 'INTERNAL_API_KEY','AUTH0_DOMAIN','AUTH0_AUDIENCE','AUTH0_TEST_CL
 ```
 
 Na CI, as credenciais do Auth0 vêm dos secrets do repositório e a chave interna é gerada no `ci.env`.
+
+**Enquanto a Wardrobe PAPI não existir,** cada `GET /me` demora mais cerca de 2 s (o tempo limite dos contadores), e
+os testes do `/me` aceitam `contadores: null`. Por isso a execução completa demora cerca de 20 s em vez de 5 s.
+Quando a Wardrobe PAPI entrar no compose, volta ao normal sem mudar os testes.
 
 Cada teste cria utilizadores com um `authSub` aleatório (`teste|pytest-…`). Ainda não são apagados: falta o
 `DELETE /users/{id}` (SCRUM-99). Na CI, a BD é descartada no fim.

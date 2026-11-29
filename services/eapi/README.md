@@ -3,13 +3,29 @@
 Experience API: única porta pública. Valida o access token do Auth0, rate limiting (Redis), agregação, WebSocket em /ws e webhooks de alertas.
 
 - Base: `http://localhost:3000/api/v1`
-- Contrato: [contracts/openapi.yaml](../../contracts/openapi.yaml)
+- Contrato: [contracts/openapi.yaml](../../contracts/openapi.yaml) (2.0.3)
 
 ## Estado
 
-Arranque, ligações ao Redis e ao RabbitMQ, health checks, logs, `correlationId`, erros no formato `Erro`
-e a **autenticação de todo o `/api/v1`** (token do Auth0 e ACC-01).
-Ainda **não** tem o rate limiting nem as rotas do contrato (`/me`, `/pieces`, …).
+Arranque, ligações ao Redis e ao RabbitMQ, health checks, logs, `correlationId`, erros no formato `Erro`,
+a **autenticação de todo o `/api/v1`** (token do Auth0 e ACC-01) e a primeira rota do contrato, **`GET /me`** (SCRUM-107).
+Ainda **não** tem o rate limiting nem as outras rotas (`/pieces`, `/outfits`, …).
+
+## `GET /api/v1/me` (ACC-01, ACC-04)
+
+O primeiro pedido da app depois do login ([src/rotas/me.js](src/rotas/me.js)). Quando a rota corre, a autenticação já
+resolveu o `req.idUtilizador`. A rota agrega, **em paralelo**:
+
+| Chamada | Para quê | Se falhar |
+| --- | --- | --- |
+| Account PAPI `GET /accounts/{idUtilizador}` | A conta (nome, email, foto, `dataCriado`) | 503: sem a conta não há `/me`. Se responder 404 (a conta foi eliminada), apaga a chave do Redis e responde 401 |
+| Wardrobe PAPI `GET /summary` (`X-User-Id`, 2 s) | Os contadores `pecas`, `conjuntos` e `usos` | 200 com `contadores: null` e um `warn` no log com a causa (regra 7) |
+
+**Enquanto a Wardrobe PAPI não existir:** o `/me` responde sempre `contadores: null` e demora mais cerca de 2 s, porque o
+pedido a `wardrobe-papi` só desiste no tempo limite. Desaparece quando a Wardrobe PAPI entrar no compose e no cluster.
+
+**Frontend:** `contadores` pode vir a `null`. As páginas que os mostram (Hoje, SCRUM-115; Perfil, SCRUM-116) mostram «—»,
+nunca 0 (ver o `Contador` em [frontend/src/paginas/Hoje/Hoje.jsx](../../frontend/src/paginas/Hoje/Hoje.jsx)).
 
 ## Autenticação (`/api/v1`)
 
@@ -51,7 +67,8 @@ No Docker a porta fica em `127.0.0.1:3000` (`EAPI_PORT` no `.env` muda a porta p
 | `RABBITMQ_URL` | Sim | Eventos (`recommendation.ready`, `weather.alert` para o WebSocket) |
 | `AUTH0_DOMAIN` | Sim | Domínio do login (`login.garms.pt`). O issuer dos tokens é `https://<AUTH0_DOMAIN>/` |
 | `AUTH0_AUDIENCE` | Sim | Identificador da API «GARMS EAPI» no Auth0 (`https://garms.pt/api`) |
-| `ACCOUNT_PAPI_URL` | Sim | Account PAPI, para o ACC-01 (`http://account-papi:3004/api/v1` no compose e no cluster) |
+| `ACCOUNT_PAPI_URL` | Sim | Account PAPI, para o ACC-01 e o `GET /me` (`http://account-papi:3004/api/v1` no compose e no cluster) |
+| `WARDROBE_PAPI_URL` | Sim | Wardrobe PAPI, para os contadores do `GET /me` (`http://wardrobe-papi:3006/api/v1`). Obrigatória mesmo antes de a Wardrobe PAPI existir |
 | `INTERNAL_API_KEY` | Sim | Chave enviada em `X-Internal-Api-Key` aos serviços internos (segredo) |
 | `PORT` | Não (3000) | Porta onde a EAPI escuta. **Não** usar `EAPI_PORT`: o Kubernetes injeta essa variável (`tcp://IP:porta`) para o Service `eapi` |
 | `LOG_LEVEL` | Não (`info`) | `error`, `warn`, `info` ou `debug` |
@@ -78,10 +95,13 @@ src/
   config.js   lê e valida as variáveis de ambiente
   auth.js     validação do access token do Auth0
   utilizador.js  ACC-01: sub → idUtilizador (cache no Redis + Account PAPI)
-  accountPapi.js cliente da Account PAPI (POST /accounts)
+  accountPapi.js cliente da Account PAPI (POST /accounts, GET /accounts/{id})
+  wardrobePapi.js cliente da Wardrobe PAPI (GET /summary, tempo limite de 2 s)
+  rotas/me.js    GET /me: agrega a conta e os contadores
 test/         Vitest + supertest (auth.helpers.js: chaves e JWKS de teste)
 Dockerfile    build a partir da raiz do repositório
 ```
 
-O que é comum a todos os serviços (logs, erros, `correlationId`, health checks, RabbitMQ) vem de
+Os clientes das PAPIs usam o `criarClienteInterno` (chave interna, `correlationId`, `X-User-Id`, tempo limite, 503).
+O que é comum a todos os serviços (logs, erros, `correlationId`, health checks, RabbitMQ, cliente interno) vem de
 [`@garms/common`](../../packages/common/).

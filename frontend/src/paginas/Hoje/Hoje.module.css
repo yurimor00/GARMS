@@ -1,0 +1,14 @@
+.contadores {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--espaco-3);
+  margin-bottom: var(--espaco-6);
+  text-align: center;
+  color: var(--cor-texto-secundario);
+}
+
+.contadores strong {
+  display: block;
+  font-size: var(--texto-titulo);
+  color: var(--cor-texto);
+}

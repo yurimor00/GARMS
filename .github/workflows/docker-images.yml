@@ -2,8 +2,10 @@
 # - Pull request para a main: só constrói (verifica que o build não está partido).
 # - Merge (push) na main: constrói e publica no GHCR como ghcr.io/<dono>/garms-<pasta>.
 # Só entram as pastas que já têm Dockerfile (frontend/ e services/*/).
-# Os serviços são construídos a partir da raiz (por causa de packages/common); o .dockerignore da raiz
-# garante que o .env e outros segredos nunca entram numa imagem.
+# Todos são construídos a partir da raiz: os serviços por causa de packages/common e o frontend porque é um
+# workspace (o package-lock.json está na raiz). O .dockerignore da raiz (e o frontend/Dockerfile.dockerignore)
+# garantem que o .env e outros segredos nunca entram numa imagem.
+# O frontend recebe o clientId do SPA do Auth0 (público) da variável do repositório AUTH0_SPA_CLIENT_ID.
 
 name: Imagens Docker
 
@@ -36,9 +38,8 @@ jobs:
             for f in frontend/Dockerfile services/*/Dockerfile; do
               [ -f "$f" ] || continue
               dir=$(dirname "$f")
-              # Os serviços Node usam packages/common: o contexto do build é a raiz do repositório.
-              # O frontend é independente e usa a sua própria pasta.
-              case "$dir" in services/*) contexto=. ;; *) contexto=$dir ;; esac
+              # Contexto do build: sempre a raiz do repositório (ver o comentário no topo)
+              contexto=.
               jq -nc --arg nome "$(basename "$dir")" --arg contexto "$contexto" --arg dockerfile "$f" \
                 '{nome: $nome, contexto: $contexto, dockerfile: $dockerfile}'
             done | jq -sc '.'
@@ -92,6 +93,9 @@ jobs:
           context: ${{ matrix.servico.contexto }}
           file: ${{ matrix.servico.dockerfile }}
           push: ${{ github.event_name != 'pull_request' }}
+          # Só o frontend usa este valor (público); os outros Dockerfiles ignoram-no
+          build-args: |
+            AUTH0_SPA_CLIENT_ID=${{ vars.AUTH0_SPA_CLIENT_ID }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.servico.nome }}

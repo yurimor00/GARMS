@@ -1,0 +1,47 @@
+.estado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espaco-3);
+  padding: var(--espaco-8) var(--espaco-4);
+  text-align: center;
+}
+
+.icone {
+  font-size: 2.5rem;
+}
+
+.titulo {
+  font-size: 1.125rem;
+  font-weight: var(--peso-forte);
+}
+
+.texto {
+  max-width: 32rem;
+  color: var(--cor-texto-secundario);
+}
+
+.erro .titulo {
+  color: var(--cor-erro);
+}
+
+.roda {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--cor-primaria-suave);
+  border-top-color: var(--cor-primaria);
+  border-radius: 50%;
+  animation: rodar 0.8s linear infinite;
+}
+
+@keyframes rodar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roda {
+    animation-duration: 3s;
+  }
+}

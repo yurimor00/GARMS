@@ -1,0 +1,49 @@
+/*
+ * Tokens de design do GARMS: as cores são as da página de login do Auth0
+ * (deploy/auth0/universal-login/theme.json), para a app e o login terem o mesmo aspeto.
+ * Nas páginas, usar SEMPRE estas variáveis (var(--cor-primaria)) e nunca cores escritas à mão.
+ * Mudar um valor aqui muda a app toda: este ficheiro é partilhado (ver CONTRIBUTING.md).
+ */
+:root {
+  /* Cores */
+  --cor-primaria: #2f5d50;
+  --cor-primaria-escura: #244a40;
+  --cor-primaria-suave: #e6efec;
+  --cor-fundo: #faf8f5;
+  --cor-superficie: #ffffff;
+  --cor-borda: #e9e4dc;
+  --cor-texto: #1f2623;
+  --cor-texto-secundario: #5e6762;
+  --cor-texto-suave: #98a09b;
+  --cor-erro: #c2412d;
+  --cor-erro-suave: #fbeae7;
+  --cor-sobre-primaria: #ffffff;
+
+  /* Tipografia */
+  --fonte: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --texto-pequeno: 0.8125rem;
+  --texto-base: 1rem;
+  --texto-titulo: 1.5rem;
+  --texto-titulo-grande: 2rem;
+  --peso-normal: 400;
+  --peso-forte: 600;
+
+  /* Espaçamento (múltiplos de 4 px) */
+  --espaco-1: 0.25rem;
+  --espaco-2: 0.5rem;
+  --espaco-3: 0.75rem;
+  --espaco-4: 1rem;
+  --espaco-6: 1.5rem;
+  --espaco-8: 2rem;
+
+  /* Formas */
+  --raio: 12px;
+  --raio-pequeno: 8px;
+  --sombra: 0 1px 2px rgb(31 38 35 / 6%), 0 2px 8px rgb(31 38 35 / 6%);
+
+  /* Layout */
+  --altura-navegacao: 64px;
+  --largura-navegacao-lateral: 240px;
+  --largura-maxima-conteudo: 1100px;
+  --ponto-desktop: 900px; /* referência: as media queries usam 900px (não aceitam variáveis) */
+}

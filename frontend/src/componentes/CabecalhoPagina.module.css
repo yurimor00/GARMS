@@ -1,0 +1,22 @@
+.cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-4);
+  margin-bottom: var(--espaco-6);
+}
+
+.titulo {
+  font-size: var(--texto-titulo);
+  font-weight: var(--peso-forte);
+}
+
+.subtitulo {
+  color: var(--cor-texto-secundario);
+}
+
+@media (min-width: 900px) {
+  .titulo {
+    font-size: var(--texto-titulo-grande);
+  }
+}

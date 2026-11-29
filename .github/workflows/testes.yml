@@ -1,5 +1,5 @@
 # Testes em cada pull request para a main (e em cada merge).
-# - unitarios: Vitest com cobertura, em todos os workspaces (packages/* e services/*).
+# - unitarios: ESLint e Vitest com cobertura, em todos os workspaces (packages/*, services/* e frontend).
 # - api: levanta Redis, RabbitMQ, EAPI, MySQL e User SAPI com o mesmo docker-compose do ambiente local
 #        e corre os testes pytest (tests/api) contra a EAPI e contra a User SAPI (integração com o MySQL real).
 # Os relatórios (cobertura e pytest-html) ficam como artefactos da execução: evidência para o relatório.
@@ -38,6 +38,9 @@ jobs:
       - name: Validar manifestos Kubernetes
         run: kubectl kustomize deploy/ > /dev/null
 
+      - name: Lint (ESLint)
+        run: npm run lint
+
       - name: Testes com cobertura
         run: npm run test:coverage
 
@@ -49,6 +52,7 @@ jobs:
           path: |
             packages/*/coverage/
             services/*/coverage/
+            frontend/coverage/
           if-no-files-found: ignore
 
   api:

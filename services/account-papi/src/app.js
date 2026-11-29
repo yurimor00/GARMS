@@ -1,0 +1,43 @@
+// Monta a aplicação Express da Account PAPI. Não liga a nada nem abre portas: recebe as dependências,
+// para os testes poderem criar a app com uma User SAPI falsa.
+import express from 'express';
+import {
+  correlationIdMiddleware,
+  exigirChaveInterna,
+  registoPedidos,
+  rotaInexistente,
+  rotasHealth,
+  tratarErros,
+} from '@garms/common';
+
+export const SERVICO = 'account-papi';
+
+/**
+ * @param {{
+ *   logger: import('pino').Logger,
+ *   chaveInterna: string,
+ *   versao?: string,
+ * }} opcoes
+ */
+export function criarApp({ logger, chaveInterna, versao }) {
+  const app = express();
+  app.disable('x-powered-by');
+
+  // Primeiro o correlationId (vem da EAPI), para estar em todos os logs e seguir para a User SAPI
+  app.use(correlationIdMiddleware());
+  app.use(registoPedidos(logger));
+
+  // Health checks antes da chave interna (as probes do Kubernetes não a enviam).
+  // Sem verificações: a Account PAPI não tem BD, Redis nem RabbitMQ (por agora). A User SAPI não se
+  // verifica de propósito: se ela cair, as réplicas da Account PAPI não devem sair todas do load
+  // balancer; respondem 503 nos pedidos que precisam dela, e a User SAPI tem o seu próprio /health.
+  app.use(rotasHealth({ servico: SERVICO, versao, logger }));
+
+  // Regra 1: serviço interno, todos os pedidos exigem X-Internal-Api-Key (401 NAO_AUTORIZADO)
+  app.use(exigirChaveInterna(chaveInterna));
+  app.use(express.json({ limit: '100kb' }));
+
+  app.use(rotaInexistente());
+  app.use(tratarErros(logger));
+  return app;
+}

@@ -67,6 +67,7 @@ describe('EAPI: config', () => {
     AUTH0_DOMAIN: 'login.garms.pt',
     AUTH0_AUDIENCE: 'https://garms.pt/api',
     ACCOUNT_PAPI_URL: 'http://localhost:3004/api/v1',
+    WARDROBE_PAPI_URL: 'http://localhost:3006/api/v1',
     INTERNAL_API_KEY: 'chave',
   };
 
@@ -79,6 +80,7 @@ describe('EAPI: config', () => {
       auth0Dominio: 'login.garms.pt',
       auth0Audience: 'https://garms.pt/api',
       accountPapiUrl: base.ACCOUNT_PAPI_URL,
+      wardrobePapiUrl: base.WARDROBE_PAPI_URL,
       chaveInterna: 'chave',
       trustProxy: false,
     });
@@ -86,7 +88,7 @@ describe('EAPI: config', () => {
 
   it('falha no arranque se faltar uma variável obrigatória', () => {
     expect(() => lerConfig({ REDIS_URL: 'x' })).toThrow(/RABBITMQ_URL/);
-    for (const nome of ['AUTH0_DOMAIN', 'AUTH0_AUDIENCE', 'ACCOUNT_PAPI_URL', 'INTERNAL_API_KEY']) {
+    for (const nome of ['AUTH0_DOMAIN', 'AUTH0_AUDIENCE', 'ACCOUNT_PAPI_URL', 'WARDROBE_PAPI_URL', 'INTERNAL_API_KEY']) {
       expect(() => lerConfig({ ...base, [nome]: '' })).toThrow(new RegExp(nome));
     }
   });

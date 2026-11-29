@@ -23,7 +23,7 @@ Lê-o uma vez do início ao fim antes do primeiro PR.
 npm run dev:frontend      # abre em http://localhost:5173 (tem de ser esta porta: é a autorizada no Auth0)
 ```
 
-- **Login:** a app pede o login no Auth0 (`login.garms.pt`). Podes criar uma conta tua na própria página de login.
+- **Login:** sem sessão, `/` mostra a página inicial pública, com «Entrar» e «Criar conta», que abrem o Auth0 (`login.garms.pt`). As outras páginas abrem logo o login. Podes criar uma conta tua no próprio Auth0.
 - **Dados falsos:** por omissão, em desenvolvimento a app usa **dados falsos** (aviso «Dados falsos» na barra lateral) e não precisa do backend. Para usar a EAPI a correr no Docker, põe `VITE_DADOS_FALSOS=false` no `.env`.
 - **Ver os estados vazios e de erro:** acrescenta `?cenario=` ao URL:
 
@@ -84,7 +84,8 @@ Cada página tem a sua pasta em `frontend/src/paginas/` e **as rotas já existem
 | F2 Detalhe da peça (SCRUM-112) | `paginas/Peca/` | `/pieces/:idPeca` |
 | F3 Adicionar peça (SCRUM-113) | `paginas/AdicionarPeca/` | `/pieces/new` |
 | F4 Conjuntos (SCRUM-114) | `paginas/Conjuntos/` | `/outfits/*` (sub-rotas dentro da pasta) |
-| F5 Hoje (SCRUM-115) | `paginas/Hoje/` | `/` |
+| F0 Página inicial pública (SCRUM-118) | `paginas/Inicio/` | `/`, só sem sessão |
+| F5 Hoje (SCRUM-115) | `paginas/Hoje/` | `/`, com sessão |
 | F6 Perfil (SCRUM-116) | `paginas/Perfil/` | `/profile` |
 
 **O padrão de todas as páginas** (o `Hoje.jsx` já o segue, copia-o):

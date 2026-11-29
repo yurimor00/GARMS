@@ -40,3 +40,12 @@ export function validarContaResolver(corpo) {
   if (campos.length) throw validacao(campos);
   return { authSub, nome, email };
 }
+
+/** GET /accounts/{idUtilizador}: inteiro ≥ 1 (recusa "abc", "0", "7.5", "1e3"). */
+export function validarIdUtilizador(valor) {
+  const id = /^\d+$/.test(valor) ? Number(valor) : NaN;
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw validacao([{ campo: 'idUtilizador', erro: 'tem de ser um inteiro maior ou igual a 1' }]);
+  }
+  return id;
+}

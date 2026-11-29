@@ -70,3 +70,17 @@ describe('resolverConta (ACC-01)', () => {
     await expect(criarServicoContas(userSapi).resolverConta(DADOS)).rejects.toMatchObject({ estado: 503 });
   });
 });
+
+describe('obterConta (ACC-04)', () => {
+  it('existe: devolve a Conta', async () => {
+    const conta = await criarServicoContas(userSapiFalsa([utilizador(7, 'auth0|abc')])).obterConta(7);
+    expect(conta.idUtilizador).toBe(7);
+  });
+
+  it('não existe: 404 NAO_ENCONTRADO', async () => {
+    await expect(criarServicoContas(userSapiFalsa()).obterConta(7)).rejects.toMatchObject({
+      estado: 404,
+      codigo: 'NAO_ENCONTRADO',
+    });
+  });
+});

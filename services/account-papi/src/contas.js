@@ -1,7 +1,7 @@
 // Regras de negócio da conta. É aqui que vive a decisão «é um primeiro login?», que a User SAPI não
 // conhece (ela só procura e cria linhas). Não sabe nada de HTTP: recebe o cliente da User SAPI
 // (funções que devolvem um utilizador ou null) e devolve objetos `Conta` do contrato.
-import { ErroApi } from '@garms/common';
+import { ErroApi, naoEncontrado } from '@garms/common';
 
 // Mensagem do exemplo do 409 em contracts/account-papi.yaml (a app mostra-a ao utilizador)
 export const MENSAGEM_EMAIL_JA_REGISTADO =
@@ -53,6 +53,16 @@ export function criarServicoContas(userSapi) {
       if (criadoEntretanto) return { criada: false, conta: paraConta(criadoEntretanto) };
 
       throw new ErroApi(409, 'EMAIL_JA_REGISTADO', MENSAGEM_EMAIL_JA_REGISTADO);
+    },
+
+    /**
+     * ACC-04, PER-07 (GET /accounts/{idUtilizador}): dados da conta. 404 se não existir.
+     * O id vem sempre da EAPI (do token, via Redis), nunca da app: não há forma de pedir a conta de outra pessoa.
+     */
+    async obterConta(idUtilizador) {
+      const utilizador = await userSapi.obterPorId(idUtilizador);
+      if (!utilizador) throw naoEncontrado();
+      return paraConta(utilizador);
     },
   };
 }

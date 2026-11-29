@@ -93,3 +93,34 @@ describe('POST /accounts (ACC-01)', () => {
     expect(res.body.codigo).toBe('SERVICO_INDISPONIVEL');
   });
 });
+
+describe('GET /accounts/{idUtilizador} (ACC-04, PER-07)', () => {
+  it('200 com a Conta (sem authSub, fotoPerfilUrl null)', async () => {
+    const res = await pedido(userSapiFalsa([utilizador(7, 'auth0|abc', { fotoPerfil: 'avatares/7.jpg' })])).get('/accounts/7');
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual(CAMPOS_CONTA);
+    expect(res.body).toMatchObject({ idUtilizador: 7, fotoPerfilUrl: null });
+  });
+
+  it('não existe: 404 NAO_ENCONTRADO', async () => {
+    const res = await pedido(userSapiFalsa()).get('/accounts/7');
+    expect(res.status).toBe(404);
+    expect(res.body.codigo).toBe('NAO_ENCONTRADO');
+  });
+
+  it.each(['abc', '0', '7.5', '1e3', '-1'])('id inválido "%s": 422 sem chamar a User SAPI', async (id) => {
+    const userSapi = userSapiFalsa();
+    const res = await pedido(userSapi).get(`/accounts/${id}`);
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'idUtilizador', erro: 'tem de ser um inteiro maior ou igual a 1' }]);
+    expect(userSapi.chamadas).toEqual([]);
+  });
+
+  it('User SAPI indisponível: 503', async () => {
+    const userSapi = userSapiFalsa();
+    userSapi.obterPorId = async () => {
+      throw servicoIndisponivel();
+    };
+    expect((await pedido(userSapi).get('/accounts/7')).status).toBe(503);
+  });
+});

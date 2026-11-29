@@ -47,6 +47,23 @@ describe('criarClienteInterno', () => {
     expect(recebidos[0].cabecalhos['x-correlation-id']).toBeUndefined();
   });
 
+  it('envia o X-User-Id quando o pedido é em nome de um utilizador (EAPI → PAPI)', async () => {
+    const { cliente, recebidos } = await servicoFalso((req, res) => res.json({}));
+    await cliente.pedido('GET', '/summary', { idUtilizador: 7 });
+    await cliente.pedido('GET', '/summary');
+    expect(recebidos[0].cabecalhos['x-user-id']).toBe('7');
+    expect(recebidos[1].cabecalhos['x-user-id']).toBeUndefined();
+  });
+
+  it.each([0, -1, 7.5, '7', null, Number.NaN])(
+    'recusa um idUtilizador inválido (%s) sem fazer o pedido',
+    async (idUtilizador) => {
+      const { cliente, recebidos } = await servicoFalso((req, res) => res.json({}));
+      await expect(cliente.pedido('GET', '/summary', { idUtilizador })).rejects.toThrow(/idUtilizador inválido/);
+      expect(recebidos).toEqual([]);
+    },
+  );
+
   it('junta a base sem barras duplicadas e codifica a consulta', async () => {
     const { cliente, recebidos } = await servicoFalso((req, res) => res.json({}));
     await cliente.pedido('GET', '/users', { consulta: { authSub: 'google-oauth2|123 &x' } });

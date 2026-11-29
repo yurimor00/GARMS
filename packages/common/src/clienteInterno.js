@@ -2,6 +2,7 @@
 // Faz sempre o mesmo em todos os serviços, para nenhum se esquecer de uma parte:
 // - envia a X-Internal-Api-Key (regra 1: os serviços internos recusam pedidos sem ela);
 // - passa o X-Correlation-Id do pedido em curso, para o mesmo pedido se seguir nos logs de todos os serviços;
+// - envia o X-User-Id quando o pedido é feito em nome de um utilizador (EAPI → PAPIs);
 // - tem um tempo limite: um serviço pendurado não pode pendurar quem o chama;
 // - se o outro serviço não responder (rede, timeout), lança 503 SERVICO_INDISPONIVEL.
 //
@@ -13,6 +14,9 @@ import { CABECALHO_CORRELATION_ID, obterCorrelationId } from './contexto.js';
 import { servicoIndisponivel } from './erros.js';
 
 const TIMEOUT_POR_OMISSAO_MS = 5000;
+
+// Regra 3: o utilizador vem sempre do token; a EAPI envia-o às PAPIs neste cabeçalho (nunca vem da app)
+export const CABECALHO_ID_UTILIZADOR = 'X-User-Id';
 
 /**
  * @param {{
@@ -32,15 +36,23 @@ export function criarClienteInterno({ servico, url, chaveInterna, timeoutMs = TI
     /**
      * @param {string} metodo GET, POST, PATCH, PUT, DELETE
      * @param {string} caminho a partir do /api/v1 (ex.: '/users'); os valores variáveis já codificados
-     * @param {{ corpo?: unknown, consulta?: Record<string, string | number> }} [opcoes]
+     * @param {{ corpo?: unknown, consulta?: Record<string, string | number>, idUtilizador?: number }} [opcoes]
+     *   idUtilizador: vai em X-User-Id (pedidos da EAPI às PAPIs em nome do utilizador autenticado)
      * @returns {Promise<{ estado: number, corpo: any }>} corpo = JSON da resposta, ou null se não houver
      */
-    async pedido(metodo, caminho, { corpo, consulta } = {}) {
+    async pedido(metodo, caminho, { corpo, consulta, idUtilizador } = {}) {
       const consultaTexto = consulta ? `?${new URLSearchParams(consulta)}` : '';
       const cabecalhos = { Accept: 'application/json', [CABECALHO_CHAVE_INTERNA]: chaveInterna };
       const correlationId = obterCorrelationId();
       if (correlationId) cabecalhos[CABECALHO_CORRELATION_ID] = correlationId;
       if (corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
+      if (idUtilizador !== undefined) {
+        // Falha alto em vez de enviar um utilizador errado ou vazio (seria um bug grave de posse)
+        if (!Number.isSafeInteger(idUtilizador) || idUtilizador < 1) {
+          throw new Error(`idUtilizador inválido para ${CABECALHO_ID_UTILIZADOR}: ${idUtilizador}`);
+        }
+        cabecalhos[CABECALHO_ID_UTILIZADOR] = String(idUtilizador);
+      }
 
       let resposta;
       try {

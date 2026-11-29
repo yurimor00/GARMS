@@ -8,7 +8,9 @@ import { criarClienteAccountPapi } from './accountPapi.js';
 import { criarApp, SERVICO } from './app.js';
 import { validarToken } from './auth.js';
 import { lerConfig } from './config.js';
+import { rotasMe } from './rotas/me.js';
 import { criarCacheUtilizadores, resolverUtilizador } from './utilizador.js';
+import { criarClienteWardrobePapi } from './wardrobePapi.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -36,18 +38,21 @@ redis.connect().catch(() => {}); // as falhas já são registadas no evento "err
 // RabbitMQ: a EAPI vai consumir recommendation.ready e weather.alert (WebSocket)
 const rabbit = criarLigacaoRabbit({ url: config.rabbitmqUrl, logger, nomeLigacao: SERVICO });
 
+// Clientes das PAPIs e cache sub → idUtilizador, partilhados pela autenticação e pelas rotas
+const cache = criarCacheUtilizadores(redis, { logger });
+const accountPapi = criarClienteAccountPapi({ url: config.accountPapiUrl, chaveInterna: config.chaveInterna });
+const wardrobePapi = criarClienteWardrobePapi({ url: config.wardrobePapiUrl, chaveInterna: config.chaveInterna });
+
 // Autenticação de todo o /api/v1: token do Auth0 → sub → idUtilizador (ACC-01)
 const autenticar = [
   validarToken({ dominio: config.auth0Dominio, audience: config.auth0Audience, logger }),
-  resolverUtilizador({
-    cache: criarCacheUtilizadores(redis, { logger }),
-    accountPapi: criarClienteAccountPapi({ url: config.accountPapiUrl, chaveInterna: config.chaveInterna }),
-  }),
+  resolverUtilizador({ cache, accountPapi }),
 ];
 
 const app = criarApp({
   logger,
   autenticar,
+  rotas: [rotasMe({ accountPapi, wardrobePapi, cache })],
   versao,
   trustProxy: config.trustProxy,
   verificacoes: {

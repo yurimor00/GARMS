@@ -37,6 +37,15 @@ export function criarCacheUtilizadores(redis, { ttlSegundos = TTL_UTILIZADOR_SEG
         logger?.warn({ erro: erro.message }, 'cache de utilizadores indisponível (escrita)');
       }
     },
+    /** GET /me: a conta já não existe; esquece a correspondência para o próximo login a resolver de novo. */
+    async apagar(sub) {
+      if (!redis.isReady) return;
+      try {
+        await redis.del(PREFIXO + sub);
+      } catch (erro) {
+        logger?.warn({ erro: erro.message }, 'cache de utilizadores indisponível (apagar)');
+      }
+    },
   };
 }
 

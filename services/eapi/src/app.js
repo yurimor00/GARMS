@@ -18,11 +18,14 @@ export const SERVICO = 'eapi';
  *   versao?: string,
  *   verificacoes?: Record<string, () => Promise<unknown>>,
  *   trustProxy?: number | false,
+ *   rotas?: import('express').Router[],
  * }} opcoes
  *   autenticar: validação do token e resolução do utilizador (ACC-01), aplicadas a todo o /api/v1.
  *   É obrigatório: a EAPI não arranca com a API sem autenticação.
+ *   rotas: as rotas do contrato (ex.: rotasMe), montadas no /api/v1 depois da autenticação. Recebem as
+ *   dependências já criadas (clientes das PAPIs, cache), por isso a app não sabe a que serviços falam.
  */
-export function criarApp({ logger, autenticar, versao, verificacoes = {}, trustProxy = false }) {
+export function criarApp({ logger, autenticar, versao, verificacoes = {}, trustProxy = false, rotas = [] }) {
   if (!Array.isArray(autenticar) || autenticar.length === 0) {
     throw new Error('criarApp: falta a autenticação do /api/v1');
   }
@@ -43,6 +46,7 @@ export function criarApp({ logger, autenticar, versao, verificacoes = {}, trustP
   // O webhook de alertas (assinatura própria, não token) vai entrar antes deste router.
   const api = express.Router();
   api.use(...autenticar);
+  for (const rota of rotas) api.use(rota);
   app.use('/api/v1', api);
 
   app.use(rotaInexistente());

@@ -127,8 +127,21 @@ describe('ACC-01: criarCacheUtilizadores (Redis)', () => {
         if (falha) throw new Error('ligação perdida');
         dados.set(k, { v, opcoes });
       }),
+      del: vi.fn(async (k) => {
+        if (falha) throw new Error('ligação perdida');
+        dados.delete(k);
+      }),
     };
   }
+
+  it('apagar: remove a chave com o prefixo (conta que já não existe)', async () => {
+    const redis = redisFalso();
+    const cache = criarCacheUtilizadores(redis);
+    await cache.guardar('auth0|teste1', 7);
+    await cache.apagar('auth0|teste1');
+    expect(redis.del).toHaveBeenCalledWith('eapi:utilizador:auth0|teste1');
+    expect(redis.dados.size).toBe(0);
+  });
 
   it('guarda com prefixo e TTL de algumas horas, e lê de volta', async () => {
     const redis = redisFalso();
@@ -145,6 +158,7 @@ describe('ACC-01: criarCacheUtilizadores (Redis)', () => {
       const cache = criarCacheUtilizadores(redis, { logger });
       expect(await cache.obter('auth0|teste1')).toBeNull();
       await expect(cache.guardar('auth0|teste1', 7)).resolves.toBeUndefined();
+      await expect(cache.apagar('auth0|teste1')).resolves.toBeUndefined();
     }
   });
 

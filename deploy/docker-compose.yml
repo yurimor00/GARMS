@@ -1,7 +1,7 @@
 # GARMS: ambiente local (Docker Desktop)
 # Correr a partir da raiz do repositório:
 #   docker compose --env-file .env -f deploy/docker-compose.yml up -d
-# Tem o MySQL, o RabbitMQ, o Redis, a EAPI, a User SAPI, o Cloudflare Tunnel e um nginx de teste;
+# Tem o MySQL, o RabbitMQ, o Redis, a EAPI, a Account PAPI, a User SAPI, o Cloudflare Tunnel e um nginx de teste;
 # os outros serviços e o frontend entram aqui depois.
 # Depois de mudar o código de um serviço: acrescentar --build ao "up -d".
 
@@ -25,7 +25,8 @@ services:
       # Validação do access token (issuer https://<AUTH0_DOMAIN>/, audience da API «GARMS EAPI»)
       AUTH0_DOMAIN: ${AUTH0_DOMAIN:?Falta AUTH0_DOMAIN no .env}
       AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:?Falta AUTH0_AUDIENCE no .env}
-      # ACC-01: a Account PAPI entra no compose depois; até lá, o primeiro pedido de cada conta dá 503
+      # ACC-01: POST /accounts no primeiro pedido de cada conta. Sem depends_on de propósito: se a
+      # Account PAPI estiver em baixo, a EAPI arranca na mesma e responde 503 só a esses pedidos.
       ACCOUNT_PAPI_URL: http://account-papi:3004/api/v1
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
     ports:
@@ -35,6 +36,34 @@ services:
         condition: service_healthy
       rabbitmq-init:
         condition: service_completed_successfully
+
+  # Account PAPI (porta 3004): regras da conta (ACC-01). Serviço interno: só a EAPI a chama (com
+  # X-Internal-Api-Key). Não tem BD: fala com a User SAPI. A porta só fica em 127.0.0.1 para os testes no PC.
+  account-papi:
+    build:
+      context: ..
+      dockerfile: services/account-papi/Dockerfile
+    image: garms-account-papi:local
+    container_name: garms-account-papi
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
+      # Dentro do compose a User SAPI é o serviço "user-sapi" (o USER_SAPI_URL do .env é para o npm run dev)
+      USER_SAPI_URL: http://user-sapi:3001/api/v1
+    ports:
+      - "127.0.0.1:${ACCOUNT_PAPI_PORT:-3004}:3004"
+    # O /health não verifica a User SAPI (cada serviço verifica só o que é seu); o depends_on só
+    # garante a ordem de arranque, para os primeiros pedidos não darem 503.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3004/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    depends_on:
+      user-sapi:
+        condition: service_healthy
 
   # User SAPI (porta 3001): utilizadores e preferências em dw_principal. Serviço interno: só a
   # Account PAPI a chama (com X-Internal-Api-Key). A porta só fica em 127.0.0.1 para os testes no PC.

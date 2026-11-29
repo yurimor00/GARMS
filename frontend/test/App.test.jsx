@@ -42,6 +42,24 @@ describe('App', () => {
     expect(links).toEqual(['Hoje', 'Guarda-roupa', 'Conjuntos', 'Perfil']);
   });
 
+  it('ecrã Hoje: mostra os contadores da conta', async () => {
+    abrir('/');
+    await screen.findByRole('heading', { name: 'Olá, Sara' });
+    const textos = [...document.querySelectorAll('strong')].map((s) => s.textContent);
+    expect(textos.every((t) => /^\d+$/.test(t))).toBe(true);
+  });
+
+  it('ecrã Hoje: contadores = null (Wardrobe PAPI indisponível) mostra «—» e não 0, e o resto do ecrã continua', async () => {
+    const api = criarApiFalsa({ atrasoMs: 0 });
+    const obter = api.conta.obter;
+    api.conta.obter = async () => ({ ...(await obter()), contadores: null });
+    abrir('/', api);
+    expect(await screen.findByRole('heading', { name: 'Olá, Sara' })).toBeTruthy();
+    const textos = [...document.querySelectorAll('strong')].map((s) => s.textContent);
+    expect(textos).toEqual(['—', '—', '—']);
+    expect(screen.getByText(/peças/)).toBeTruthy();
+  });
+
   it('navegar para o guarda-roupa marca o destino como ativo', async () => {
     abrir('/');
     await screen.findByRole('heading', { name: 'Olá, Sara' });

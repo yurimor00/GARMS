@@ -3,11 +3,11 @@
 | Tipo | Onde | Ferramenta | Corre na CI |
 | --- | --- | --- | --- |
 | Unitários | `packages/*/test/`, `services/*/test/` | Vitest (+ supertest), cobertura v8 | Sim, em cada PR |
-| API | `tests/api/` | pytest + Playwright (`APIRequestContext`), relatório `pytest-html` | Sim, em cada PR (contra a EAPI e a User SAPI no compose, com o MySQL real) |
+| API | `tests/api/` | pytest + Playwright (`APIRequestContext`), relatório `pytest-html` | Sim, em cada PR (contra a EAPI, a Account PAPI e a User SAPI no compose, com o MySQL real) |
 | E2E | `tests/e2e/` | Playwright (`pytest-playwright`), fluxos dos episódios principais | Ainda não há testes |
 
 Nomes com o código do endpoint ou da US: `test_PER01_nome_demasiado_longo`. O comportamento comum da EAPI
-(health checks, formato `Erro`, `correlationId`) usa o prefixo `test_EAPI_`; o da User SAPI, `test_USERSAPI_`.
+(health checks, formato `Erro`, `correlationId`) usa o prefixo `test_EAPI_`; o da User SAPI, `test_USERSAPI_`; o da Account PAPI, `test_ACCPAPI_`.
 
 ## Unitários (na raiz do repositório)
 
@@ -39,10 +39,10 @@ não estiverem no terminal:
 
 | Variáveis | Testes | Sem elas |
 | --- | --- | --- |
-| `INTERNAL_API_KEY` | User SAPI (`api/test_user_sapi.py`), que é chamada diretamente | Saltados |
+| `INTERNAL_API_KEY` | User SAPI e Account PAPI (`api/test_user_sapi.py`, `api/test_account_papi.py`), que são chamadas diretamente | Saltados |
 | `AUTH0_TEST_CLIENT_ID`, `AUTH0_TEST_CLIENT_SECRET`, `TEST_USER1_EMAIL`, `TEST_USER1_PASSWORD` | Os que precisam de um token real do Auth0 (ex.: ACC-01) | Saltados |
 
-Para correr tudo, com a EAPI e a User SAPI no compose (`up -d eapi user-sapi`; a User SAPI levanta o MySQL),
+Para correr tudo, com a EAPI e a Account PAPI no compose (`up -d eapi account-papi`; a Account PAPI levanta a User SAPI e o MySQL),
 copiar as variáveis do `.env` para o terminal (PowerShell, na pasta `tests`). Só ficam nesse terminal e os
 valores não aparecem no ecrã:
 

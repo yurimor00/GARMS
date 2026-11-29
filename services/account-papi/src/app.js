@@ -9,6 +9,8 @@ import {
   rotasHealth,
   tratarErros,
 } from '@garms/common';
+import { criarServicoContas } from './contas.js';
+import { rotasContas } from './rotas/contas.js';
 
 export const SERVICO = 'account-papi';
 
@@ -16,10 +18,11 @@ export const SERVICO = 'account-papi';
  * @param {{
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
+ *   userSapi: ReturnType<typeof import('./userSapi.js').criarClienteUserSapi>,
  *   versao?: string,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, versao }) {
+export function criarApp({ logger, chaveInterna, userSapi, versao }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -36,6 +39,9 @@ export function criarApp({ logger, chaveInterna, versao }) {
   // Regra 1: serviço interno, todos os pedidos exigem X-Internal-Api-Key (401 NAO_AUTORIZADO)
   app.use(exigirChaveInterna(chaveInterna));
   app.use(express.json({ limit: '100kb' }));
+
+  // Rotas do contrato (contracts/account-papi.yaml)
+  app.use('/api/v1', rotasContas(criarServicoContas(userSapi)));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

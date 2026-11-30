@@ -18,10 +18,11 @@
   --cor-erro: #c2412d;
   --cor-erro-suave: #fbeae7;
   --cor-sobre-primaria: #ffffff;
-  /* Cores de apoio (iguais às variáveis do Figma bg/sand, accent/sky e accent/butter) */
+  /* Cores de apoio (iguais às variáveis do Figma bg/sand, accent/sky, accent/butter e accent/terracotta) */
   --cor-areia: #f2ede5;
   --cor-ceu: #dce9f2;
   --cor-manteiga: #f6ebc8;
+  --cor-terracota: #d97b58; /* destaque (ex.: botão «+» do guarda-roupa); com branco por cima dá 3:1, só para ícones */
 
   /* Tipografia */
   --fonte: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

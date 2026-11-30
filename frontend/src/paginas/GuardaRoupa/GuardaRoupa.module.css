@@ -95,17 +95,17 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: var(--cor-primaria);
+  background: var(--cor-terracota); /* como no Figma (accent/terracotta) */
   color: var(--cor-sobre-primaria);
   box-shadow: var(--sombra);
 }
 
 .adicionar:hover {
-  background: var(--cor-primaria-escura);
+  filter: brightness(0.92);
 }
 
 .adicionar:focus-visible {
-  outline: 2px solid var(--cor-primaria);
+  outline: 2px solid var(--cor-terracota);
   outline-offset: 3px;
 }
 

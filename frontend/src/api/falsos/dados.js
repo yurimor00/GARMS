@@ -69,6 +69,21 @@ export function pecasIniciais() {
     peca(49, 'Sapatilhas', 5, 'branco', '#E5E7EB', ['primavera', 'verao', 'outono'], [3, 4, 8], { usos: 10 }),
     peca(50, 'Sobretudo', 3, 'camel', '#B08D57', ['inverno'], [1, 9]),
     peca(51, 'Camisa de algodão', 1, 'azul-claro', '#93C5FD', ['primavera', 'verao', 'outono'], [3, 8]),
+    // SCRUM-111: mais peças (24 no total) para o catálogo ter mais de uma página e se ver o «Carregar mais»
+    peca(52, 'Pólo', 1, 'azul-marinho', '#1F3A5F', ['primavera', 'verao'], [3, 4, 8]),
+    peca(53, 'Camisola de gola alta', 1, 'creme', '#EDE4D3', ['outono', 'inverno'], [1, 2, 9]),
+    peca(54, 'Top de alças', 1, 'terracota', '#D97B58', ['verao'], [4, 5, 8]),
+    peca(55, 'Sweatshirt', 1, 'verde-salva', '#86A890', ['primavera', 'outono', 'inverno'], [2, 3]),
+    peca(56, 'Chinos', 2, 'azul-marinho', '#2E4A6B', ['primavera', 'verao', 'outono', 'inverno'], [2, 3]),
+    peca(57, 'Saia plissada', 2, 'mostarda', '#C9A227', ['primavera', 'outono'], [3]),
+    peca(58, 'Calças de fato de treino', 2, 'cinzento-escuro', '#374151', ['primavera', 'verao', 'outono', 'inverno'], [2, 3, 8]),
+    peca(59, 'Blusão de ganga', 3, 'azul', '#5B7FA6', ['primavera', 'outono'], [2, 3, 7]),
+    peca(60, 'Corta-vento', 3, 'verde-escuro', '#264D3B', ['primavera', 'outono'], [2, 6, 7]),
+    peca(61, 'Parka acolchoada', 3, 'preto', '#1F2937', ['inverno'], [1, 6, 9]),
+    peca(62, 'Vestido de malha', 4, 'cinzento', '#9CA3AF', ['outono', 'inverno'], [1, 2, 9]),
+    peca(63, 'Vestido de verão', 4, 'amarelo', '#F2D16B', ['verao'], [4, 5, 8]),
+    peca(64, 'Sandálias', 5, 'castanho', '#8B5E3C', ['verao'], [4, 5, 8]),
+    peca(65, 'Botins de camurça', 5, 'camel', '#A47148', ['outono', 'inverno'], [1, 2]),
   ];
 }
 

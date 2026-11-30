@@ -64,7 +64,7 @@ describe('App', () => {
     abrir('/');
     await screen.findByRole('heading', { name: 'Olá, Sara' });
     fireEvent.click(screen.getByRole('link', { name: 'Guarda-roupa' }));
-    expect(screen.getByRole('heading', { name: 'Guarda-roupa' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Guarda-roupa' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Guarda-roupa' }).getAttribute('aria-current')).toBe('page');
   });
 

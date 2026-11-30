@@ -9,17 +9,17 @@ describe('dados falsos', () => {
     const api = novaApi();
     const pagina = await api.pecas.listar({ page: 1, size: 4 });
     expect(pagina.items).toHaveLength(4);
-    expect(pagina.total).toBe(10);
+    expect(pagina.total).toBe(24);
     expect(Object.keys(pagina.items[0]).sort()).toEqual(
       ['categoria', 'corCodigo', 'corNome', 'estacao', 'favorita', 'idPeca', 'miniaturaUrl', 'nome'].sort(),
     );
-    expect((await api.pecas.listar({ page: 3, size: 4 })).items).toHaveLength(2);
+    expect((await api.pecas.listar({ page: 5, size: 5 })).items).toHaveLength(4); // última página incompleta
   });
 
   it('WDB-01: filtros por texto, categoria, estação e favorita', async () => {
     const api = novaApi();
     expect((await api.pecas.listar({ q: 'CASACO' })).items.map((p) => p.idPeca)).toEqual([42]);
-    expect((await api.pecas.listar({ idCategoria: 5 })).total).toBe(2);
+    expect((await api.pecas.listar({ idCategoria: 5 })).total).toBe(4);
     expect((await api.pecas.listar({ estacao: 'verao' })).items.every((p) => p.estacao.includes('verao'))).toBe(true);
     expect((await api.pecas.listar({ favorita: true })).total).toBe(2);
   });

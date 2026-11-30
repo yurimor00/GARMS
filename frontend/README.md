@@ -20,7 +20,7 @@ src/
 ├── main.jsx             arranque: router → Auth0 → App
 ├── App.jsx              rotas (todas as páginas do MVP)          [partilhado]
 ├── config.js            valores públicos do .env (Auth0, dados falsos)
-├── autenticacao/        Auth0Provider e ExigirSessao (todas as páginas pedem login)
+├── autenticacao/        Auth0Provider e ExigirSessao (todas as páginas pedem login, menos «/», que sem sessão é a página inicial)
 ├── api/                                                          [partilhado]
 │   ├── cliente.js       fetch com token, 401 → repetir uma vez, formato Erro, X-Total-Count
 │   ├── recursos.js      uma função por endpoint do contrato (WDB-01, OTF-03…)
@@ -29,7 +29,7 @@ src/
 │   └── usePedido.js     hook: a carregar / erro / dados
 ├── componentes/         Layout, Botao, Cartao, CabecalhoPagina, estados   [partilhado]
 ├── estilo/              tokens.css (cores do GARMS), base.css             [partilhado]
-└── paginas/<Pagina>/    uma pasta por página (Hoje, GuardaRoupa, Peca, AdicionarPeca, Conjuntos, Perfil)
+└── paginas/<Pagina>/    uma pasta por página (Inicio, Hoje, GuardaRoupa, Peca, AdicionarPeca, Conjuntos, Perfil)
 ```
 
 ## Configuração

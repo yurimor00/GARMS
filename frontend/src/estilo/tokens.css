@@ -18,6 +18,10 @@
   --cor-erro: #c2412d;
   --cor-erro-suave: #fbeae7;
   --cor-sobre-primaria: #ffffff;
+  /* Cores de apoio (iguais às variáveis do Figma bg/sand, accent/sky e accent/butter) */
+  --cor-areia: #f2ede5;
+  --cor-ceu: #dce9f2;
+  --cor-manteiga: #f6ebc8;
 
   /* Tipografia */
   --fonte: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

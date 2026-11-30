@@ -81,6 +81,14 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: titulo })).toBeTruthy();
   });
 
+  it('sem sessão em «/»: mostra a página inicial pública e não abre o login (SCRUM-118)', () => {
+    sessao({ isAuthenticated: false });
+    abrir('/');
+    expect(screen.getByRole('heading', { level: 1, name: 'O teu guarda-roupa, sempre contigo.' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Navegação principal' })).toBeNull();
+    expect(auth0.estado.loginWithRedirect).not.toHaveBeenCalled();
+  });
+
   it('sem sessão: abre o login do Auth0 e volta depois à página pedida', () => {
     sessao({ isAuthenticated: false });
     abrir('/outfits?x=1');

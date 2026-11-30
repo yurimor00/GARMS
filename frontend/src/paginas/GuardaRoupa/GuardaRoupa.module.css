@@ -80,6 +80,41 @@
   color: var(--cor-texto-secundario);
 }
 
+/* «Carregar mais» (ecrã Wardrobe – Load more): contagem e botão por baixo da grelha */
+.rodape {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espaco-3);
+  margin-top: var(--espaco-8);
+}
+
+.contagem {
+  font-size: var(--texto-pequeno);
+  color: var(--cor-texto-secundario);
+}
+
+.erroMais {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espaco-3);
+  width: 100%;
+  color: var(--cor-erro);
+  text-align: center;
+}
+
+.botaoMais {
+  width: 100%; /* no mobile ocupa a largura toda, como no Figma */
+}
+
+@media (min-width: 900px) {
+  .botaoMais {
+    width: auto;
+    min-width: 15rem;
+  }
+}
+
 /* «Adicionar peça»: botão do cabeçalho no desktop; botão redondo (+) por cima da navegação no mobile */
 .soDesktop {
   display: none;

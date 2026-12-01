@@ -79,5 +79,37 @@ export function criarServicoPecas({ wardrobeSapi, eventos }) {
       await eventos.publicarSemFalhar(EVENTO_PECA, { idUtilizador, data: dadosEventoPeca('criada', peca) });
       return paraPeca(peca);
     },
+
+    /** WDB-04: edita uma peça ativa (só os campos enviados) e publica wardrobe.piece.changed (alterada). */
+    async alterar(idUtilizador, idPeca, alteracoes) {
+      await pecaAtiva(idUtilizador, idPeca);
+      const peca = await wardrobeSapi.alterarPeca(idUtilizador, idPeca, alteracoes);
+      if (!peca) throw naoEncontrado(); // apagada entre a leitura e a alteração
+      await eventos.publicarSemFalhar(EVENTO_PECA, { idUtilizador, data: dadosEventoPeca('alterada', peca) });
+      return paraPeca(peca);
+    },
+
+    /**
+     * WDB-06: eliminação lógica (eliminadaData = agora) e wardrobe.piece.changed (eliminada). A peça sai
+     * do catálogo e das sugestões, mas continua no histórico e nos conjuntos. Voltar a eliminar dá 404.
+     */
+    async eliminar(idUtilizador, idPeca) {
+      await pecaAtiva(idUtilizador, idPeca);
+      const peca = await wardrobeSapi.alterarPeca(idUtilizador, idPeca, { eliminadaData: new Date().toISOString() });
+      if (!peca) throw naoEncontrado();
+      await eventos.publicarSemFalhar(EVENTO_PECA, { idUtilizador, data: dadosEventoPeca('eliminada', peca) });
+    },
+
+    /** WDB-05: marca ou desmarca como favorita e publica wardrobe.favourite.changed. Devolve { favorita }. */
+    async marcarFavorita(idUtilizador, idPeca, favorita) {
+      await pecaAtiva(idUtilizador, idPeca);
+      const peca = await wardrobeSapi.alterarPeca(idUtilizador, idPeca, { favorita });
+      if (!peca) throw naoEncontrado();
+      await eventos.publicarSemFalhar(EVENTO_FAVORITO, {
+        idUtilizador,
+        data: { tipo: 'peca', id: peca.idPeca, favorito: peca.favorita },
+      });
+      return { favorita: peca.favorita };
+    },
   };
 }

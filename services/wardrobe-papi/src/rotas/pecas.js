@@ -1,7 +1,13 @@
 // Rotas das peças da Wardrobe PAPI (contracts/wardrobe-papi.yaml). Validam o pedido, chamam as regras
 // (src/pecas.js) e respondem. O utilizador vem sempre do X-User-Id (req.idUtilizador).
 import express from 'express';
-import { validarFiltrosPecas, validarIdPeca, validarPecaCriar } from '../validacao.js';
+import {
+  validarFavorita,
+  validarFiltrosPecas,
+  validarIdPeca,
+  validarPecaAlterar,
+  validarPecaCriar,
+} from '../validacao.js';
 
 /**
  * @param {ReturnType<typeof import('../pecas.js').criarServicoPecas>} pecas
@@ -24,6 +30,24 @@ export function rotasPecas(pecas) {
   // WDB-03: detalhe. Peça de outra pessoa ou eliminada = 404 (NFR-05). 200 | 404 | 422
   router.get('/pieces/:idPeca', async (req, res) => {
     res.json(await pecas.obter(req.idUtilizador, validarIdPeca(req.params)));
+  });
+
+  // WDB-04: editar (só os campos enviados) e publicar wardrobe.piece.changed. 200 | 404 | 422
+  router.patch('/pieces/:idPeca', async (req, res) => {
+    const idPeca = validarIdPeca(req.params);
+    res.json(await pecas.alterar(req.idUtilizador, idPeca, validarPecaAlterar(req.body)));
+  });
+
+  // WDB-06: eliminação lógica e wardrobe.piece.changed. 204 | 404 | 422
+  router.delete('/pieces/:idPeca', async (req, res) => {
+    await pecas.eliminar(req.idUtilizador, validarIdPeca(req.params));
+    res.status(204).end();
+  });
+
+  // WDB-05: marcar ou desmarcar como favorita e publicar wardrobe.favourite.changed. 200 | 404 | 422
+  router.put('/pieces/:idPeca/favourite', async (req, res) => {
+    const idPeca = validarIdPeca(req.params);
+    res.json(await pecas.marcarFavorita(req.idUtilizador, idPeca, validarFavorita(req.body)));
   });
 
   return router;

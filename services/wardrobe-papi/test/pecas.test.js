@@ -189,3 +189,119 @@ describe('POST /pieces (ADD-02)', () => {
     }
   });
 });
+
+const ELIMINADA = { ...PECA_SAPI, eliminadaData: '2026-11-18T12:00:00.000Z' };
+
+// Para as três rotas que alteram uma peça: o que acontece com uma peça que não é ativa
+describe.each([
+  ['PATCH /pieces/{idPeca}', 'patch', '/pieces/42', { nome: 'Novo' }],
+  ['DELETE /pieces/{idPeca}', 'delete', '/pieces/42', undefined],
+  ['PUT /pieces/{idPeca}/favourite', 'put', '/pieces/42/favourite', { favorita: true }],
+])('%s: posse e peças eliminadas', (_nome, metodo, caminho, corpo) => {
+  it.each([
+    ['de outra pessoa ou inexistente', null],
+    ['eliminada', ELIMINADA],
+  ])('peça %s: 404, sem alterar nem publicar', async (_caso, peca) => {
+    const { pedir, wardrobeSapi, eventos } = montar({ obterPeca: vi.fn(async () => peca) });
+    const res = await pedir(metodo, caminho).send(corpo);
+    expect(res.status).toBe(404);
+    expect(res.body.codigo).toBe('NAO_ENCONTRADO');
+    expect(wardrobeSapi.alterarPeca).not.toHaveBeenCalled();
+    expect(eventos.publicarSemFalhar).not.toHaveBeenCalled();
+  });
+
+  it('apagada entre a leitura e a alteração (a SAPI responde 404): 404, sem publicar', async () => {
+    const { pedir, eventos } = montar({ alterarPeca: vi.fn(async () => null) });
+    const res = await pedir(metodo, caminho).send(corpo);
+    expect(res.status).toBe(404);
+    expect(eventos.publicarSemFalhar).not.toHaveBeenCalled();
+  });
+
+  it('422 com idPeca inválido, sem chegar à Wardrobe SAPI', async () => {
+    const { pedir, wardrobeSapi } = montar();
+    const res = await pedir(metodo, caminho.replace('42', 'abc')).send(corpo);
+    expect(res.status).toBe(422);
+    expect(res.body.campos[0].campo).toBe('idPeca');
+    expect(wardrobeSapi.obterPeca).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /pieces/{idPeca} (WDB-04)', () => {
+  it('200 com a Peca; envia só as alterações e publica wardrobe.piece.changed (alterada)', async () => {
+    const alterada = { ...PECA_SAPI, nome: 'Casaco de chuva' };
+    const { pedir, wardrobeSapi, eventos } = montar({ alterarPeca: vi.fn(async () => alterada) });
+    const res = await pedir('patch', '/pieces/42').send({ nome: ' Casaco de chuva ', favorita: true, eliminadaData: null });
+
+    expect(res.status).toBe(200);
+    expect(res.body.nome).toBe('Casaco de chuva');
+    expect(res.body).not.toHaveProperty('eliminadaData');
+    // favorita e eliminadaData têm rotas próprias: não passam pelo PATCH
+    expect(wardrobeSapi.alterarPeca).toHaveBeenCalledWith(7, 42, { nome: 'Casaco de chuva' });
+    expect(eventos.publicarSemFalhar).toHaveBeenCalledWith('wardrobe.piece.changed', {
+      idUtilizador: 7,
+      data: { acao: 'alterada', peca: PECA_NO_EVENTO },
+    });
+  });
+
+  it('422 com corpo sem campos do contrato (ex.: só favorita), sem chegar à SAPI', async () => {
+    const { pedir, wardrobeSapi } = montar();
+    const res = await pedir('patch', '/pieces/42').send({ favorita: true });
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' }]);
+    expect(wardrobeSapi.obterPeca).not.toHaveBeenCalled();
+  });
+
+  it('422 de categoria inexistente vindo da SAPI passa para fora, sem evento', async () => {
+    const { validacao } = await import('@garms/common');
+    const { pedir, eventos } = montar({
+      alterarPeca: vi.fn(async () => {
+        throw validacao([{ campo: 'idCategoria', erro: 'categoria inexistente' }]);
+      }),
+    });
+    const res = await pedir('patch', '/pieces/42').send({ idCategoria: 99 });
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'idCategoria', erro: 'categoria inexistente' }]);
+    expect(eventos.publicarSemFalhar).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /pieces/{idPeca} (WDB-06)', () => {
+  it('204 sem corpo; põe a eliminadaData (agora) e publica wardrobe.piece.changed (eliminada)', async () => {
+    const { pedir, wardrobeSapi, eventos } = montar({ alterarPeca: vi.fn(async () => ELIMINADA) });
+    const antes = Date.now();
+    const res = await pedir('delete', '/pieces/42');
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+    const [idUtilizador, idPeca, alteracoes] = wardrobeSapi.alterarPeca.mock.calls[0];
+    expect([idUtilizador, idPeca, Object.keys(alteracoes)]).toEqual([7, 42, ['eliminadaData']]);
+    expect(Date.parse(alteracoes.eliminadaData)).toBeGreaterThanOrEqual(antes - 1000);
+    expect(eventos.publicarSemFalhar).toHaveBeenCalledWith('wardrobe.piece.changed', {
+      idUtilizador: 7,
+      data: { acao: 'eliminada', peca: PECA_NO_EVENTO },
+    });
+  });
+});
+
+describe('PUT /pieces/{idPeca}/favourite (WDB-05)', () => {
+  it('200 com { favorita }; publica wardrobe.favourite.changed { tipo, id, favorito }', async () => {
+    const { pedir, wardrobeSapi, eventos } = montar({ alterarPeca: vi.fn(async () => ({ ...PECA_SAPI, favorita: true })) });
+    const res = await pedir('put', '/pieces/42/favourite').send({ favorita: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ favorita: true });
+    expect(wardrobeSapi.alterarPeca).toHaveBeenCalledWith(7, 42, { favorita: true });
+    expect(eventos.publicarSemFalhar).toHaveBeenCalledWith('wardrobe.favourite.changed', {
+      idUtilizador: 7,
+      data: { tipo: 'peca', id: 42, favorito: true },
+    });
+  });
+
+  it.each([{}, { favorita: 'sim' }, { favorita: null }])('422 com corpo %j', async (corpo) => {
+    const { pedir, wardrobeSapi } = montar();
+    const res = await pedir('put', '/pieces/42/favourite').send(corpo);
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'favorita', erro: 'tem de ser true ou false' }]);
+    expect(wardrobeSapi.obterPeca).not.toHaveBeenCalled();
+  });
+});

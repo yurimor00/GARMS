@@ -162,6 +162,33 @@ export function validarPecaCriar(corpo) {
   return peca;
 }
 
+/**
+ * PATCH /pieces/{idPeca} (PecaAlterar): só os campos enviados, pelo menos um. favorita e eliminadaData
+ * não fazem parte (têm rotas próprias: PUT /favourite e DELETE) e são ignorados.
+ */
+export function validarPecaAlterar(corpo) {
+  const dados = objetoDoCorpo(corpo);
+  const campos = [];
+  const alteracoes = {};
+
+  for (const [campo, validar] of Object.entries(CAMPOS_PECA)) {
+    if (dados[campo] !== undefined) alteracoes[campo] = validar(dados[campo], campos);
+  }
+  if (!campos.length && !Object.keys(alteracoes).length) {
+    campos.push({ campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' });
+  }
+
+  if (campos.length) throw validacao(campos);
+  return alteracoes;
+}
+
+/** PUT /pieces/{idPeca}/favourite (Favorita): { favorita: true | false }. */
+export function validarFavorita(corpo) {
+  const { favorita } = objetoDoCorpo(corpo);
+  if (typeof favorita !== 'boolean') throw validacao([{ campo: 'favorita', erro: 'tem de ser true ou false' }]);
+  return favorita;
+}
+
 /** Rotas /pieces/{idPeca}: o id da peça no caminho. */
 export function validarIdPeca(params) {
   const campos = [];

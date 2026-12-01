@@ -9,7 +9,9 @@
 //   garms-redis     password
 //   garms-rabbitmq  user, password
 //   garms-eapi      REDIS_URL, RABBITMQ_URL (com os hosts internos do cluster: redis, rabbitmq), INTERNAL_API_KEY
-// O do MySQL (Azure) entra quando houver serviços com BD.
+//   garms-wardrobe-sapi  INTERNAL_API_KEY, MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD (BD do Azure)
+//                        Opcional: só se o .env tiver AZURE_MYSQL_HOST e AZURE_MYSQL_PW_WARDROBE_SAPI;
+//                        senão avisa e cria os outros na mesma.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -48,6 +50,25 @@ const secrets = {
     INTERNAL_API_KEY: env.INTERNAL_API_KEY,
   },
 };
+
+// Serviços com BD: o cluster usa sempre o MySQL do Azure, cada serviço com o seu utilizador
+// (database/users/). As variáveis AZURE_* são só para o cluster; as MYSQL_* do .env são do npm run dev.
+const SERVICOS_COM_BD = [
+  { secret: 'garms-wardrobe-sapi', utilizador: 'garms_wardrobe_sapi', password: 'AZURE_MYSQL_PW_WARDROBE_SAPI' },
+];
+for (const { secret, utilizador, password } of SERVICOS_COM_BD) {
+  const emFaltaBd = ['AZURE_MYSQL_HOST', password].filter((nome) => !env[nome]);
+  if (emFaltaBd.length) {
+    console.warn(`Aviso: ${secret} não criado (faltam no ${ficheiro}: ${emFaltaBd.join(', ')}).`);
+    continue;
+  }
+  secrets[secret] = {
+    INTERNAL_API_KEY: env.INTERNAL_API_KEY,
+    MYSQL_HOST: env.AZURE_MYSQL_HOST,
+    MYSQL_USER: utilizador,
+    MYSQL_PASSWORD: env[password],
+  };
+}
 
 if (simulacao) {
   for (const [nome, dados] of Object.entries(secrets)) console.log(`${nome}: ${Object.keys(dados).join(', ')}`);

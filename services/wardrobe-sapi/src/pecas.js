@@ -6,25 +6,47 @@
 // - Colunas explícitas, sem SELECT *.
 // - Posse (NFR-05): todas as consultas levam `idUtilizador = ?`. A peça de outra pessoa não aparece,
 //   como se não existisse.
-// - Categoria ou etiqueta inexistente: não se verifica antes de gravar. Grava-se logo e a chave
-//   estrangeira da BD recusa; o erro passa a 422 com o campo certo.
+// - Categoria, etiqueta ou utilizador inexistente → 422 com o campo certo:
+//   - a categoria confirma-se com um SELECT antes de gravar;
+//   - as etiquetas e o utilizador ficam a cargo da chave estrangeira da BD. Sabe-se qual falhou pela
+//     instrução que deu o erro, NUNCA pela mensagem: o MySQL esconde o nome da chave quando o
+//     utilizador garms_wardrobe_sapi não tem permissões na tabela «pai» (ex.: Utilizador). Foi o
+//     teste contra o MySQL real (tests/api) que mostrou isto.
 import { validacao } from '@garms/common';
 
 // ER_NO_REFERENCED_ROW_2: a chave estrangeira aponta para uma linha que não existe
 const MYSQL_REFERENCIA_INEXISTENTE = 1452;
 
-// Chave estrangeira (migração V001) → campo do pedido
-const CAMPO_DA_CHAVE = {
-  fk_peca_categoria: { campo: 'idCategoria', erro: 'categoria inexistente' },
-  fk_pe_etiqueta: { campo: 'etiquetasMeteo', erro: 'etiqueta meteorológica inexistente' },
-  fk_peca_utilizador: { campo: 'idUtilizador', erro: 'utilizador inexistente' },
-};
+const CATEGORIA_INEXISTENTE = { campo: 'idCategoria', erro: 'categoria inexistente' };
+const ETIQUETA_INEXISTENTE = { campo: 'etiquetasMeteo', erro: 'etiqueta meteorológica inexistente' };
+const UTILIZADOR_INEXISTENTE = { campo: 'idUtilizador', erro: 'utilizador inexistente' };
 
-/** Erro de chave estrangeira do MySQL → 422 VALIDACAO; outros erros passam tal como vieram. */
-function traduzirErroReferencia(erro) {
-  if (erro.errno !== MYSQL_REFERENCIA_INEXISTENTE) return erro;
-  const chave = Object.keys(CAMPO_DA_CHAVE).find((nome) => erro.message?.includes(`\`${nome}\``));
-  return chave ? validacao([CAMPO_DA_CHAVE[chave]]) : erro;
+/** Corre uma instrução; se a chave estrangeira a recusar, lança 422 no campo indicado. */
+async function executarComReferencia(ligacao, sql, params, campoSeFalhar) {
+  try {
+    return await ligacao.execute(sql, params);
+  } catch (erro) {
+    if (erro.errno === MYSQL_REFERENCIA_INEXISTENTE) throw validacao([campoSeFalhar]);
+    throw erro;
+  }
+}
+
+/** A categoria existe? Senão, 422. (O utilizador tem SELECT em Categoria.) */
+async function confirmarCategoria(ligacao, idCategoria) {
+  const [linhas] = await ligacao.execute('SELECT idCategoria FROM Categoria WHERE idCategoria = ?', [idCategoria]);
+  if (!linhas.length) throw validacao([CATEGORIA_INEXISTENTE]);
+}
+
+/** Grava as etiquetas da peça (um só INSERT). Etiqueta inexistente → 422. */
+async function gravarEtiquetas(ligacao, idPeca, etiquetasMeteo) {
+  if (!etiquetasMeteo.length) return;
+  await executarComReferencia(
+    ligacao,
+    'INSERT INTO PecaEtiquetaMeteorologica (idPeca, idEtiquetaMeteorologica) VALUES ' +
+      etiquetasMeteo.map(() => '(?, ?)').join(', '),
+    etiquetasMeteo.flatMap((idEtiqueta) => [idPeca, idEtiqueta]),
+    ETIQUETA_INEXISTENTE,
+  );
 }
 
 // Colunas de PecaResumo, mais foto e estadoFoto para as rotas calcularem a miniaturaUrl
@@ -162,24 +184,22 @@ export function criarRepositorioPecas(pool) {
       let idPeca;
       try {
         await ligacao.beginTransaction();
-        const [resultado] = await ligacao.execute(
+        await confirmarCategoria(ligacao, idCategoria);
+        // Com a categoria confirmada, a única chave estrangeira que pode falhar aqui é a do utilizador
+        const [resultado] = await executarComReferencia(
+          ligacao,
           'INSERT INTO Peca (idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao) ' +
             'VALUES (?, ?, ?, ?, ?, ?, ?)',
           // O SET do MySQL recebe as estações como texto separado por vírgulas
           [idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao.join(',')],
+          UTILIZADOR_INEXISTENTE,
         );
         idPeca = resultado.insertId;
-        if (etiquetasMeteo.length) {
-          await ligacao.execute(
-            'INSERT INTO PecaEtiquetaMeteorologica (idPeca, idEtiquetaMeteorologica) VALUES ' +
-              etiquetasMeteo.map(() => '(?, ?)').join(', '),
-            etiquetasMeteo.flatMap((idEtiqueta) => [idPeca, idEtiqueta]),
-          );
-        }
+        await gravarEtiquetas(ligacao, idPeca, etiquetasMeteo);
         await ligacao.commit();
       } catch (erro) {
         await ligacao.rollback().catch(() => {});
-        throw traduzirErroReferencia(erro);
+        throw erro;
       } finally {
         ligacao.release();
       }
@@ -224,27 +244,24 @@ export function criarRepositorioPecas(pool) {
           return null;
         }
 
+        if (alteracoes.idCategoria !== undefined) await confirmarCategoria(ligacao, alteracoes.idCategoria);
         if (colunas.length) {
-          await ligacao.execute(`UPDATE Peca SET ${colunas.join(', ')} WHERE idPeca = ? AND idUtilizador = ?`, [
-            ...valores,
-            idPeca,
-            idUtilizador,
-          ]);
+          // O utilizador já existe (posse confirmada): a única referência que muda é a categoria
+          await executarComReferencia(
+            ligacao,
+            `UPDATE Peca SET ${colunas.join(', ')} WHERE idPeca = ? AND idUtilizador = ?`,
+            [...valores, idPeca, idUtilizador],
+            CATEGORIA_INEXISTENTE,
+          );
         }
         if (alteracoes.etiquetasMeteo !== undefined) {
           await ligacao.execute('DELETE FROM PecaEtiquetaMeteorologica WHERE idPeca = ?', [idPeca]);
-          if (alteracoes.etiquetasMeteo.length) {
-            await ligacao.execute(
-              'INSERT INTO PecaEtiquetaMeteorologica (idPeca, idEtiquetaMeteorologica) VALUES ' +
-                alteracoes.etiquetasMeteo.map(() => '(?, ?)').join(', '),
-              alteracoes.etiquetasMeteo.flatMap((idEtiqueta) => [idPeca, idEtiqueta]),
-            );
-          }
+          await gravarEtiquetas(ligacao, idPeca, alteracoes.etiquetasMeteo);
         }
         await ligacao.commit();
       } catch (erro) {
         await ligacao.rollback().catch(() => {});
-        throw traduzirErroReferencia(erro);
+        throw erro;
       } finally {
         ligacao.release();
       }

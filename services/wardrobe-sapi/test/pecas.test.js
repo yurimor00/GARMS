@@ -320,16 +320,19 @@ function ligacaoFalsa(respostas) {
   };
 }
 
-/** Erro do MySQL quando uma chave estrangeira aponta para uma linha que não existe. */
-function erroReferencia(chave) {
-  return Object.assign(
-    new Error(
-      'Cannot add or update a child row: a foreign key constraint fails ' +
-        `(\`dw_principal\`.\`x\`, CONSTRAINT \`${chave}\` FOREIGN KEY ...)`,
-    ),
-    { errno: 1452, code: 'ER_NO_REFERENCED_ROW_2' },
-  );
+/**
+ * Erro do MySQL quando uma chave estrangeira aponta para uma linha que não existe. Sem o nome da chave,
+ * como o MySQL real o devolve ao garms_wardrobe_sapi (não tem permissões na tabela Utilizador).
+ */
+function erroReferencia() {
+  return Object.assign(new Error('Cannot add or update a child row: a foreign key constraint fails'), {
+    errno: 1452,
+    code: 'ER_NO_REFERENCED_ROW_2',
+  });
 }
+
+// Resposta do SELECT que confirma a categoria
+const CATEGORIA_OK = [[{ idCategoria: 3 }]];
 
 describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
   // Leitura de volta (obter), depois do commit
@@ -350,8 +353,8 @@ describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
     };
   }
 
-  it('grava Peca e etiquetas numa transação, faz commit e devolve a peça lida da BD', async () => {
-    const ligacao = ligacaoFalsa([[{ insertId: 42 }], [{ affectedRows: 2 }]]);
+  it('confirma a categoria, grava Peca e etiquetas numa transação e devolve a peça lida da BD', async () => {
+    const ligacao = ligacaoFalsa([CATEGORIA_OK, [{ insertId: 42 }], [{ affectedRows: 2 }]]);
     const pool = montarPool(ligacao);
     const peca = await criarRepositorioPecas(pool).criar(DADOS_CRIAR);
 
@@ -361,7 +364,10 @@ describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
     expect(ligacao.rollback).not.toHaveBeenCalled();
     expect(ligacao.release).toHaveBeenCalled();
 
-    const [[sqlPeca, paramsPeca], [sqlEtiquetas, paramsEtiquetas]] = ligacao.execute.mock.calls;
+    const [[sqlCategoria, paramsCategoria], [sqlPeca, paramsPeca], [sqlEtiquetas, paramsEtiquetas]] =
+      ligacao.execute.mock.calls;
+    expect(sqlCategoria).toBe('SELECT idCategoria FROM Categoria WHERE idCategoria = ?');
+    expect(paramsCategoria).toEqual([3]);
     expect(sqlPeca).toBe(
       'INSERT INTO Peca (idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
@@ -372,19 +378,24 @@ describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
     expect(pool.execute.mock.calls.find(([sql]) => sql.includes('FROM Peca p'))[1]).toEqual([42, 7]);
   });
 
-  it('sem etiquetas: só o INSERT da Peca', async () => {
-    const ligacao = ligacaoFalsa([[{ insertId: 43 }]]);
+  it('sem etiquetas: só a categoria e o INSERT da Peca', async () => {
+    const ligacao = ligacaoFalsa([CATEGORIA_OK, [{ insertId: 43 }]]);
     await criarRepositorioPecas(montarPool(ligacao)).criar({ ...DADOS_CRIAR, etiquetasMeteo: [] });
-    expect(ligacao.execute).toHaveBeenCalledTimes(1);
+    expect(ligacao.execute).toHaveBeenCalledTimes(2);
     expect(ligacao.commit).toHaveBeenCalled();
   });
 
+  // Cada caso: respostas da BD por ordem (a última falha) e o 422 esperado
   it.each([
-    ['fk_peca_categoria', { campo: 'idCategoria', erro: 'categoria inexistente' }],
-    ['fk_pe_etiqueta', { campo: 'etiquetasMeteo', erro: 'etiqueta meteorológica inexistente' }],
-    ['fk_peca_utilizador', { campo: 'idUtilizador', erro: 'utilizador inexistente' }],
-  ])('chave estrangeira %s: rollback e 422 no campo certo', async (chave, campo) => {
-    const ligacao = ligacaoFalsa([[{ insertId: 42 }], erroReferencia(chave)]);
+    ['categoria inexistente (SELECT vazio)', [[[]]], { campo: 'idCategoria', erro: 'categoria inexistente' }],
+    ['utilizador inexistente (FK no INSERT da Peca)', [CATEGORIA_OK, erroReferencia()], { campo: 'idUtilizador', erro: 'utilizador inexistente' }],
+    [
+      'etiqueta inexistente (FK no INSERT das etiquetas)',
+      [CATEGORIA_OK, [{ insertId: 42 }], erroReferencia()],
+      { campo: 'etiquetasMeteo', erro: 'etiqueta meteorológica inexistente' },
+    ],
+  ])('%s: rollback e 422 no campo certo', async (_caso, respostas, campo) => {
+    const ligacao = ligacaoFalsa(respostas);
     const erro = await criarRepositorioPecas(montarPool(ligacao))
       .criar(DADOS_CRIAR)
       .catch((e) => e);
@@ -396,15 +407,12 @@ describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
 
   it('outros erros da BD passam tal como vieram (500), também com rollback', async () => {
     const falha = new Error('ECONNRESET');
-    const ligacao = ligacaoFalsa([falha]);
-    await expect(criarRepositorioPecas(montarPool(ligacao)).criar(DADOS_CRIAR)).rejects.toBe(falha);
-    expect(ligacao.rollback).toHaveBeenCalled();
-    expect(ligacao.release).toHaveBeenCalled();
-  });
-
-  it('erro 1452 de uma chave desconhecida também passa tal como veio', async () => {
-    const falha = erroReferencia('fk_outra');
-    await expect(criarRepositorioPecas(montarPool(ligacaoFalsa([falha]))).criar(DADOS_CRIAR)).rejects.toBe(falha);
+    for (const respostas of [[falha], [CATEGORIA_OK, falha]]) {
+      const ligacao = ligacaoFalsa(respostas);
+      await expect(criarRepositorioPecas(montarPool(ligacao)).criar(DADOS_CRIAR)).rejects.toBe(falha);
+      expect(ligacao.rollback).toHaveBeenCalled();
+      expect(ligacao.release).toHaveBeenCalled();
+    }
   });
 });
 
@@ -508,7 +516,7 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
   });
 
   it('todas as colunas: estações como texto do SET, favorita 1/0, foto nova volta a pendente', async () => {
-    const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 1 }]]);
+    const ligacao = ligacaoFalsa([POSSE_OK, CATEGORIA_OK, [{ affectedRows: 1 }]]);
     const eliminada = new Date('2026-11-18T12:00:00Z');
     await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, {
       nome: 'Casaco',
@@ -520,7 +528,9 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
       eliminadaData: eliminada,
       foto: 'pecas/7/9a7e11.jpg',
     });
-    const [sql, params] = ligacao.execute.mock.calls[1];
+    // Mudar a categoria: primeiro confirma que existe
+    expect(ligacao.execute.mock.calls[1]).toEqual(['SELECT idCategoria FROM Categoria WHERE idCategoria = ?', [3]]);
+    const [sql, params] = ligacao.execute.mock.calls[2];
     expect(sql).toBe(
       'UPDATE Peca SET nome = ?, idCategoria = ?, corNome = ?, corCodigo = ?, eliminadaData = ?, estacao = ?, ' +
         'favorita = ?, foto = ?, estadoFoto = ? WHERE idPeca = ? AND idUtilizador = ?',
@@ -565,13 +575,19 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
     expect(pool.execute).not.toHaveBeenCalled();
   });
 
-  it('categoria inexistente: rollback e 422 no campo idCategoria', async () => {
-    const ligacao = ligacaoFalsa([POSSE_OK, erroReferencia('fk_peca_categoria')]);
+  it.each([
+    ['categoria inexistente (SELECT vazio)', [POSSE_OK, [[]]], { idCategoria: 99 }, 'idCategoria'],
+    ['categoria apagada entretanto (FK no UPDATE)', [POSSE_OK, CATEGORIA_OK, erroReferencia()], { idCategoria: 3 }, 'idCategoria'],
+    ['etiqueta inexistente (FK no INSERT)', [POSSE_OK, [{ affectedRows: 1 }], erroReferencia()], { etiquetasMeteo: [99] }, 'etiquetasMeteo'],
+  ])('%s: rollback e 422', async (_caso, respostas, alteracoes, campo) => {
+    const ligacao = ligacaoFalsa(respostas);
     const erro = await criarRepositorioPecas(montarPool(ligacao))
-      .alterar(7, 42, { idCategoria: 99 })
+      .alterar(7, 42, alteracoes)
       .catch((e) => e);
-    expect(erro).toMatchObject({ estado: 422, campos: [{ campo: 'idCategoria', erro: 'categoria inexistente' }] });
+    expect(erro).toMatchObject({ estado: 422 });
+    expect(erro.campos[0].campo).toBe(campo);
     expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.commit).not.toHaveBeenCalled();
     expect(ligacao.release).toHaveBeenCalled();
   });
 });

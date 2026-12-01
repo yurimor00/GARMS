@@ -9,6 +9,8 @@ import {
   rotasHealth,
   tratarErros,
 } from '@garms/common';
+import { criarServicoPecas } from './pecas.js';
+import { rotasPecas } from './rotas/pecas.js';
 import { rotasResumos } from './rotas/resumos.js';
 import { exigirIdUtilizador } from './validacao.js';
 
@@ -24,7 +26,7 @@ export const SERVICO = 'wardrobe-papi';
  * }} opcoes
  *   eventos: a ligação ao RabbitMQ do @garms/common (ou uma falsa nos testes)
  */
-export function criarApp({ logger, chaveInterna, wardrobeSapi, versao }) {
+export function criarApp({ logger, chaveInterna, wardrobeSapi, eventos, versao }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -50,6 +52,7 @@ export function criarApp({ logger, chaveInterna, wardrobeSapi, versao }) {
   api.use(exigirIdUtilizador());
   // Rotas do contrato (contracts/wardrobe-papi.yaml)
   api.use(rotasResumos(wardrobeSapi));
+  api.use(rotasPecas(criarServicoPecas({ wardrobeSapi, eventos })));
   app.use('/api/v1', api);
 
   app.use(rotaInexistente());

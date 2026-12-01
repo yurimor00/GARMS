@@ -121,6 +121,26 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
   - **Fotos provisórias até ao SCRUM-120:** `fotoUrl` aponta para o domínio reservado `fotos.invalid` (nunca resolve) e `miniaturaUrl` vem a `null` (o schema já o permitia). A foto só é confirmada pela pasta (`pecas/{idUtilizador}/…`), ainda não no bucket.
 - **Detalhe descoberto nos testes de integração:** o MySQL esconde o nome da chave estrangeira na mensagem de erro quando o utilizador da BD não tem permissões na tabela «pai» (o `garms_wardrobe_sapi` não tem acesso a `Utilizador`, por menor privilégio). Por isso a implementação confirma a categoria com um `SELECT` e deduz o campo pela instrução que falhou, nunca pela mensagem. Não muda o contrato, mas explica porque é que os testes unitários (com um MySQL falso) não chegam.
 
+### wardrobe-papi.yaml 1.0.2 (SCRUM-121: peças, favoritos e resumo)
+
+- **Novo 503 `SERVICO_INDISPONIVEL` em todas as operações:** nova resposta reutilizável `ServicoIndisponivel`. Aparece quando a Wardrobe SAPI não responde em 5 s, está desligada ou responde fora do seu contrato (ex.: 401 por chave interna errada, 500, ou 422 a dados que a PAPI já validou).
+  - **Porquê:** todas as operações dependem da Wardrobe SAPI, e o contrato não dizia o que acontecia se ela falhasse. É o mesmo 503 da Account PAPI 2.0.1, por isso a EAPI trata as duas da mesma forma (no `GET /me`, os contadores ficam a `null`).
+- **Novo 422 `VALIDACAO` em todas as operações:** passa a valer também para o `X-User-Id` em falta ou inválido (campo `X-User-Id`) e para os ids do caminho que não são inteiros maiores ou iguais a 1. As operações que já tinham 422 (corpo ou filtros inválidos) mantêm-no.
+  - **Porquê 422 e não 401:** o `X-User-Id` é posto pela EAPI depois de validar o token; se faltar, é um erro de quem chama (a EAPI), não um utilizador sem sessão.
+- **Peças eliminadas são «não encontradas» na PAPI:** `GET`, `PATCH`, `DELETE` e `PUT /favourite` de uma peça com `eliminadaData` respondem 404. Voltar a eliminar a mesma peça também dá 404.
+  - **Porquê:** para o utilizador, uma peça eliminada já não existe. Na Wardrobe SAPI continua a existir (eliminação lógica), porque o histórico e os conjuntos precisam dela. Para isso a PAPI lê primeiro a peça (posse e `eliminadaData`) e só depois altera.
+- **`PATCH /pieces/{idPeca}`:**
+  - não aceita `favorita` nem `eliminadaData` (têm rotas próprias, `PUT /favourite` e `DELETE`); se o corpo só tiver esses campos, dá 422 (`campo: corpo`);
+  - o 404 passa a incluir `FOTO_INVALIDA`, quando a foto nova não está na pasta do utilizador (vem da Wardrobe SAPI 1.0.1).
+- **`POST /pieces` e `PATCH`:** «valida categoria e etiquetas no catálogo» passa a ser feito assim: a PAPI valida o formato e a Wardrobe SAPI confirma a existência (422 com `idCategoria` ou `etiquetasMeteo`), que a PAPI passa tal como vem. Poupa um pedido ao `/catalog` em cada escrita.
+- **O dono vem sempre do `X-User-Id`:** um `idUtilizador` no corpo ou na consulta é ignorado.
+- **Eventos** (formato da folha de endpoints, separador «Eventos e WebSocket»): envelope `{ eventId, type, version, occurredAt, correlationId, idUtilizador, data }`, mensagens persistentes, publisher confirms.
+  - `wardrobe.piece.changed`: `data = { acao: criada | alterada | eliminada, peca: { idPeca, idCategoria, estacao[], corNome, etiquetasMeteo[] (ids), favorita } }`.
+  - `wardrobe.favourite.changed`: `data = { tipo: peca, id, favorito }`.
+  - **Se o RabbitMQ falhar, a escrita não falha:** a peça já está gravada, e responder erro levaria a app a repetir o pedido (peças duplicadas). A PAPI responde sucesso e regista um `error` no log com o `eventId` e o `correlationId`. O risco é o Recommendation Service perder esse aviso até ao próximo evento. A solução completa (padrão *outbox*) fica como melhoria futura no relatório.
+  - **O `/health` não verifica o RabbitMQ nem a Wardrobe SAPI:** se verificasse, uma falha do broker tirava todas as réplicas da PAPI do ar, o contrário da decisão anterior.
+- **Ainda por implementar:** `POST /photos` e o consumidor de `user.deleted` (apagar as fotos do bucket) passam para o SCRUM-120 (Supabase Storage); `GET /export` (PER-07) fica na história SCRUM-98; `/outfits` fica no SCRUM-123.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

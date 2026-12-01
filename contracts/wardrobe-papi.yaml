@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe PAPI (Process API)
-  version: 1.0.1
+  version: 1.0.2
   description: |-
     Process API das peças, fotos e conjuntos, com as regras de posse (cada um só vê e altera o que é seu) e as validações do catálogo.
 
@@ -44,6 +44,10 @@ paths:
                 $ref: '#/components/schemas/Contadores'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /favourites/summary:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -65,6 +69,10 @@ paths:
                 $ref: '#/components/schemas/ResumoFavoritos'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /export:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -86,6 +94,10 @@ paths:
                 $ref: '#/components/schemas/ExportacaoGuardaRoupa'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /pieces:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -167,12 +179,15 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     post:
       operationId: createPiece
       summary: Criar peça
       description: |-
         **Usado por:** EAPI (ADD-02).
 
+        O dono é sempre o do X-User-Id. Categoria ou etiqueta inexistente → 422 com o campo (vem da Wardrobe SAPI).
         **Chama:** Wardrobe SAPI POST /pieces.
 
         **Publica:** `wardrobe.piece.changed` (criada).
@@ -204,6 +219,8 @@ paths:
                 mensagem: Foto inexistente ou de outro utilizador
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /pieces/{idPeca}:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -220,7 +237,8 @@ paths:
       description: |-
         **Usado por:** EAPI (WDB-03).
 
-        **Chama:** Wardrobe SAPI GET /pieces/{idPeca}.
+        **Chama:** Wardrobe SAPI GET /pieces/{idPeca}. Uma peça eliminada (eliminadaData preenchida) responde 404: para o
+        utilizador já não existe, embora continue no histórico e nos conjuntos.
       tags:
       - Peças
       responses:
@@ -234,13 +252,19 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     patch:
       operationId: updatePiece
       summary: Editar peça
       description: |-
         **Usado por:** EAPI (WDB-04).
 
-        Valida categoria e etiquetas no catálogo. **Chama:** Wardrobe SAPI PATCH /pieces/{idPeca}.
+        Só a peça ativa do utilizador (eliminada ou de outra pessoa → 404); favorita e eliminadaData não são aceites aqui
+        (têm rotas próprias). Valida o formato; a existência da categoria e das etiquetas é confirmada pela Wardrobe SAPI
+        (422 com o campo). **Chama:** Wardrobe SAPI GET e PATCH /pieces/{idPeca}.
 
         **Publica:** `wardrobe.piece.changed` (alterada).
       tags:
@@ -261,16 +285,23 @@ paths:
         '401':
           $ref: '#/components/responses/ChaveInterna'
         '404':
-          $ref: '#/components/responses/NaoEncontrado'
+          description: Peça inexistente, eliminada ou de outro utilizador (NAO_ENCONTRADO), ou foto nova fora da pasta
+            do utilizador (FOTO_INVALIDA)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     delete:
       operationId: deletePiece
       summary: Eliminar peça (lógica)
       description: |-
         **Usado por:** EAPI (WDB-06).
 
-        **Chama:** Wardrobe SAPI PATCH /pieces/{idPeca} {eliminadaData}.
+        **Chama:** Wardrobe SAPI GET /pieces/{idPeca} e PATCH {eliminadaData}. Voltar a eliminar a mesma peça dá 404.
 
         **Publica:** `wardrobe.piece.changed` (eliminada).
       tags:
@@ -282,6 +313,10 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /pieces/{idPeca}/favourite:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -298,7 +333,7 @@ paths:
       description: |-
         **Usado por:** EAPI (WDB-05).
 
-        **Chama:** Wardrobe SAPI PATCH /pieces/{idPeca} {favorita}.
+        **Chama:** Wardrobe SAPI GET /pieces/{idPeca} e PATCH {favorita}. Peça eliminada → 404.
 
         **Publica:** `wardrobe.favourite.changed`.
       tags:
@@ -320,6 +355,10 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /photos:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -365,6 +404,10 @@ paths:
               example:
                 codigo: FORMATO_INVALIDO
                 mensagem: Formato não suportado
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /outfits:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -427,6 +470,8 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     post:
       operationId: createOutfit
       summary: Criar conjunto
@@ -464,6 +509,8 @@ paths:
                 mensagem: Peça de outro utilizador
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /outfits/{idConjunto}:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -494,6 +541,10 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     patch:
       operationId: updateOutfit
       summary: Editar conjunto
@@ -524,6 +575,8 @@ paths:
           $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     delete:
       operationId: deleteOutfit
       summary: Eliminar conjunto
@@ -542,6 +595,10 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
   /outfits/{idConjunto}/favourite:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -580,6 +637,10 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
 components:
   securitySchemes:
     chaveInterna:
@@ -1128,6 +1189,16 @@ components:
             campos:
             - campo: nome
               erro: máximo 45 caracteres
+    ServicoIndisponivel:
+      description: A Wardrobe SAPI não respondeu a tempo, está desligada ou respondeu fora do seu contrato. O detalhe
+        fica só no log, com o correlationId.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Erro'
+          example:
+            codigo: SERVICO_INDISPONIVEL
+            mensagem: Serviço temporariamente indisponível.
     ChaveInterna:
       description: Falta ou é inválida a chave interna (X-Internal-Api-Key)
       content:
@@ -1142,7 +1213,8 @@ components:
       name: X-User-Id
       in: header
       required: true
-      description: idUtilizador que a EAPI obteve a partir do `sub` do access token do Auth0. Nunca vem do pedido da app.
+      description: idUtilizador que a EAPI obteve a partir do `sub` do access token do Auth0. Nunca vem do pedido da
+        app. Em falta ou inválido, a PAPI responde 422 (campo X-User-Id). Um idUtilizador no corpo do pedido é ignorado.
       schema:
         type: integer
         minimum: 1

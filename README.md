@@ -62,4 +62,3 @@ npm run dev:eapi            # EAPI no Windows, com o .env da raiz e reinício au
 - **Branches:** `SCRUM-NN-descricao` (ex.: `SCRUM-51-login`). A `main` é protegida: tudo entra por PR.
 - **Commits:** `SCRUM-NN: descrição` e, quando aplicável, o código do endpoint (ex.: `ACC-02`).
 - **Configuração:** copiar `.env.example` para `.env` e preencher. Nunca fazer commit do `.env`.
-

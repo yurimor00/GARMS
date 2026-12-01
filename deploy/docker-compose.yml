@@ -241,7 +241,7 @@ services:
   nginx:
     image: nginxinc/nginx-unprivileged:alpine
     container_name: garms-nginx
-    profiles: ["tunel"] 
+    profiles: ["tunel"]
     restart: unless-stopped
 
 volumes:

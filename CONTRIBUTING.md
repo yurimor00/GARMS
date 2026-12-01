@@ -33,6 +33,18 @@ npm run dev:frontend      # abre em http://localhost:5173 (tem de ser esta porta
   | `http://localhost:5173/?cenario=erro` | Todos os pedidos falham (503) |
   | `http://localhost:5173/?cenario=sem-meteo` | Ecrã Hoje sem meteorologia |
 
+### Correr o backend localmente (Docker)
+
+Se precisares da EAPI, Account PAPI, User SAPI, MySQL, Redis e RabbitMQ no teu PC, preenche as passwords locais no `.env` (MySQL, Redis, RabbitMQ e `INTERNAL_API_KEY`; muda `MYSQL_PORT=3307` se a porta `3306` já estiver ocupada) e arranca o compose a partir da raiz:
+
+```powershell
+docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+docker compose --env-file .env -f deploy/docker-compose.yml ps
+```
+
+- O Cloudflare Tunnel (`--profile tunel`) e o Redis Insight (`--profile ferramentas`) ficam desligados por omissão e não são precisos em desenvolvimento normal.
+- Para parar os containers: `docker compose --env-file .env -f deploy/docker-compose.yml down` (acrescenta `-v` só se quiseres apagar os dados locais e recomeçar do zero).
+
 ## 3. Fluxo de trabalho: um ticket = um branch = um PR
 
 A `main` está protegida: **ninguém faz push direto**. Tudo entra por pull request (PR).

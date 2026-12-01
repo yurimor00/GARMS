@@ -3,9 +3,10 @@
 Os testes chamam a EAPI a correr (no compose, no cluster ou em `npm run dev:eapi`).
 Endereço em EAPI_URL (por omissão http://localhost:3000).
 
-Os testes de integração da User SAPI e da Account PAPI chamam-nas diretamente (só existem na rede
-interna; no compose as portas ficam em 127.0.0.1). Precisam de USER_SAPI_URL (por omissão
-http://localhost:3001/api/v1), de ACCOUNT_PAPI_URL (por omissão http://localhost:3004/api/v1) e de
+Os testes de integração da User SAPI, da Wardrobe SAPI e da Account PAPI chamam-nas diretamente
+(só existem na rede interna; no compose as portas ficam em 127.0.0.1). Precisam de USER_SAPI_URL
+(por omissão http://localhost:3001/api/v1), de WARDROBE_SAPI_URL (por omissão
+http://localhost:3002/api/v1), de ACCOUNT_PAPI_URL (por omissão http://localhost:3004/api/v1) e de
 INTERNAL_API_KEY; sem a chave, são saltados.
 """
 
@@ -16,6 +17,7 @@ from playwright.sync_api import APIRequestContext, Playwright
 
 EAPI_URL = os.environ.get("EAPI_URL", "http://localhost:3000")
 USER_SAPI_URL = os.environ.get("USER_SAPI_URL", "http://localhost:3001/api/v1").rstrip("/")
+WARDROBE_SAPI_URL = os.environ.get("WARDROBE_SAPI_URL", "http://localhost:3002/api/v1").rstrip("/")
 ACCOUNT_PAPI_URL = os.environ.get("ACCOUNT_PAPI_URL", "http://localhost:3004/api/v1").rstrip("/")
 
 # Fluxo de teste do Auth0 (aplicação «GARMS Testes», grant Password): token real de um utilizador
@@ -45,6 +47,14 @@ def chave_interna() -> str:
 @pytest.fixture(scope="session")
 def user_sapi(playwright: Playwright, chave_interna: str) -> APIRequestContext:
     """Cliente HTTP para a User SAPI, já com a X-Internal-Api-Key. Os testes usam f"{USER_SAPI_URL}/users"."""
+    contexto = playwright.request.new_context(extra_http_headers={"X-Internal-Api-Key": chave_interna})
+    yield contexto
+    contexto.dispose()
+
+
+@pytest.fixture(scope="session")
+def wardrobe_sapi(playwright: Playwright, chave_interna: str) -> APIRequestContext:
+    """Cliente HTTP para a Wardrobe SAPI, já com a X-Internal-Api-Key. Os testes usam f"{WARDROBE_SAPI_URL}/pieces"."""
     contexto = playwright.request.new_context(extra_http_headers={"X-Internal-Api-Key": chave_interna})
     yield contexto
     contexto.dispose()

@@ -24,6 +24,23 @@ Guarda-roupa digital: fotografar peças, criar conjuntos, registar o que se usou
 | [deploy/](deploy/) | Docker Compose, manifestos Kubernetes, Traefik |
 | [.github/workflows/](.github/workflows/) | GitHub Actions: testes em cada PR e build/push das imagens para o GHCR |
 
+## Instalar e executar localmente
+
+### Pré-requisitos
+
+- **Node.js 24 LTS** (`winget install OpenJS.NodeJS.LTS`)
+- **Git**
+- **Docker Desktop** (necessário para correr o backend e as bases de dados localmente)
+- **Python 3.13** (opcional; só para os testes de API em `tests/`)
+
+### Clonar e instalar dependências
+
+```powershell
+git clone https://github.com/yurimor00/GARMS.git
+cd GARMS
+npm install
+```
+
 ## Serviços Node (monorepo com npm workspaces)
 
 Requisito: **Node 24 LTS** (`winget install OpenJS.NodeJS.LTS`). Os serviços usam ES modules (`import`/`export`).
@@ -45,3 +62,4 @@ npm run dev:eapi            # EAPI no Windows, com o .env da raiz e reinício au
 - **Branches:** `SCRUM-NN-descricao` (ex.: `SCRUM-51-login`). A `main` é protegida: tudo entra por PR.
 - **Commits:** `SCRUM-NN: descrição` e, quando aplicável, o código do endpoint (ex.: `ACC-02`).
 - **Configuração:** copiar `.env.example` para `.env` e preencher. Nunca fazer commit do `.env`.
+

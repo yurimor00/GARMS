@@ -21,13 +21,36 @@ function escolher(objeto, campos) {
 export const paraResumo = (peca) => escolher(peca, CAMPOS_RESUMO);
 export const paraPeca = (peca) => escolher(peca, CAMPOS_PECA);
 
+// Eventos publicados (folha de endpoints, separador «Eventos e WebSocket»)
+export const EVENTO_PECA = 'wardrobe.piece.changed';
+export const EVENTO_FAVORITO = 'wardrobe.favourite.changed';
+
+/**
+ * data do wardrobe.piece.changed: { acao, peca: { idPeca, idCategoria, estacao[], corNome, etiquetasMeteo[], favorita } }.
+ * Leva o estado atual da peça (não só «mudou»): a ordem só é garantida dentro de uma fila, por isso o
+ * consumidor guarda a versão mais recente. As etiquetas vão só com os ids.
+ */
+export function dadosEventoPeca(acao, peca) {
+  return {
+    acao,
+    peca: {
+      idPeca: peca.idPeca,
+      idCategoria: peca.categoria?.idCategoria,
+      estacao: peca.estacao,
+      corNome: peca.corNome,
+      etiquetasMeteo: (peca.etiquetasMeteo ?? []).map((e) => e.idEtiquetaMeteorologica),
+      favorita: peca.favorita,
+    },
+  };
+}
+
 /**
  * @param {{
  *   wardrobeSapi: ReturnType<typeof import('./wardrobeSapi.js').criarClienteWardrobeSapi>,
  *   eventos: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
  * }} dependencias
  */
-export function criarServicoPecas({ wardrobeSapi }) {
+export function criarServicoPecas({ wardrobeSapi, eventos }) {
   /** PecaRegisto da SAPI, ou 404 se não existir, não for do utilizador ou estiver eliminada. */
   async function pecaAtiva(idUtilizador, idPeca) {
     const peca = await wardrobeSapi.obterPeca(idUtilizador, idPeca);
@@ -45,6 +68,16 @@ export function criarServicoPecas({ wardrobeSapi }) {
     /** WDB-03: detalhe de uma peça ativa do utilizador. */
     async obter(idUtilizador, idPeca) {
       return paraPeca(await pecaAtiva(idUtilizador, idPeca));
+    },
+
+    /**
+     * ADD-02: grava a peça (o dono é o do X-User-Id) e publica wardrobe.piece.changed (criada).
+     * Se o evento falhar, a peça fica gravada na mesma (publicarSemFalhar regista o erro no log).
+     */
+    async criar(idUtilizador, dados) {
+      const peca = await wardrobeSapi.criarPeca(idUtilizador, dados);
+      await eventos.publicarSemFalhar(EVENTO_PECA, { idUtilizador, data: dadosEventoPeca('criada', peca) });
+      return paraPeca(peca);
     },
   };
 }

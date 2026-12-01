@@ -74,6 +74,94 @@ export function validarFiltrosPecas(query) {
   return filtros;
 }
 
+// --- Corpo das peças (PecaCriar / PecaAlterar do contrato) --------------------------------------------
+// As mesmas regras de formato da Wardrobe SAPI. A existência da categoria e das etiquetas é confirmada
+// pela SAPI (422 com o campo, que a PAPI passa para fora).
+
+const FORMATO_COR = /^#[0-9A-Fa-f]{6}$/;
+
+function textoDoCorpo(valor, campo, maximo, campos) {
+  if (typeof valor !== 'string' || valor.trim() === '') {
+    campos.push({ campo, erro: 'texto obrigatório' });
+    return undefined;
+  }
+  const limpo = valor.trim();
+  if (limpo.length > maximo) {
+    campos.push({ campo, erro: `máximo ${maximo} caracteres` });
+    return undefined;
+  }
+  return limpo;
+}
+
+export const CAMPOS_PECA = {
+  // Caminho devolvido por POST /photos (ADD-01); a posse da foto é confirmada pela SAPI (404 FOTO_INVALIDA)
+  foto: (valor, campos) => textoDoCorpo(valor, 'foto', 255, campos),
+  nome: (valor, campos) => textoDoCorpo(valor, 'nome', 45, campos),
+  idCategoria: (valor, campos) => {
+    if (!Number.isSafeInteger(valor) || valor < 1) {
+      campos.push({ campo: 'idCategoria', erro: 'tem de ser um inteiro maior ou igual a 1' });
+      return undefined;
+    }
+    return valor;
+  },
+  estacao: (valor, campos) => {
+    const valida =
+      Array.isArray(valor) &&
+      valor.length > 0 &&
+      valor.every((e) => ESTACOES.includes(e)) &&
+      new Set(valor).size === valor.length;
+    if (!valida) {
+      campos.push({ campo: 'estacao', erro: `lista sem repetidos, com pelo menos um de: ${ESTACOES.join(', ')}` });
+      return undefined;
+    }
+    return ESTACOES.filter((e) => valor.includes(e));
+  },
+  corNome: (valor, campos) => textoDoCorpo(valor, 'corNome', 45, campos),
+  corCodigo: (valor, campos) => {
+    if (typeof valor !== 'string' || !FORMATO_COR.test(valor)) {
+      campos.push({ campo: 'corCodigo', erro: 'formato #RRGGBB' });
+      return undefined;
+    }
+    return valor.toUpperCase();
+  },
+  etiquetasMeteo: (valor, campos) => {
+    const valida =
+      Array.isArray(valor) &&
+      valor.every((id) => Number.isSafeInteger(id) && id >= 1) &&
+      new Set(valor).size === valor.length;
+    if (!valida) {
+      campos.push({ campo: 'etiquetasMeteo', erro: 'lista de inteiros maiores ou iguais a 1, sem repetidos' });
+      return undefined;
+    }
+    return [...valor];
+  },
+};
+
+/** O corpo tem de ser um objeto JSON; outra coisa conta como corpo vazio. */
+export function objetoDoCorpo(corpo) {
+  return corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? corpo : {};
+}
+
+/** POST /pieces (PecaCriar). Um idUtilizador no corpo é ignorado: o dono vem do X-User-Id. */
+export function validarPecaCriar(corpo) {
+  const dados = objetoDoCorpo(corpo);
+  const campos = [];
+  const peca = {};
+
+  for (const [campo, validar] of Object.entries(CAMPOS_PECA)) {
+    if (campo === 'etiquetasMeteo' && dados[campo] === undefined) {
+      peca.etiquetasMeteo = [];
+    } else if (dados[campo] === undefined) {
+      campos.push({ campo, erro: 'obrigatório' });
+    } else {
+      peca[campo] = validar(dados[campo], campos);
+    }
+  }
+
+  if (campos.length) throw validacao(campos);
+  return peca;
+}
+
 /** Rotas /pieces/{idPeca}: o id da peça no caminho. */
 export function validarIdPeca(params) {
   const campos = [];

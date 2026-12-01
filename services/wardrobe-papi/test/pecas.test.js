@@ -126,3 +126,66 @@ describe('GET /pieces/{idPeca} (WDB-03)', () => {
     expect(wardrobeSapi.obterPeca).not.toHaveBeenCalled();
   });
 });
+
+const DADOS_CRIAR = {
+  foto: 'pecas/7/2b1f0c.jpg',
+  nome: 'Casaco impermeável',
+  idCategoria: 3,
+  estacao: ['outono', 'inverno'],
+  corNome: 'azul-marinho',
+  corCodigo: '#1E3A8A',
+  etiquetasMeteo: [6],
+};
+
+// data do wardrobe.piece.changed para a PECA_SAPI
+const PECA_NO_EVENTO = { idPeca: 42, idCategoria: 3, estacao: ['outono', 'inverno'], corNome: 'azul-marinho', etiquetasMeteo: [6], favorita: false };
+
+describe('POST /pieces (ADD-02)', () => {
+  it('201 com a Peca; grava com o dono do X-User-Id e publica wardrobe.piece.changed (criada)', async () => {
+    const { pedir, wardrobeSapi, eventos } = montar();
+    const res = await pedir('post', '/pieces', '7').send({ ...DADOS_CRIAR, idUtilizador: 8 });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual(PECA);
+    // O idUtilizador do corpo é ignorado: o dono vem sempre do X-User-Id
+    expect(wardrobeSapi.criarPeca).toHaveBeenCalledWith(7, DADOS_CRIAR);
+    expect(eventos.publicarSemFalhar).toHaveBeenCalledWith('wardrobe.piece.changed', {
+      idUtilizador: 7,
+      data: { acao: 'criada', peca: PECA_NO_EVENTO },
+    });
+  });
+
+  it('se o evento não for publicado, a peça fica gravada e a resposta é 201 na mesma (decisão 2)', async () => {
+    const { pedir, eventos } = montar();
+    eventos.publicarSemFalhar.mockResolvedValue(null);
+    const res = await pedir('post', '/pieces').send(DADOS_CRIAR);
+    expect(res.status).toBe(201);
+  });
+
+  it('422 com campos inválidos, sem chegar à Wardrobe SAPI nem publicar nada', async () => {
+    const { pedir, wardrobeSapi, eventos } = montar();
+    const res = await pedir('post', '/pieces').send({ ...DADOS_CRIAR, nome: '', corCodigo: 'azul' });
+    expect(res.status).toBe(422);
+    expect(res.body.campos.map((c) => c.campo)).toEqual(['nome', 'corCodigo']);
+    expect(wardrobeSapi.criarPeca).not.toHaveBeenCalled();
+    expect(eventos.publicarSemFalhar).not.toHaveBeenCalled();
+  });
+
+  it('404 FOTO_INVALIDA e 422 de categoria inexistente vindos da SAPI passam para fora, sem evento', async () => {
+    const { ErroApi, validacao } = await import('@garms/common');
+    for (const erro of [
+      new ErroApi(404, 'FOTO_INVALIDA', 'Foto inexistente ou de outro utilizador'),
+      validacao([{ campo: 'idCategoria', erro: 'categoria inexistente' }]),
+    ]) {
+      const { pedir, eventos } = montar({
+        criarPeca: vi.fn(async () => {
+          throw erro;
+        }),
+      });
+      const res = await pedir('post', '/pieces').send(DADOS_CRIAR);
+      expect(res.status).toBe(erro.estado);
+      expect(res.body.codigo).toBe(erro.codigo);
+      expect(eventos.publicarSemFalhar).not.toHaveBeenCalled();
+    }
+  });
+});

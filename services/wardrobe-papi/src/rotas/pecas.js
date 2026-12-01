@@ -1,7 +1,7 @@
 // Rotas das peças da Wardrobe PAPI (contracts/wardrobe-papi.yaml). Validam o pedido, chamam as regras
 // (src/pecas.js) e respondem. O utilizador vem sempre do X-User-Id (req.idUtilizador).
 import express from 'express';
-import { validarFiltrosPecas, validarIdPeca } from '../validacao.js';
+import { validarFiltrosPecas, validarIdPeca, validarPecaCriar } from '../validacao.js';
 
 /**
  * @param {ReturnType<typeof import('../pecas.js').criarServicoPecas>} pecas
@@ -14,6 +14,11 @@ export function rotasPecas(pecas) {
     const { itens, total } = await pecas.listar(req.idUtilizador, validarFiltrosPecas(req.query));
     res.set('X-Total-Count', String(total));
     res.json({ items: itens });
+  });
+
+  // ADD-02: grava a peça (passo 3 de 3) e publica wardrobe.piece.changed. 201 | 404 FOTO_INVALIDA | 422
+  router.post('/pieces', async (req, res) => {
+    res.status(201).json(await pecas.criar(req.idUtilizador, validarPecaCriar(req.body)));
   });
 
   // WDB-03: detalhe. Peça de outra pessoa ou eliminada = 404 (NFR-05). 200 | 404 | 422

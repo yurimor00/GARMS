@@ -6,6 +6,8 @@ import { criarLogger, criarPoolMysql } from '@garms/common';
 import { criarApp, SERVICO } from './app.js';
 import { criarRepositorioCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
+import { criarFotosProvisorias } from './fotos.js';
+import { criarRepositorioPecas } from './pecas.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -23,6 +25,9 @@ const app = criarApp({
   versao,
   chaveInterna: config.chaveInterna,
   catalogo: criarRepositorioCatalogo(mysql.pool),
+  pecas: criarRepositorioPecas(mysql.pool),
+  // Provisório até ao SCRUM-120 (Supabase Storage)
+  fotos: criarFotosProvisorias(),
   verificacoes: { mysql: () => mysql.verificar() },
 });
 

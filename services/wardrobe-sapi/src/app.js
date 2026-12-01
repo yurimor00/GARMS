@@ -10,6 +10,7 @@ import {
   tratarErros,
 } from '@garms/common';
 import { rotasCatalogo } from './rotas/catalogo.js';
+import { rotasPecas } from './rotas/pecas.js';
 
 export const SERVICO = 'wardrobe-sapi';
 
@@ -18,11 +19,13 @@ export const SERVICO = 'wardrobe-sapi';
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
  *   catalogo: ReturnType<typeof import('./catalogo.js').criarRepositorioCatalogo>,
+ *   pecas: ReturnType<typeof import('./pecas.js').criarRepositorioPecas>,
+ *   fotos: ReturnType<typeof import('./fotos.js').criarFotosProvisorias>,
  *   versao?: string,
  *   verificacoes?: Record<string, () => Promise<unknown>>,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, catalogo, versao, verificacoes = {} }) {
+export function criarApp({ logger, chaveInterna, catalogo, pecas, fotos, versao, verificacoes = {} }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -39,6 +42,7 @@ export function criarApp({ logger, chaveInterna, catalogo, versao, verificacoes 
 
   // Rotas do contrato (contracts/wardrobe-sapi.yaml)
   app.use('/api/v1', rotasCatalogo(catalogo));
+  app.use('/api/v1', rotasPecas(pecas, fotos));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

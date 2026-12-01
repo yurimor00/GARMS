@@ -21,6 +21,7 @@ http://localhost (ou garms.pt pelo túnel, mais tarde)
 | `rabbitmq.yaml` | RabbitMQ 3.13: StatefulSet, volume persistente; o container `topologia` importa o `definitions.json` |
 | `eapi.yaml` | EAPI: Deployment com 2 réplicas, probes `/health/live` e `/health`, sem root, sistema de ficheiros só de leitura |
 | `wardrobe-sapi.yaml` | Wardrobe SAPI: Deployment com 2 réplicas e Service interno (ClusterIP, sem Ingress), ligada ao MySQL do Azure; readiness com `SELECT 1` |
+| `wardrobe-papi.yaml` | Wardrobe PAPI: Deployment com 2 réplicas e Service interno; chama a Wardrobe SAPI e publica no RabbitMQ; o `/health` não depende de nenhum dos dois |
 | `ingress.yaml` | `/api` e `/ws` → EAPI. O `/health` e os serviços internos não são públicos |
 | `secrets.mjs` | Cria os Secrets a partir do `.env` (não estão no Git) |
 | `../traefik/values.yaml` | Valores do Helm do Traefik |
@@ -45,7 +46,8 @@ kubectl apply -k deploy/           # o resto
 kubectl -n garms get pods          # esperar por todos "Running" e READY completo (rabbitmq-0 tem 2/2)
 ```
 
-- **Secrets:** `garms-redis`, `garms-rabbitmq` e `garms-eapi` (`REDIS_URL` e `RABBITMQ_URL` com os hosts do cluster).
+- **Secrets:** `garms-redis`, `garms-rabbitmq`, `garms-eapi` (`REDIS_URL` e `RABBITMQ_URL` com os hosts do cluster) e
+  `garms-wardrobe-papi` (`INTERNAL_API_KEY` e `RABBITMQ_URL`).
   `node deploy/k8s/secrets.mjs --dry-run` mostra só os nomes e as chaves. Depois de mudar o `.env`, voltar a correr o script e
   `kubectl -n garms rollout restart deployment/eapi` (os pods só leem os Secrets ao arrancar).
 - **MySQL:** o cluster usa sempre a BD do **Azure** (não há MySQL no cluster). Cada serviço com BD tem o seu Secret, com o seu

@@ -1,0 +1,86 @@
+# Wardrobe PAPI: regras das peças, conjuntos e favoritos; publica os eventos wardrobe.* no RabbitMQ.
+# Serviço interno: só ClusterIP, sem Ingress (regra 1: só a EAPI é pública, e é a única que a chama,
+# com X-Internal-Api-Key e X-User-Id). Não tem BD (chama a Wardrobe SAPI) nem estado: as réplicas são
+# iguais e o Service distribui os pedidos.
+apiVersion: v1
+kind: Service
+metadata:
+  name: wardrobe-papi
+spec:
+  type: ClusterIP
+  selector:
+    app: wardrobe-papi
+  ports:
+    - name: http
+      port: 3006
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wardrobe-papi
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: wardrobe-papi
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0 # numa atualização há sempre réplicas prontas
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: wardrobe-papi
+    spec:
+      # Sem as variáveis <SERVICO>_PORT/_HOST que o Kubernetes injeta por cada Service (usa-se o DNS)
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # utilizador "node" da imagem
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # Acaba os pedidos em curso e fecha a ligação ao RabbitMQ no SIGTERM (sai à força ao fim de 10 s)
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: wardrobe-papi
+          image: garms-wardrobe-papi # o Kustomize troca pelo endereço do GHCR (ver kustomization.yaml)
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: garms-config # LOG_LEVEL e WARDROBE_SAPI_URL
+            - secretRef:
+                # INTERNAL_API_KEY e RABBITMQ_URL (com o host interno rabbitmq). Criado por deploy/k8s/secrets.mjs
+                name: garms-wardrobe-papi
+          ports:
+            - name: http
+              containerPort: 3006
+          # Liveness: só o processo
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # Readiness: o /health não verifica a Wardrobe SAPI nem o RabbitMQ, de propósito (ver src/app.js):
+          # se o RabbitMQ cair, as escritas continuam e o evento falhado fica num error no log
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

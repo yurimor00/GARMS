@@ -48,6 +48,15 @@ export function validarIdUtilizador(query) {
   return idUtilizador;
 }
 
+/** Rotas /pieces/{idPeca}: o id da peça (caminho) e o dono (query). */
+export function validarPecaDoUtilizador(params, query) {
+  const campos = [];
+  const idPeca = inteiroPositivo(params.idPeca, 'idPeca', campos);
+  const idUtilizador = inteiroPositivo(query.idUtilizador, 'idUtilizador', campos);
+  if (campos.length) throw validacao(campos);
+  return { idPeca, idUtilizador };
+}
+
 /** GET /pieces: idUtilizador, filtros opcionais e paginação. */
 export function validarFiltrosPecas(query) {
   const campos = [];

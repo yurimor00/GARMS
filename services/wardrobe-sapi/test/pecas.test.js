@@ -171,3 +171,104 @@ describe('GET /pieces (WDB-01)', () => {
     expect(pecas.listar).not.toHaveBeenCalled();
   });
 });
+
+// Detalhe como o repositório o devolve (PecaRegisto ainda sem os URLs)
+const CASACO_DETALHE = {
+  ...CASACO,
+  idUtilizador: 7,
+  etiquetasMeteo: [{ idEtiquetaMeteorologica: 6, codigo: 'impermeavel', nomeApresentado: 'Impermeável', grupo: 'condicao' }],
+  dataCriado: new Date('2026-11-02T18:20:00Z'),
+  eliminadaData: null,
+  usos: 5,
+};
+
+describe('Wardrobe SAPI: repositório das peças, obter (WDB-03)', () => {
+  /** Pool falso para obter: a consulta da Peca devolve `linhas`, a das etiquetas devolve `etiquetas`. */
+  function poolObter(linhas, etiquetas = CASACO_DETALHE.etiquetasMeteo) {
+    return {
+      execute: vi.fn(async (sql) => (sql.includes('FROM PecaEtiquetaMeteorologica') ? [etiquetas] : [linhas])),
+    };
+  }
+
+  const LINHA_DETALHE = {
+    ...LINHA_CASACO,
+    idUtilizador: 7,
+    dataCriado: new Date('2026-11-02T18:20:00Z'),
+    eliminadaData: null,
+    usos: 5,
+  };
+
+  it('devolve a peça com etiquetas, datas e usos; posse no WHERE', async () => {
+    const pool = poolObter([LINHA_DETALHE]);
+    expect(await criarRepositorioPecas(pool).obter(7, 42)).toEqual(CASACO_DETALHE);
+
+    const [sqlPeca, paramsPeca] = pool.execute.mock.calls.find(([sql]) => sql.includes('FROM Peca p'));
+    expect(sqlPeca).toMatch(/WHERE p\.idPeca = \? AND p\.idUtilizador = \?$/);
+    expect(sqlPeca).not.toMatch(/eliminadaData IS NULL/); // as eliminadas também se veem
+    expect(sqlPeca).toContain('FROM RegistoUsoPeca');
+    expect(paramsPeca).toEqual([42, 7]);
+
+    const [sqlEtiquetas, paramsEtiquetas] = pool.execute.mock.calls.find(([sql]) => sql.includes('FROM PecaEtiquetaMeteorologica'));
+    expect(sqlEtiquetas).not.toMatch(/SELECT \*/);
+    expect(paramsEtiquetas).toEqual([42]);
+  });
+
+  it('peça eliminada continua a ser devolvida, com a eliminadaData', async () => {
+    const eliminada = new Date('2026-11-18T12:00:00Z');
+    const peca = await criarRepositorioPecas(poolObter([{ ...LINHA_DETALHE, eliminadaData: eliminada }])).obter(7, 42);
+    expect(peca.eliminadaData).toEqual(eliminada);
+  });
+
+  it('null se não existir ou for de outra pessoa (mesmo havendo etiquetas)', async () => {
+    expect(await criarRepositorioPecas(poolObter([])).obter(8, 42)).toBeNull();
+  });
+});
+
+describe('GET /pieces/{idPeca} (WDB-03)', () => {
+  function montar(obter) {
+    const pecas = { obter: vi.fn(obter) };
+    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosProvisorias() });
+    const pedir = (caminho) => request(app).get(`/api/v1${caminho}`).set('X-Internal-Api-Key', CHAVE);
+    return { pecas, pedir };
+  }
+
+  it('200 com a PecaRegisto: caminho da foto, fotoUrl e miniaturaUrl', async () => {
+    const { pedir, pecas } = montar(async () => CASACO_DETALHE);
+    const res = await pedir('/pieces/42?idUtilizador=7');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      idPeca: 42,
+      nome: 'Casaco impermeável',
+      categoria: { idCategoria: 3, nome: 'Casacos' },
+      estacao: ['outono', 'inverno'],
+      corNome: 'azul-marinho',
+      corCodigo: '#1E3A8A',
+      favorita: true,
+      foto: 'pecas/7/42.jpg',
+      estadoFoto: 'pendente',
+      idUtilizador: 7,
+      etiquetasMeteo: CASACO_DETALHE.etiquetasMeteo,
+      dataCriado: '2026-11-02T18:20:00.000Z',
+      eliminadaData: null,
+      usos: 5,
+      fotoUrl: 'https://fotos.invalid/pecas/7/42.jpg',
+      miniaturaUrl: null,
+    });
+    expect(pecas.obter).toHaveBeenCalledWith(7, 42);
+  });
+
+  it('404 NAO_ENCONTRADO se a peça for de outra pessoa ou não existir (NFR-05)', async () => {
+    const res = await montar(async () => null).pedir('/pieces/42?idUtilizador=8');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ codigo: 'NAO_ENCONTRADO', mensagem: 'Recurso não encontrado.' });
+  });
+
+  it('422 com idPeca ou idUtilizador inválidos, sem chegar à BD', async () => {
+    const { pedir, pecas } = montar(async () => CASACO_DETALHE);
+    const res = await pedir('/pieces/abc');
+    expect(res.status).toBe(422);
+    expect(res.body.campos.map((c) => c.campo)).toEqual(['idPeca', 'idUtilizador']);
+    expect(pecas.obter).not.toHaveBeenCalled();
+  });
+});

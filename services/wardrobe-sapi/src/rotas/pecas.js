@@ -1,7 +1,8 @@
 // Rotas das peças da Wardrobe SAPI (contracts/wardrobe-sapi.yaml). Validam o pedido, chamam o
 // repositório (src/pecas.js, o único sítio com SQL), trocam o caminho da foto pelos URLs e respondem.
 import express from 'express';
-import { validarFiltrosPecas } from '../validacao.js';
+import { naoEncontrado } from '@garms/common';
+import { validarFiltrosPecas, validarPecaDoUtilizador } from '../validacao.js';
 
 /**
  * Peça do repositório → PecaResumo do contrato: sai o caminho no bucket, entra a miniaturaUrl.
@@ -9,6 +10,18 @@ import { validarFiltrosPecas } from '../validacao.js';
  */
 async function paraResumo({ foto, estadoFoto, ...peca }, fotos) {
   return { ...peca, miniaturaUrl: await fotos.urlMiniatura(foto, estadoFoto) };
+}
+
+/**
+ * Peça do repositório → PecaRegisto do contrato: mantém o caminho (foto) e acrescenta os dois URLs.
+ * @param {ReturnType<typeof import('../fotos.js').criarFotosProvisorias>} fotos
+ */
+async function paraRegisto(peca, fotos) {
+  const [fotoUrl, miniaturaUrl] = await Promise.all([
+    fotos.urlFoto(peca.foto),
+    fotos.urlMiniatura(peca.foto, peca.estadoFoto),
+  ]);
+  return { ...peca, fotoUrl, miniaturaUrl };
 }
 
 /**
@@ -23,6 +36,14 @@ export function rotasPecas(pecas, fotos) {
     const { itens, total } = await pecas.listar(validarFiltrosPecas(req.query));
     res.set('X-Total-Count', String(total));
     res.json({ items: await Promise.all(itens.map((peca) => paraResumo(peca, fotos))) });
+  });
+
+  // WDB-03: detalhe da peça (também eliminadas). Peça de outra pessoa = 404 (NFR-05). 200 | 404 | 422
+  router.get('/pieces/:idPeca', async (req, res) => {
+    const { idUtilizador, idPeca } = validarPecaDoUtilizador(req.params, req.query);
+    const peca = await pecas.obter(idUtilizador, idPeca);
+    if (!peca) throw naoEncontrado();
+    res.json(await paraRegisto(peca, fotos));
   });
 
   return router;

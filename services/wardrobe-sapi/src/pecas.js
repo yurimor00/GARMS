@@ -12,6 +12,13 @@ const COLUNAS_RESUMO =
   'p.idPeca, p.nome, p.idCategoria, c.nome AS nomeCategoria, p.estacao, p.corNome, p.corCodigo, ' +
   'p.favorita, p.foto, p.estadoFoto';
 
+// Colunas extra do detalhe (PecaRegisto). `usos` conta os dias em que a peça foi usada (RegistoUsoPeca).
+const COLUNAS_DETALHE =
+  `${COLUNAS_RESUMO}, p.idUtilizador, p.dataCriado, p.eliminadaData, ` +
+  '(SELECT COUNT(*) FROM RegistoUsoPeca r WHERE r.idPeca = p.idPeca) AS usos';
+
+const COLUNAS_ETIQUETA = 'e.idEtiquetaMeteorologica, e.codigo, e.nomeApresentado, e.grupo';
+
 /** Escapa %, _ e \ para o texto da pesquisa ser procurado tal como está (LIKE). */
 function escaparLike(texto) {
   return texto.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -90,6 +97,39 @@ export function criarRepositorioPecas(pool) {
       ]);
 
       return { itens: linhas.map(lerResumo), total: Number(total) };
+    },
+
+    /**
+     * WDB-03: uma peça do utilizador, com etiquetas e número de usos. Devolve também peças eliminadas
+     * (o histórico e os conjuntos continuam a mostrá-las); quem decide o que fazer com elas é a PAPI.
+     * @returns {Promise<object | null>} null se não existir ou for de outra pessoa (→ 404)
+     */
+    async obter(idUtilizador, idPeca) {
+      // As etiquetas pedem-se ao mesmo tempo; só são devolvidas se a peça for do utilizador
+      const [[linhas], [etiquetasMeteo]] = await Promise.all([
+        pool.execute(
+          `SELECT ${COLUNAS_DETALHE} FROM Peca p JOIN Categoria c ON c.idCategoria = p.idCategoria ` +
+            'WHERE p.idPeca = ? AND p.idUtilizador = ?',
+          [idPeca, idUtilizador],
+        ),
+        pool.execute(
+          `SELECT ${COLUNAS_ETIQUETA} FROM PecaEtiquetaMeteorologica pe ` +
+            'JOIN EtiquetaMeteorologica e ON e.idEtiquetaMeteorologica = pe.idEtiquetaMeteorologica ' +
+            'WHERE pe.idPeca = ? ORDER BY e.idEtiquetaMeteorologica',
+          [idPeca],
+        ),
+      ]);
+      const [linha] = linhas;
+      if (!linha) return null;
+
+      return {
+        ...lerResumo(linha),
+        idUtilizador: linha.idUtilizador,
+        etiquetasMeteo,
+        dataCriado: linha.dataCriado,
+        eliminadaData: linha.eliminadaData,
+        usos: Number(linha.usos),
+      };
     },
   };
 }

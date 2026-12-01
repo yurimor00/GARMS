@@ -6,6 +6,7 @@ import { criarLogger, criarPoolMysql } from '@garms/common';
 import { criarApp, SERVICO } from './app.js';
 import { criarRepositorioCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
+import { criarRepositorioContadores } from './contadores.js';
 import { criarFotosProvisorias } from './fotos.js';
 import { criarRepositorioPecas } from './pecas.js';
 
@@ -28,6 +29,7 @@ const app = criarApp({
   pecas: criarRepositorioPecas(mysql.pool),
   // Provisório até ao SCRUM-120 (Supabase Storage)
   fotos: criarFotosProvisorias(),
+  contadores: criarRepositorioContadores(mysql.pool),
   verificacoes: { mysql: () => mysql.verificar() },
 });
 

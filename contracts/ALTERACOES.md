@@ -100,6 +100,27 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
   - **`fotoPerfilUrl` vem sempre a `null` por agora:** o URL assinado é dado pela Wardrobe SAPI (regra 6), que ainda não existe. O schema já aceitava `null`.
 - **Validação do `POST /accounts`:** igual à do `POST /users` da User SAPI. Os espaços nas pontas são tirados, os campos a mais são ignorados, e o 422 lista todos os campos inválidos de uma vez.
 
+### wardrobe-sapi.yaml 1.0.1 (SCRUM-119: catálogo e peças)
+
+- **Novo 422 `VALIDACAO` em `GET /pieces`, `GET /pieces/{idPeca}` e `GET /stats`:** antes, estes endpoints só previam 200, 401 e 404.
+  - **`GET /pieces`:** 422 se faltar o `idUtilizador` ou se um filtro ou a paginação forem inválidos (ex.: `estacao` desconhecida, `size` acima de 100, `ids` que não são inteiros). O 422 lista todos os campos inválidos de uma vez.
+  - **`GET /pieces/{idPeca}` e `GET /stats`:** 422 se o `idPeca` ou o `idUtilizador` não forem inteiros maiores ou iguais a 1.
+  - **Porquê:** a mesma razão dos `GET` da User SAPI 2.0.1. É um erro de quem chama (a Wardrobe PAPI), não um recurso que falta: com um 404 ou uma lista vazia, um bug na PAPI seria lido como «o utilizador não tem peças».
+- **`GET /pieces/{idPeca}` devolve também peças eliminadas,** com a `eliminadaData` preenchida. O contrato não o dizia.
+  - **Porquê:** as peças eliminadas continuam no histórico e nos conjuntos (eliminação lógica), por isso quem os mostra tem de conseguir ler a peça. Quem decide se o utilizador a pode abrir é a Wardrobe PAPI. O `GET /pieces` continua a mostrar só as não eliminadas.
+- **`PATCH /pieces/{idPeca}`:** a descrição passa a dizer o que a implementação faz:
+  - `eliminadaData: null` volta a pôr a peça no catálogo;
+  - as `etiquetasMeteo` enviadas substituem as anteriores (lista vazia tira todas);
+  - uma `foto` nova volta a pôr `estadoFoto = pendente`, porque a miniatura antiga deixa de corresponder;
+  - o 404 passa a ter também o código `FOTO_INVALIDA`, quando a foto nova não está na pasta do utilizador (como já acontecia no `POST /pieces`).
+- **`POST /pieces` e `PATCH /pieces/{idPeca}`:** categoria, etiqueta ou utilizador inexistente dá 422 com o campo certo (`idCategoria`, `etiquetasMeteo` ou `idUtilizador`) e não grava nada (transação). O 422 já estava no contrato; muda só a descrição.
+- **Sem mudanças nos schemas,** mas há pormenores da implementação:
+  - **Ordem da lista:** as mais recentes primeiro (`dataCriado`, e depois `idPeca`). O contrato não dizia.
+  - **Pesquisa `q`:** procura no `nome`, e `%` e `_` são procurados como texto (não como curingas do `LIKE`).
+  - **Valores guardados já arrumados:** espaços nas pontas tirados, estações pela ordem do `SET` (primavera, verão, outono, inverno) e `corCodigo` em maiúsculas. Os campos que não estão no schema são ignorados.
+  - **Fotos provisórias até ao SCRUM-120:** `fotoUrl` aponta para o domínio reservado `fotos.invalid` (nunca resolve) e `miniaturaUrl` vem a `null` (o schema já o permitia). A foto só é confirmada pela pasta (`pecas/{idUtilizador}/…`), ainda não no bucket.
+- **Detalhe descoberto nos testes de integração:** o MySQL esconde o nome da chave estrangeira na mensagem de erro quando o utilizador da BD não tem permissões na tabela «pai» (o `garms_wardrobe_sapi` não tem acesso a `Utilizador`, por menor privilégio). Por isso a implementação confirma a categoria com um `SELECT` e deduz o campo pela instrução que falhou, nunca pela mensagem. Não muda o contrato, mas explica porque é que os testes unitários (com um MySQL falso) não chegam.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

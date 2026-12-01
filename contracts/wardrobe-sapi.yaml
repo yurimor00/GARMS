@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe SAPI (System API)
-  version: 1.0.0
+  version: 1.0.1
   description: |-
     System API de tudo o que é roupa, em `dw_principal`: Categoria, EtiquetaMeteorologica, Peca, PecaEtiquetaMeteorologica, Conjunto, ConjuntoPeca, RegistoUso, RegistoUsoPeca e Evento. É também a única com acesso ao bucket de fotos.
 
@@ -59,6 +59,12 @@ paths:
                 $ref: '#/components/schemas/ContadoresUtilizador'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '422':
+          description: Falta o idUtilizador ou não é um inteiro maior ou igual a 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
   /export:
     get:
       operationId: exportWardrobe
@@ -82,7 +88,8 @@ paths:
       operationId: listPieces
       summary: Listar peças
       description: '**Usado por:** Wardrobe PAPI (WDB-01; OTF-03/04 com `ids` para validar posse), Recommendation Service
-        (SUG-01, SUG-02). Só peças com eliminadaData IS NULL; devolve URLs assinados.'
+        (SUG-01, SUG-02). Só peças com eliminadaData IS NULL, as mais recentes primeiro (dataCriado); devolve URLs
+        assinados. q procura no nome, com % e _ tratados como texto.'
       tags:
       - Peças e fotos
       parameters:
@@ -160,11 +167,19 @@ paths:
                 example: 34
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '422':
+          description: 'Falta o idUtilizador, ou um filtro ou a paginação são inválidos (ex.: estacao desconhecida, size >
+            100, ids que não são inteiros). Lista todos os campos inválidos.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
     post:
       operationId: createPiece
       summary: Gravar peça
       description: '**Usado por:** Wardrobe PAPI (ADD-02). Confirma que a foto está na pasta do utilizador, grava Peca e PecaEtiquetaMeteorologica
-        e gera a miniatura.'
+        numa só transação e gera a miniatura. Categoria, etiqueta ou utilizador inexistente dá 422 com o campo, sem
+        gravar nada.'
       tags:
       - Peças e fotos
       requestBody:
@@ -206,7 +221,8 @@ paths:
     get:
       operationId: getPiece
       summary: Obter peça
-      description: '**Usado por:** Wardrobe PAPI (WDB-03).'
+      description: '**Usado por:** Wardrobe PAPI (WDB-03). Devolve também peças eliminadas (eliminadaData preenchida),
+        porque o histórico e os conjuntos continuam a mostrá-las; quem decide o que fazer com elas é a PAPI.'
       tags:
       - Peças e fotos
       responses:
@@ -220,10 +236,18 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          description: idPeca ou idUtilizador não são inteiros maiores ou iguais a 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
     patch:
       operationId: updatePiece
       summary: Alterar peça
-      description: '**Usado por:** Wardrobe PAPI (WDB-04, WDB-05 favorita, WDB-06 eliminadaData).'
+      description: '**Usado por:** Wardrobe PAPI (WDB-04, WDB-05 favorita, WDB-06 eliminadaData; null volta a pôr
+        a peça no catálogo). As etiquetas enviadas substituem as anteriores. Uma foto nova volta a pôr estadoFoto =
+        pendente.'
       tags:
       - Peças e fotos
       requestBody:
@@ -242,7 +266,12 @@ paths:
         '401':
           $ref: '#/components/responses/ChaveInterna'
         '404':
-          $ref: '#/components/responses/NaoEncontrado'
+          description: Peça inexistente ou de outro utilizador (NAO_ENCONTRADO), ou foto nova fora da pasta do
+            utilizador (FOTO_INVALIDA)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
         '422':
           $ref: '#/components/responses/Validacao'
   /photos:

@@ -101,6 +101,41 @@ services:
       mysql:
         condition: service_healthy
 
+  # Wardrobe SAPI (porta 3002): peças, conjuntos, histórico e eventos em dw_principal. Serviço interno:
+  # só as PAPIs, o Recommendation Service e a EAPI (/catalog) a chamam, com X-Internal-Api-Key.
+  # A porta só fica em 127.0.0.1 para os testes no PC.
+  wardrobe-sapi:
+    build:
+      context: ..
+      dockerfile: services/wardrobe-sapi/Dockerfile
+    image: garms-wardrobe-sapi:local
+    container_name: garms-wardrobe-sapi
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
+      # Dentro do compose o MySQL é o serviço "mysql" na porta 3306 (o MYSQL_PORT do .env é a porta no PC)
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      # Utilizador só com as tabelas da roupa e leitura do catálogo (database/users/)
+      MYSQL_USER: garms_wardrobe_sapi
+      MYSQL_PASSWORD: ${MYSQL_PW_WARDROBE_SAPI:?Falta MYSQL_PW_WARDROBE_SAPI no .env}
+      MYSQL_DB_PRINCIPAL: dw_principal
+      # Certificado autoassinado do MySQL local: encripta mas não verifica (no Azure fica true)
+      MYSQL_SSL_VERIFICAR: "false"
+    ports:
+      - "127.0.0.1:${WARDROBE_SAPI_PORT:-3002}:3002"
+    # /health (com SELECT 1) em vez do /health/live da imagem: "healthy" só quando já fala com a BD
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3002/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   mysql:
     image: mysql:8.4
     container_name: garms-mysql

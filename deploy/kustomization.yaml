@@ -21,6 +21,7 @@ resources:
   - k8s/redis.yaml
   - k8s/rabbitmq.yaml
   - k8s/eapi.yaml
+  - k8s/wardrobe-sapi.yaml
   - k8s/ingress.yaml
 
 configMapGenerator:
@@ -49,4 +50,7 @@ configMapGenerator:
 images:
   - name: garms-eapi
     newName: ghcr.io/yurimor00/garms-eapi
+    newTag: latest
+  - name: garms-wardrobe-sapi
+    newName: ghcr.io/yurimor00/garms-wardrobe-sapi
     newTag: latest

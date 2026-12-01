@@ -20,6 +20,7 @@ http://localhost (ou garms.pt pelo túnel, mais tarde)
 | `redis.yaml` | Redis 7.4: StatefulSet, volume persistente, password do Secret, probes `redis-cli ping` |
 | `rabbitmq.yaml` | RabbitMQ 3.13: StatefulSet, volume persistente; o container `topologia` importa o `definitions.json` |
 | `eapi.yaml` | EAPI: Deployment com 2 réplicas, probes `/health/live` e `/health`, sem root, sistema de ficheiros só de leitura |
+| `wardrobe-sapi.yaml` | Wardrobe SAPI: Deployment com 2 réplicas e Service interno (ClusterIP, sem Ingress), ligada ao MySQL do Azure; readiness com `SELECT 1` |
 | `ingress.yaml` | `/api` e `/ws` → EAPI. O `/health` e os serviços internos não são públicos |
 | `secrets.mjs` | Cria os Secrets a partir do `.env` (não estão no Git) |
 | `../traefik/values.yaml` | Valores do Helm do Traefik |
@@ -47,7 +48,10 @@ kubectl -n garms get pods          # esperar por todos "Running" e READY complet
 - **Secrets:** `garms-redis`, `garms-rabbitmq` e `garms-eapi` (`REDIS_URL` e `RABBITMQ_URL` com os hosts do cluster).
   `node deploy/k8s/secrets.mjs --dry-run` mostra só os nomes e as chaves. Depois de mudar o `.env`, voltar a correr o script e
   `kubectl -n garms rollout restart deployment/eapi` (os pods só leem os Secrets ao arrancar).
-- **MySQL:** o cluster usa sempre a BD do **Azure** (não há MySQL no cluster). O Secret entra quando houver serviços com BD.
+- **MySQL:** o cluster usa sempre a BD do **Azure** (não há MySQL no cluster). Cada serviço com BD tem o seu Secret, com o seu
+  utilizador MySQL: `garms-wardrobe-sapi` (`INTERNAL_API_KEY`, `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD`), criado a partir de
+  `AZURE_MYSQL_HOST` e `AZURE_MYSQL_PW_WARDROBE_SAPI` do `.env`. Sem essas variáveis, o script avisa e cria os outros Secrets.
+  As migrações e os utilizadores têm de estar aplicados no Azure (SCRUM-108); senão os pods ficam «not ready».
 - **Imagens:** por omissão as do GHCR (`ghcr.io/yurimor00/garms-<servico>:latest`), publicadas pela CI a cada merge na `main`.
   Depois de um merge: `kubectl -n garms rollout restart deployment/eapi` (a política `Always` descarrega a nova `latest`).
 
@@ -100,5 +104,6 @@ Se o RabbitMQ do compose estiver a correr, a porta 15672 já está ocupada: usar
 - **Compose e cluster ao mesmo tempo:** podem correr lado a lado (o cluster usa a porta 80; o compose usa 3000, 5672, 6379…).
   Cada um tem o seu Redis e o seu RabbitMQ.
 - **Apagar tudo do GARMS** (incluindo os volumes): `kubectl delete namespace garms`. O Traefik: `helm uninstall traefik -n traefik`.
-- **Ainda por fazer:** Cloudflare Tunnel dentro do cluster (a apontar para o Traefik), frontend, outros serviços, Secret do MySQL (Azure),
+- **Ainda por fazer:** Cloudflare Tunnel dentro do cluster (a apontar para o Traefik), frontend, outros serviços (os Secrets dos que têm BD
+  seguem o modelo do `garms-wardrobe-sapi` em `secrets.mjs`),
   CronJobs (`refresh-forecasts` de 30 em 30 min, limpeza de fotos) e recolha de logs e métricas.

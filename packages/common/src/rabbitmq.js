@@ -1,17 +1,45 @@
-// Ligação ao RabbitMQ com reconexão automática.
-// Por agora só liga e mantém a ligação (para o health check). Publicar e consumir eventos
-// (envelope, publisher confirms, ack/nack) entram aqui quando os primeiros eventos forem implementados.
+// Ligação ao RabbitMQ com reconexão automática, e publicação de eventos no exchange dw.events.
+//
+// Publicar (formato da folha de endpoints, separador «Eventos e WebSocket»):
+// - Envelope: { eventId, type, version, occurredAt, correlationId, idUtilizador, data }. O type é também
+//   a routing key (ex.: wardrobe.piece.changed). O correlationId vem do pedido HTTP em curso.
+// - Mensagens persistentes, num canal com publisher confirms: o publicar só termina quando o broker
+//   confirma que guardou a mensagem (ou falha, se não confirmar em 5 s).
+// - O canal é criado só no primeiro evento: quem não publica (ex.: a EAPI) só usa a ligação.
+//
+// Consumir eventos (ack/nack, idempotência) entra aqui quando o primeiro consumidor for implementado.
+import { randomUUID } from 'node:crypto';
 import amqp from 'amqplib';
+import { obterCorrelationId } from './contexto.js';
 
 const ESPERA_INICIAL_MS = 1000;
 const ESPERA_MAXIMA_MS = 30000;
+const TEMPO_CONFIRMACAO_MS = 5000;
+export const EXCHANGE_EVENTOS = 'dw.events';
 
 /**
- * @param {{ url: string, logger: import('pino').Logger, nomeLigacao?: string }} opcoes
- * @returns {{ ligado: () => boolean, verificar: () => Promise<void>, fechar: () => Promise<void> }}
+ * Envelope de um evento do GARMS.
+ * @param {string} tipo routing key (ex.: wardrobe.piece.changed)
+ * @param {{ idUtilizador: number, data: object, version?: number }} evento
  */
-export function criarLigacaoRabbit({ url, logger, nomeLigacao }) {
+export function criarEnvelope(tipo, { idUtilizador, data, version = 1 }) {
+  return {
+    eventId: randomUUID(),
+    type: tipo,
+    version,
+    occurredAt: new Date().toISOString(),
+    correlationId: obterCorrelationId() ?? null,
+    idUtilizador,
+    data,
+  };
+}
+
+/**
+ * @param {{ url: string, logger: import('pino').Logger, nomeLigacao?: string, exchange?: string }} opcoes
+ */
+export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHANGE_EVENTOS }) {
   let ligacao = null;
+  let canal = null; // Promise<ConfirmChannel> enquanto o canal estiver aberto (ou a abrir)
   let aFechar = false;
   let espera = ESPERA_INICIAL_MS;
   let temporizador = null;
@@ -26,6 +54,7 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao }) {
       ligacao.on('error', (erro) => logger.warn({ erro: erro.message }, 'erro na ligação ao RabbitMQ'));
       ligacao.on('close', () => {
         ligacao = null;
+        canal = null;
         if (!aFechar) {
           logger.warn('ligação ao RabbitMQ fechada; a tentar de novo');
           agendar();
@@ -45,13 +74,96 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao }) {
     espera = Math.min(espera * 2, ESPERA_MAXIMA_MS);
   }
 
+  /** Canal com publisher confirms, aberto no primeiro evento e reaberto se fechar. */
+  function obterCanal() {
+    if (!ligacao) return Promise.reject(new Error('sem ligação ao RabbitMQ'));
+    if (!canal) {
+      canal = ligacao.createConfirmChannel().then((aberto) => {
+        aberto.on('error', (erro) => logger.warn({ erro: erro.message }, 'erro no canal do RabbitMQ'));
+        aberto.on('close', () => {
+          canal = null;
+        });
+        return aberto;
+      });
+      canal.catch(() => {
+        canal = null;
+      });
+    }
+    return canal;
+  }
+
+  /** Publica um envelope e espera pela confirmação do broker (com tempo limite). */
+  async function enviar(envelope) {
+    const aberto = await obterCanal();
+    const conteudo = Buffer.from(JSON.stringify(envelope));
+    await new Promise((resolve, reject) => {
+      const limite = setTimeout(
+        () => reject(new Error(`o RabbitMQ não confirmou o evento em ${TEMPO_CONFIRMACAO_MS} ms`)),
+        TEMPO_CONFIRMACAO_MS,
+      );
+      limite.unref();
+      aberto.publish(
+        exchange,
+        envelope.type,
+        conteudo,
+        {
+          persistent: true,
+          contentType: 'application/json',
+          messageId: envelope.eventId,
+          type: envelope.type,
+          timestamp: Math.floor(Date.parse(envelope.occurredAt) / 1000),
+          ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
+        },
+        (erro) => {
+          clearTimeout(limite);
+          if (erro) reject(erro);
+          else resolve();
+        },
+      );
+    });
+  }
+
   ligar();
 
   return {
     ligado: () => ligacao !== null,
+
     async verificar() {
       if (!ligacao) throw new Error('sem ligação ao RabbitMQ');
     },
+
+    /**
+     * Publica um evento e devolve o envelope. Lança se não houver ligação ou o broker não confirmar.
+     * @param {string} tipo routing key (ex.: wardrobe.piece.changed)
+     * @param {{ idUtilizador: number, data: object, version?: number }} evento
+     */
+    async publicar(tipo, evento) {
+      const envelope = criarEnvelope(tipo, evento);
+      await enviar(envelope);
+      logger.debug({ evento: tipo, eventId: envelope.eventId }, 'evento publicado');
+      return envelope;
+    },
+
+    /**
+     * Como publicar, mas nunca lança: para depois de uma escrita já feita na BD, em que responder erro
+     * levaria a app a repetir o pedido. Se falhar, regista um `error` com o eventId e o correlationId
+     * (fica na agregação de logs) e devolve null.
+     */
+    async publicarSemFalhar(tipo, evento) {
+      const envelope = criarEnvelope(tipo, evento);
+      try {
+        await enviar(envelope);
+        logger.debug({ evento: tipo, eventId: envelope.eventId }, 'evento publicado');
+        return envelope;
+      } catch (erro) {
+        logger.error(
+          { evento: tipo, eventId: envelope.eventId, correlationId: envelope.correlationId, erro: erro.message },
+          'evento não publicado (a escrita na BD já foi feita)',
+        );
+        return null;
+      }
+    },
+
     async fechar() {
       aFechar = true;
       clearTimeout(temporizador);

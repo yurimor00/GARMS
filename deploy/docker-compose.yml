@@ -1,7 +1,8 @@
 # GARMS: ambiente local (Docker Desktop)
 # Correr a partir da raiz do repositório:
 #   docker compose --env-file .env -f deploy/docker-compose.yml up -d
-# Tem o MySQL, o RabbitMQ, o Redis, a EAPI, a Account PAPI, a User SAPI, o Cloudflare Tunnel e um nginx de teste;
+# Tem o MySQL, o RabbitMQ, o Redis, a EAPI, a Account PAPI, a Wardrobe PAPI, a User SAPI, a Wardrobe SAPI,
+# o Cloudflare Tunnel e um nginx de teste;
 # os outros serviços e o frontend entram aqui depois.
 # Depois de mudar o código de um serviço: acrescentar --build ao "up -d".
 
@@ -28,7 +29,8 @@ services:
       # ACC-01: POST /accounts no primeiro pedido de cada conta. Sem depends_on de propósito: se a
       # Account PAPI estiver em baixo, a EAPI arranca na mesma e responde 503 só a esses pedidos.
       ACCOUNT_PAPI_URL: http://account-papi:3004/api/v1
-      # GET /me: contadores. A Wardrobe PAPI ainda não está no compose: até lá o /me responde contadores: null
+      # GET /me: contadores (Wardrobe PAPI GET /summary). Sem depends_on: se a Wardrobe PAPI estiver em
+      # baixo, o /me responde contadores: null (regra 7)
       WARDROBE_PAPI_URL: http://wardrobe-papi:3006/api/v1
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
     ports:
@@ -66,6 +68,38 @@ services:
     depends_on:
       user-sapi:
         condition: service_healthy
+
+  # Wardrobe PAPI (porta 3006): regras das peças e dos favoritos; publica os eventos wardrobe.* no
+  # RabbitMQ. Serviço interno: só a EAPI a chama (com X-Internal-Api-Key e X-User-Id). Não tem BD: fala
+  # com a Wardrobe SAPI. A porta só fica em 127.0.0.1 para os testes no PC.
+  wardrobe-papi:
+    build:
+      context: ..
+      dockerfile: services/wardrobe-papi/Dockerfile
+    image: garms-wardrobe-papi:local
+    container_name: garms-wardrobe-papi
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
+      # Dentro do compose a Wardrobe SAPI é o serviço "wardrobe-sapi" (o WARDROBE_SAPI_URL do .env é para o npm run dev)
+      WARDROBE_SAPI_URL: http://wardrobe-sapi:3002/api/v1
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?Falta RABBITMQ_USER no .env}:${RABBITMQ_PASSWORD:?Falta RABBITMQ_PASSWORD no .env}@rabbitmq:5672/garms
+    ports:
+      - "127.0.0.1:${WARDROBE_PAPI_PORT:-3006}:3006"
+    # O /health não verifica a Wardrobe SAPI nem o RabbitMQ (ver src/app.js); o depends_on só garante a
+    # ordem de arranque: a SAPI pronta e o exchange dw.events já criado antes do primeiro evento.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3006/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    depends_on:
+      wardrobe-sapi:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
 
   # User SAPI (porta 3001): utilizadores e preferências em dw_principal. Serviço interno: só a
   # Account PAPI a chama (com X-Internal-Api-Key). A porta só fica em 127.0.0.1 para os testes no PC.

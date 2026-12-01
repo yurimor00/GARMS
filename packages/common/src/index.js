@@ -13,5 +13,5 @@ export {
 export { CABECALHO_CHAVE_INTERNA, exigirChaveInterna } from './chaveInterna.js';
 export { CABECALHO_ID_UTILIZADOR, criarClienteInterno, respostaInesperada } from './clienteInterno.js';
 export { rotasHealth } from './health.js';
-export { criarLigacaoRabbit } from './rabbitmq.js';
+export { criarLigacaoRabbit, criarEnvelope, EXCHANGE_EVENTOS } from './rabbitmq.js';
 export { criarPoolMysql, lerConfigMysql } from './mysql.js';

@@ -9,6 +9,7 @@
 //   garms-redis     password
 //   garms-rabbitmq  user, password
 //   garms-eapi      REDIS_URL, RABBITMQ_URL (com os hosts internos do cluster: redis, rabbitmq), INTERNAL_API_KEY
+//   garms-wardrobe-papi  INTERNAL_API_KEY, RABBITMQ_URL (host interno rabbitmq)
 //   garms-wardrobe-sapi  INTERNAL_API_KEY, MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD (BD do Azure)
 //                        Opcional: só se o .env tiver AZURE_MYSQL_HOST e AZURE_MYSQL_PW_WARDROBE_SAPI;
 //                        senão avisa e cria os outros na mesma.
@@ -48,6 +49,10 @@ const secrets = {
     REDIS_URL: `redis://:${cod(env.REDIS_PASSWORD)}@redis:6379/0`,
     RABBITMQ_URL: `amqp://${cod(env.RABBITMQ_USER)}:${cod(env.RABBITMQ_PASSWORD)}@rabbitmq:5672/garms`,
     INTERNAL_API_KEY: env.INTERNAL_API_KEY,
+  },
+  'garms-wardrobe-papi': {
+    INTERNAL_API_KEY: env.INTERNAL_API_KEY,
+    RABBITMQ_URL: `amqp://${cod(env.RABBITMQ_USER)}:${cod(env.RABBITMQ_PASSWORD)}@rabbitmq:5672/garms`,
   },
 };
 

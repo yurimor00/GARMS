@@ -22,6 +22,7 @@ resources:
   - k8s/rabbitmq.yaml
   - k8s/eapi.yaml
   - k8s/wardrobe-sapi.yaml
+  - k8s/wardrobe-papi.yaml
   - k8s/ingress.yaml
 
 configMapGenerator:
@@ -37,6 +38,7 @@ configMapGenerator:
       # Endereços internos (Services do namespace garms)
       - ACCOUNT_PAPI_URL=http://account-papi:3004/api/v1
       - WARDROBE_PAPI_URL=http://wardrobe-papi:3006/api/v1
+      - WARDROBE_SAPI_URL=http://wardrobe-sapi:3002/api/v1
   - name: redis-config
     files:
       - redis/redis.conf
@@ -53,4 +55,7 @@ images:
     newTag: latest
   - name: garms-wardrobe-sapi
     newName: ghcr.io/yurimor00/garms-wardrobe-sapi
+    newTag: latest
+  - name: garms-wardrobe-papi
+    newName: ghcr.io/yurimor00/garms-wardrobe-papi
     newTag: latest

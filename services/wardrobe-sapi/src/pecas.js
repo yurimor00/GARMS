@@ -186,6 +186,70 @@ export function criarRepositorioPecas(pool) {
       // Lê de volta (depois do commit) para devolver dataCriado, estadoFoto, etiquetas e categoria
       return repositorio.obter(idUtilizador, idPeca);
     },
+
+    /**
+     * WDB-04 (editar), WDB-05 (favorita), WDB-06 (eliminadaData): altera só os campos enviados, numa
+     * transação. As etiquetas enviadas substituem as anteriores. Uma foto nova volta a pôr
+     * estadoFoto = 'pendente' (a miniatura tem de ser gerada outra vez, SCRUM-120).
+     * @returns {Promise<object | null>} a peça como ficou, ou null se não for do utilizador (→ 404)
+     */
+    async alterar(idUtilizador, idPeca, alteracoes) {
+      // Coluna da Peca → valor para a BD. Os nomes das colunas vêm daqui, nunca do pedido.
+      const colunas = [];
+      const valores = [];
+      const definir = (coluna, valor) => {
+        colunas.push(`${coluna} = ?`);
+        valores.push(valor);
+      };
+      for (const campo of ['nome', 'idCategoria', 'corNome', 'corCodigo', 'eliminadaData']) {
+        if (alteracoes[campo] !== undefined) definir(campo, alteracoes[campo]);
+      }
+      if (alteracoes.estacao !== undefined) definir('estacao', alteracoes.estacao.join(','));
+      if (alteracoes.favorita !== undefined) definir('favorita', alteracoes.favorita ? 1 : 0);
+      if (alteracoes.foto !== undefined) {
+        definir('foto', alteracoes.foto);
+        definir('estadoFoto', 'pendente');
+      }
+
+      const ligacao = await pool.getConnection();
+      try {
+        await ligacao.beginTransaction();
+        // Posse primeiro (e bloqueia a linha até ao fim da transação): de outra pessoa = não existe
+        const [donas] = await ligacao.execute(
+          'SELECT idPeca FROM Peca WHERE idPeca = ? AND idUtilizador = ? FOR UPDATE',
+          [idPeca, idUtilizador],
+        );
+        if (!donas.length) {
+          await ligacao.rollback();
+          return null;
+        }
+
+        if (colunas.length) {
+          await ligacao.execute(`UPDATE Peca SET ${colunas.join(', ')} WHERE idPeca = ? AND idUtilizador = ?`, [
+            ...valores,
+            idPeca,
+            idUtilizador,
+          ]);
+        }
+        if (alteracoes.etiquetasMeteo !== undefined) {
+          await ligacao.execute('DELETE FROM PecaEtiquetaMeteorologica WHERE idPeca = ?', [idPeca]);
+          if (alteracoes.etiquetasMeteo.length) {
+            await ligacao.execute(
+              'INSERT INTO PecaEtiquetaMeteorologica (idPeca, idEtiquetaMeteorologica) VALUES ' +
+                alteracoes.etiquetasMeteo.map(() => '(?, ?)').join(', '),
+              alteracoes.etiquetasMeteo.flatMap((idEtiqueta) => [idPeca, idEtiqueta]),
+            );
+          }
+        }
+        await ligacao.commit();
+      } catch (erro) {
+        await ligacao.rollback().catch(() => {});
+        throw traduzirErroReferencia(erro);
+      } finally {
+        ligacao.release();
+      }
+      return repositorio.obter(idUtilizador, idPeca);
+    },
   };
   return repositorio;
 }

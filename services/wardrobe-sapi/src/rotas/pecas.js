@@ -2,7 +2,7 @@
 // repositório (src/pecas.js, o único sítio com SQL), trocam o caminho da foto pelos URLs e respondem.
 import express from 'express';
 import { ErroApi, naoEncontrado } from '@garms/common';
-import { validarFiltrosPecas, validarPecaCriar, validarPecaDoUtilizador } from '../validacao.js';
+import { validarFiltrosPecas, validarPecaAlterar, validarPecaCriar, validarPecaDoUtilizador } from '../validacao.js';
 
 const fotoInvalida = () => new ErroApi(404, 'FOTO_INVALIDA', 'Foto inexistente ou de outro utilizador');
 
@@ -52,6 +52,19 @@ export function rotasPecas(pecas, fotos) {
   router.get('/pieces/:idPeca', async (req, res) => {
     const { idUtilizador, idPeca } = validarPecaDoUtilizador(req.params, req.query);
     const peca = await pecas.obter(idUtilizador, idPeca);
+    if (!peca) throw naoEncontrado();
+    res.json(await paraRegisto(peca, fotos));
+  });
+
+  // WDB-04 editar, WDB-05 favorita, WDB-06 eliminar (eliminadaData). Só os campos enviados.
+  // 200 | 404 (peça de outra pessoa, NFR-05; ou FOTO_INVALIDA) | 422
+  router.patch('/pieces/:idPeca', async (req, res) => {
+    const { idUtilizador, idPeca } = validarPecaDoUtilizador(req.params, req.query);
+    const alteracoes = validarPecaAlterar(req.body);
+    if (alteracoes.foto !== undefined && !(await fotos.fotoDoUtilizador(alteracoes.foto, idUtilizador))) {
+      throw fotoInvalida();
+    }
+    const peca = await pecas.alterar(idUtilizador, idPeca, alteracoes);
     if (!peca) throw naoEncontrado();
     res.json(await paraRegisto(peca, fotos));
   });

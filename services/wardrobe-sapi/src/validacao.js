@@ -131,6 +131,47 @@ export function validarPecaCriar(corpo) {
   return peca;
 }
 
+// Data e hora ISO 8601 com fuso (ex.: 2026-11-18T12:00:00Z), como o format: date-time do contrato
+const FORMATO_DATA_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+// Campos que só o PATCH aceita (PecaAlterarRegisto): favorita (WDB-05) e eliminadaData (WDB-06)
+const CAMPOS_SO_ALTERAR = {
+  favorita: (valor, campos) => {
+    if (typeof valor !== 'boolean') {
+      campos.push({ campo: 'favorita', erro: 'tem de ser true ou false' });
+      return undefined;
+    }
+    return valor;
+  },
+  // null volta a pôr a peça no catálogo; uma data elimina-a (eliminação lógica)
+  eliminadaData: (valor, campos) => {
+    if (valor === null) return null;
+    const data = typeof valor === 'string' && FORMATO_DATA_HORA.test(valor) ? new Date(valor) : null;
+    if (!data || Number.isNaN(data.getTime())) {
+      campos.push({ campo: 'eliminadaData', erro: 'data e hora ISO 8601 (ex.: 2026-11-18T12:00:00Z) ou null' });
+      return undefined;
+    }
+    return data;
+  },
+};
+
+/** PATCH /pieces/{idPeca} (PecaAlterarRegisto): só os campos enviados, pelo menos um. */
+export function validarPecaAlterar(corpo) {
+  const dados = objetoDoCorpo(corpo);
+  const campos = [];
+  const alteracoes = {};
+
+  for (const [campo, validar] of Object.entries({ ...CAMPOS_PECA, ...CAMPOS_SO_ALTERAR })) {
+    if (dados[campo] !== undefined) alteracoes[campo] = validar(dados[campo], campos);
+  }
+  if (!campos.length && !Object.keys(alteracoes).length) {
+    campos.push({ campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' });
+  }
+
+  if (campos.length) throw validacao(campos);
+  return alteracoes;
+}
+
 /** Parâmetro idUtilizador (obrigatório em quase todas as rotas: dono dos dados, vem da PAPI). */
 export function validarIdUtilizador(query) {
   const campos = [];

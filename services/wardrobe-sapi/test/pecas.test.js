@@ -470,3 +470,167 @@ describe('POST /pieces (ADD-02)', () => {
     expect(res.body.codigo).toBe('PEDIDO_INVALIDO');
   });
 });
+
+describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () => {
+  const LINHA_ALTERADA = {
+    ...LINHA_CASACO,
+    idUtilizador: 7,
+    dataCriado: new Date('2026-11-02T18:20:00Z'),
+    eliminadaData: null,
+    usos: 5,
+  };
+
+  function montarPool(ligacao) {
+    return {
+      getConnection: vi.fn(async () => ligacao),
+      execute: vi.fn(async (sql) =>
+        sql.includes('FROM PecaEtiquetaMeteorologica') ? [CASACO_DETALHE.etiquetasMeteo] : [[LINHA_ALTERADA]],
+      ),
+    };
+  }
+
+  const POSSE_OK = [[{ idPeca: 42 }]];
+
+  it('confirma a posse (FOR UPDATE), atualiza só as colunas enviadas e devolve a peça lida da BD', async () => {
+    const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 1 }]]);
+    const pool = montarPool(ligacao);
+    const peca = await criarRepositorioPecas(pool).alterar(7, 42, { nome: 'Casaco de chuva', favorita: false });
+
+    expect(peca).toMatchObject({ idPeca: 42, idUtilizador: 7 });
+    const [[sqlPosse, paramsPosse], [sqlUpdate, paramsUpdate]] = ligacao.execute.mock.calls;
+    expect(sqlPosse).toBe('SELECT idPeca FROM Peca WHERE idPeca = ? AND idUtilizador = ? FOR UPDATE');
+    expect(paramsPosse).toEqual([42, 7]);
+    expect(sqlUpdate).toBe('UPDATE Peca SET nome = ?, favorita = ? WHERE idPeca = ? AND idUtilizador = ?');
+    expect(paramsUpdate).toEqual(['Casaco de chuva', 0, 42, 7]);
+    expect(ligacao.execute).toHaveBeenCalledTimes(2); // etiquetas não enviadas: não se mexe nelas
+    expect(ligacao.commit).toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+
+  it('todas as colunas: estações como texto do SET, favorita 1/0, foto nova volta a pendente', async () => {
+    const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 1 }]]);
+    const eliminada = new Date('2026-11-18T12:00:00Z');
+    await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, {
+      nome: 'Casaco',
+      idCategoria: 3,
+      estacao: ['outono', 'inverno'],
+      corNome: 'preto',
+      corCodigo: '#000000',
+      favorita: true,
+      eliminadaData: eliminada,
+      foto: 'pecas/7/9a7e11.jpg',
+    });
+    const [sql, params] = ligacao.execute.mock.calls[1];
+    expect(sql).toBe(
+      'UPDATE Peca SET nome = ?, idCategoria = ?, corNome = ?, corCodigo = ?, eliminadaData = ?, estacao = ?, ' +
+        'favorita = ?, foto = ?, estadoFoto = ? WHERE idPeca = ? AND idUtilizador = ?',
+    );
+    expect(params).toEqual(['Casaco', 3, 'preto', '#000000', eliminada, 'outono,inverno', 1, 'pecas/7/9a7e11.jpg', 'pendente', 42, 7]);
+  });
+
+  it('WDB-06 com null: volta a pôr a peça no catálogo (eliminadaData = NULL)', async () => {
+    const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 1 }]]);
+    await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, { eliminadaData: null });
+    expect(ligacao.execute.mock.calls[1]).toEqual([
+      'UPDATE Peca SET eliminadaData = ? WHERE idPeca = ? AND idUtilizador = ?',
+      [null, 42, 7],
+    ]);
+  });
+
+  it('etiquetas: apaga as anteriores e grava as novas, sem UPDATE se só mudam as etiquetas', async () => {
+    const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 3 }], [{ affectedRows: 2 }]]);
+    await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, { etiquetasMeteo: [2, 6] });
+    const sqls = ligacao.execute.mock.calls.map(([sql]) => sql);
+    expect(sqls[1]).toBe('DELETE FROM PecaEtiquetaMeteorologica WHERE idPeca = ?');
+    expect(sqls[2]).toMatch(/^INSERT INTO PecaEtiquetaMeteorologica .* VALUES \(\?, \?\), \(\?, \?\)$/);
+    expect(ligacao.execute.mock.calls[2][1]).toEqual([42, 2, 42, 6]);
+    expect(sqls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
+  });
+
+  it('etiquetas vazias: só apaga as anteriores', async () => {
+    const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 3 }]]);
+    await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, { etiquetasMeteo: [] });
+    expect(ligacao.execute).toHaveBeenCalledTimes(2);
+    expect(ligacao.commit).toHaveBeenCalled();
+  });
+
+  it('peça de outra pessoa (ou inexistente): null, rollback e nada alterado', async () => {
+    const ligacao = ligacaoFalsa([[[]]]);
+    const pool = montarPool(ligacao);
+    expect(await criarRepositorioPecas(pool).alterar(8, 42, { nome: 'Roubado' })).toBeNull();
+    expect(ligacao.execute).toHaveBeenCalledTimes(1);
+    expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.commit).not.toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+    expect(pool.execute).not.toHaveBeenCalled();
+  });
+
+  it('categoria inexistente: rollback e 422 no campo idCategoria', async () => {
+    const ligacao = ligacaoFalsa([POSSE_OK, erroReferencia('fk_peca_categoria')]);
+    const erro = await criarRepositorioPecas(montarPool(ligacao))
+      .alterar(7, 42, { idCategoria: 99 })
+      .catch((e) => e);
+    expect(erro).toMatchObject({ estado: 422, campos: [{ campo: 'idCategoria', erro: 'categoria inexistente' }] });
+    expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /pieces/{idPeca} (WDB-04, WDB-05, WDB-06)', () => {
+  function montar(alterar = async () => CASACO_DETALHE) {
+    const pecas = { alterar: vi.fn(alterar) };
+    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosProvisorias() });
+    const enviar = (caminho, corpo) =>
+      request(app).patch(`/api/v1${caminho}`).set('X-Internal-Api-Key', CHAVE).send(corpo);
+    return { pecas, enviar };
+  }
+
+  it('200 com a PecaRegisto atualizada; só os campos enviados chegam ao repositório', async () => {
+    const { enviar, pecas } = montar();
+    const res = await enviar('/pieces/42?idUtilizador=7', { nome: 'Casaco de chuva' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ idPeca: 42, fotoUrl: 'https://fotos.invalid/pecas/7/42.jpg', miniaturaUrl: null });
+    expect(pecas.alterar).toHaveBeenCalledWith(7, 42, { nome: 'Casaco de chuva' });
+  });
+
+  it('WDB-06: eliminar com eliminadaData', async () => {
+    const eliminada = '2026-11-18T12:00:00.000Z';
+    const { enviar, pecas } = montar(async () => ({ ...CASACO_DETALHE, eliminadaData: new Date(eliminada) }));
+    const res = await enviar('/pieces/42?idUtilizador=7', { eliminadaData: eliminada });
+    expect(res.status).toBe(200);
+    expect(res.body.eliminadaData).toBe(eliminada);
+    expect(pecas.alterar).toHaveBeenCalledWith(7, 42, { eliminadaData: new Date(eliminada) });
+  });
+
+  it('404 NAO_ENCONTRADO se a peça for de outra pessoa (NFR-05)', async () => {
+    const res = await montar(async () => null).enviar('/pieces/42?idUtilizador=8', { favorita: true });
+    expect(res.status).toBe(404);
+    expect(res.body.codigo).toBe('NAO_ENCONTRADO');
+  });
+
+  it('404 FOTO_INVALIDA se a foto nova for de outra pasta, sem alterar nada', async () => {
+    const { enviar, pecas } = montar();
+    const res = await enviar('/pieces/42?idUtilizador=7', { foto: 'pecas/8/x.jpg' });
+    expect(res.status).toBe(404);
+    expect(res.body.codigo).toBe('FOTO_INVALIDA');
+    expect(pecas.alterar).not.toHaveBeenCalled();
+  });
+
+  it('aceita uma foto nova da pasta do utilizador', async () => {
+    const { enviar, pecas } = montar();
+    const res = await enviar('/pieces/42?idUtilizador=7', { foto: 'pecas/7/9a7e11.jpg' });
+    expect(res.status).toBe(200);
+    expect(pecas.alterar).toHaveBeenCalledWith(7, 42, { foto: 'pecas/7/9a7e11.jpg' });
+  });
+
+  it('422 com corpo vazio ou ids inválidos, sem chegar à BD', async () => {
+    const { enviar, pecas } = montar();
+    const vazio = await enviar('/pieces/42?idUtilizador=7', {});
+    expect(vazio.status).toBe(422);
+    expect(vazio.body.campos).toEqual([{ campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' }]);
+    const semDono = await enviar('/pieces/42', { nome: 'x' });
+    expect(semDono.status).toBe(422);
+    expect(semDono.body.campos).toEqual([{ campo: 'idUtilizador', erro: 'tem de ser um inteiro maior ou igual a 1' }]);
+    expect(pecas.alterar).not.toHaveBeenCalled();
+  });
+});

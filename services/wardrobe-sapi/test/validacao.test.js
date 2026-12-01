@@ -1,7 +1,7 @@
 // Testes da validação dos pedidos (formato do 422 VALIDACAO com `campos`).
 import { describe, expect, it } from 'vitest';
 import { ErroApi } from '@garms/common';
-import { validarFiltrosPecas, validarIdUtilizador, validarPecaCriar } from '../src/validacao.js';
+import { validarFiltrosPecas, validarIdUtilizador, validarPecaAlterar, validarPecaCriar } from '../src/validacao.js';
 
 /** Corre a função e devolve os `campos` do 422 (falha o teste se não lançar um 422). */
 function camposDoErro(funcao) {
@@ -180,5 +180,48 @@ describe('validarPecaCriar (POST /pieces)', () => {
   it('estacao: recusa lista vazia e estações que não existem', () => {
     expect(camposDoErro(() => validarPecaCriar({ ...VALIDA, estacao: [] }))[0].campo).toBe('estacao');
     expect(camposDoErro(() => validarPecaCriar({ ...VALIDA, estacao: ['monção'] }))[0].campo).toBe('estacao');
+  });
+});
+
+describe('validarPecaAlterar (PATCH /pieces/{idPeca})', () => {
+  it('devolve só os campos enviados, já limpos', () => {
+    expect(validarPecaAlterar({ nome: ' Casaco de chuva ', corCodigo: '#00ff00', ignorado: 1 })).toEqual({
+      nome: 'Casaco de chuva',
+      corCodigo: '#00FF00',
+    });
+  });
+
+  it('WDB-05 favorita e WDB-06 eliminadaData (data → Date; null volta a pôr no catálogo)', () => {
+    expect(validarPecaAlterar({ favorita: false })).toEqual({ favorita: false });
+    expect(validarPecaAlterar({ eliminadaData: '2026-11-18T12:00:00Z' })).toEqual({
+      eliminadaData: new Date('2026-11-18T12:00:00Z'),
+    });
+    expect(validarPecaAlterar({ eliminadaData: '2026-11-18T12:00:00.123+01:00' }).eliminadaData).toEqual(
+      new Date('2026-11-18T11:00:00.123Z'),
+    );
+    expect(validarPecaAlterar({ eliminadaData: null })).toEqual({ eliminadaData: null });
+  });
+
+  it('etiquetasMeteo vazia é uma alteração (tirar todas as etiquetas)', () => {
+    expect(validarPecaAlterar({ etiquetasMeteo: [] })).toEqual({ etiquetasMeteo: [] });
+  });
+
+  it('corpo sem nenhum campo conhecido: 422 (o contrato pede pelo menos um)', () => {
+    for (const corpo of [undefined, {}, { outro: 1 }, []]) {
+      expect(camposDoErro(() => validarPecaAlterar(corpo))).toEqual([
+        { campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' },
+      ]);
+    }
+  });
+
+  it('junta os erros dos campos enviados; null num campo obrigatório é inválido', () => {
+    const campos = camposDoErro(() =>
+      validarPecaAlterar({ nome: null, estacao: [], favorita: 'sim', eliminadaData: '18/11/2026' }),
+    );
+    expect(campos.map((c) => c.campo)).toEqual(['nome', 'estacao', 'favorita', 'eliminadaData']);
+  });
+
+  it.each(['2026-11-18', '2026-11-18T12:00:00', '2026-13-45T99:00:00Z', 42])('eliminadaData recusa %j', (valor) => {
+    expect(camposDoErro(() => validarPecaAlterar({ eliminadaData: valor }))[0].campo).toBe('eliminadaData');
   });
 });

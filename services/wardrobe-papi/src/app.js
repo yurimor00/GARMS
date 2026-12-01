@@ -9,6 +9,7 @@ import {
   rotasHealth,
   tratarErros,
 } from '@garms/common';
+import { rotasResumos } from './rotas/resumos.js';
 import { exigirIdUtilizador } from './validacao.js';
 
 export const SERVICO = 'wardrobe-papi';
@@ -17,10 +18,13 @@ export const SERVICO = 'wardrobe-papi';
  * @param {{
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
+ *   wardrobeSapi: ReturnType<typeof import('./wardrobeSapi.js').criarClienteWardrobeSapi>,
+ *   eventos: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
  *   versao?: string,
  * }} opcoes
+ *   eventos: a ligação ao RabbitMQ do @garms/common (ou uma falsa nos testes)
  */
-export function criarApp({ logger, chaveInterna, versao }) {
+export function criarApp({ logger, chaveInterna, wardrobeSapi, versao }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -44,7 +48,8 @@ export function criarApp({ logger, chaveInterna, versao }) {
   // Regra 3: todas as rotas são em nome de um utilizador, que vem da EAPI em X-User-Id
   const api = express.Router();
   api.use(exigirIdUtilizador());
-  // Rotas do contrato (contracts/wardrobe-papi.yaml): entram nos passos seguintes do SCRUM-121
+  // Rotas do contrato (contracts/wardrobe-papi.yaml)
+  api.use(rotasResumos(wardrobeSapi));
   app.use('/api/v1', api);
 
   app.use(rotaInexistente());

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { criarLigacaoRabbit, criarLogger } from '@garms/common';
 import { criarApp, SERVICO } from './app.js';
 import { lerConfig } from './config.js';
+import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -17,6 +18,8 @@ const app = criarApp({
   logger,
   versao,
   chaveInterna: config.chaveInterna,
+  wardrobeSapi: criarClienteWardrobeSapi({ url: config.wardrobeSapiUrl, chaveInterna: config.chaveInterna }),
+  eventos: rabbit,
 });
 
 const servidor = app.listen(config.porta, () => {

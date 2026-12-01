@@ -1,7 +1,7 @@
 // Testes da validação dos pedidos (formato do 422 VALIDACAO com `campos`).
 import { describe, expect, it } from 'vitest';
 import { ErroApi } from '@garms/common';
-import { validarFiltrosPecas, validarIdUtilizador } from '../src/validacao.js';
+import { validarFiltrosPecas, validarIdUtilizador, validarPecaCriar } from '../src/validacao.js';
 
 /** Corre a função e devolve os `campos` do 422 (falha o teste se não lançar um 422). */
 function camposDoErro(funcao) {
@@ -104,5 +104,81 @@ describe('validarFiltrosPecas (GET /pieces)', () => {
   it('size: aceita o máximo 100 e recusa não inteiros', () => {
     expect(validarFiltrosPecas({ idUtilizador: '7', size: '100' }).size).toBe(100);
     expect(camposDoErro(() => validarFiltrosPecas({ idUtilizador: '7', size: 'dez' }))[0].campo).toBe('size');
+  });
+});
+
+describe('validarPecaCriar (POST /pieces)', () => {
+  const VALIDA = {
+    idUtilizador: 7,
+    foto: 'pecas/7/2b1f0c.jpg',
+    nome: '  Casaco impermeável ',
+    idCategoria: 3,
+    estacao: ['inverno', 'outono'],
+    corNome: 'azul-marinho',
+    corCodigo: '#1e3a8a',
+    etiquetasMeteo: [6, 1],
+  };
+
+  it('devolve os dados limpos: nome sem espaços, estações pela ordem do SET, cor em maiúsculas', () => {
+    expect(validarPecaCriar({ ...VALIDA, extra: 'ignorado' })).toEqual({
+      idUtilizador: 7,
+      foto: 'pecas/7/2b1f0c.jpg',
+      nome: 'Casaco impermeável',
+      idCategoria: 3,
+      estacao: ['outono', 'inverno'],
+      corNome: 'azul-marinho',
+      corCodigo: '#1E3A8A',
+      etiquetasMeteo: [6, 1],
+    });
+  });
+
+  it('etiquetasMeteo é opcional e pode ir vazia', () => {
+    const { etiquetasMeteo: _, ...semEtiquetas } = VALIDA;
+    expect(validarPecaCriar(semEtiquetas).etiquetasMeteo).toEqual([]);
+    expect(validarPecaCriar({ ...VALIDA, etiquetasMeteo: [] }).etiquetasMeteo).toEqual([]);
+  });
+
+  it('corpo vazio (ou que não é objeto): todos os obrigatórios em falta', () => {
+    for (const corpo of [undefined, {}, [], 'texto']) {
+      expect(camposDoErro(() => validarPecaCriar(corpo)).map((c) => c.campo)).toEqual([
+        'idUtilizador',
+        'foto',
+        'nome',
+        'idCategoria',
+        'estacao',
+        'corNome',
+        'corCodigo',
+      ]);
+    }
+  });
+
+  it('junta todos os erros de formato num só 422', () => {
+    const campos = camposDoErro(() =>
+      validarPecaCriar({
+        idUtilizador: '7',
+        foto: '',
+        nome: 'a'.repeat(46),
+        idCategoria: 0,
+        estacao: ['outono', 'outono'],
+        corNome: 42,
+        corCodigo: 'azul',
+        etiquetasMeteo: [1, 1],
+      }),
+    );
+    expect(campos).toEqual([
+      { campo: 'idUtilizador', erro: 'tem de ser um inteiro maior ou igual a 1' },
+      { campo: 'foto', erro: 'texto obrigatório' },
+      { campo: 'nome', erro: 'máximo 45 caracteres' },
+      { campo: 'idCategoria', erro: 'tem de ser um inteiro maior ou igual a 1' },
+      { campo: 'estacao', erro: 'lista sem repetidos, com pelo menos um de: primavera, verao, outono, inverno' },
+      { campo: 'corNome', erro: 'texto obrigatório' },
+      { campo: 'corCodigo', erro: 'formato #RRGGBB' },
+      { campo: 'etiquetasMeteo', erro: 'lista de inteiros maiores ou iguais a 1, sem repetidos' },
+    ]);
+  });
+
+  it('estacao: recusa lista vazia e estações que não existem', () => {
+    expect(camposDoErro(() => validarPecaCriar({ ...VALIDA, estacao: [] }))[0].campo).toBe('estacao');
+    expect(camposDoErro(() => validarPecaCriar({ ...VALIDA, estacao: ['monção'] }))[0].campo).toBe('estacao');
   });
 });

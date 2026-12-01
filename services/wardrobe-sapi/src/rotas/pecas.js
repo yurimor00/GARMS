@@ -1,8 +1,10 @@
 // Rotas das peças da Wardrobe SAPI (contracts/wardrobe-sapi.yaml). Validam o pedido, chamam o
 // repositório (src/pecas.js, o único sítio com SQL), trocam o caminho da foto pelos URLs e respondem.
 import express from 'express';
-import { naoEncontrado } from '@garms/common';
-import { validarFiltrosPecas, validarPecaDoUtilizador } from '../validacao.js';
+import { ErroApi, naoEncontrado } from '@garms/common';
+import { validarFiltrosPecas, validarPecaCriar, validarPecaDoUtilizador } from '../validacao.js';
+
+const fotoInvalida = () => new ErroApi(404, 'FOTO_INVALIDA', 'Foto inexistente ou de outro utilizador');
 
 /**
  * Peça do repositório → PecaResumo do contrato: sai o caminho no bucket, entra a miniaturaUrl.
@@ -36,6 +38,14 @@ export function rotasPecas(pecas, fotos) {
     const { itens, total } = await pecas.listar(validarFiltrosPecas(req.query));
     res.set('X-Total-Count', String(total));
     res.json({ items: await Promise.all(itens.map((peca) => paraResumo(peca, fotos))) });
+  });
+
+  // ADD-02: grava a peça (passo 3 de 3). A foto tem de ser do próprio utilizador. 201 | 404 | 422
+  router.post('/pieces', async (req, res) => {
+    const dados = validarPecaCriar(req.body);
+    if (!(await fotos.fotoDoUtilizador(dados.foto, dados.idUtilizador))) throw fotoInvalida();
+    const peca = await pecas.criar(dados);
+    res.status(201).json(await paraRegisto(peca, fotos));
   });
 
   // WDB-03: detalhe da peça (também eliminadas). Peça de outra pessoa = 404 (NFR-05). 200 | 404 | 422

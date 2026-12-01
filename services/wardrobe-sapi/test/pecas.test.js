@@ -2,7 +2,7 @@
 // repositório falso. Os testes contra o MySQL real ficam nos testes de API (tests/api).
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { criarLogger } from '@garms/common';
+import { criarLogger, validacao } from '@garms/common';
 import { criarApp } from '../src/app.js';
 import { criarFotosProvisorias } from '../src/fotos.js';
 import { criarRepositorioPecas } from '../src/pecas.js';
@@ -270,5 +270,203 @@ describe('GET /pieces/{idPeca} (WDB-03)', () => {
     expect(res.status).toBe(422);
     expect(res.body.campos.map((c) => c.campo)).toEqual(['idPeca', 'idUtilizador']);
     expect(pecas.obter).not.toHaveBeenCalled();
+  });
+});
+
+describe('Wardrobe SAPI: fotos provisórias, fotoDoUtilizador', () => {
+  const fotos = criarFotosProvisorias();
+
+  it('aceita uma foto na pasta do próprio utilizador', async () => {
+    expect(await fotos.fotoDoUtilizador('pecas/7/2b1f0c.jpg', 7)).toBe(true);
+  });
+
+  it.each([
+    'pecas/8/2b1f0c.jpg', // pasta de outra pessoa
+    'pecas/77/2b1f0c.jpg', // 77 começa por 7, mas não é a pasta 7
+    'pecas/7/../8/x.jpg', // tentativa de sair da pasta
+    'pecas/7/sub/x.jpg', // subpastas
+    'pecas/7/.escondido',
+    'pecas/7/',
+    'perfil/7/x.jpg',
+  ])('recusa %s', async (caminho) => {
+    expect(await fotos.fotoDoUtilizador(caminho, 7)).toBe(false);
+  });
+});
+
+const DADOS_CRIAR = {
+  idUtilizador: 7,
+  foto: 'pecas/7/2b1f0c.jpg',
+  nome: 'Casaco impermeável',
+  idCategoria: 3,
+  estacao: ['outono', 'inverno'],
+  corNome: 'azul-marinho',
+  corCodigo: '#1E3A8A',
+  etiquetasMeteo: [1, 6],
+};
+
+/** Ligação falsa: cada execute devolve a resposta seguinte da lista (ou lança, se for um Error). */
+function ligacaoFalsa(respostas) {
+  const fila = [...respostas];
+  return {
+    beginTransaction: vi.fn(async () => {}),
+    commit: vi.fn(async () => {}),
+    rollback: vi.fn(async () => {}),
+    release: vi.fn(),
+    execute: vi.fn(async () => {
+      const r = fila.shift();
+      if (r instanceof Error) throw r;
+      return r;
+    }),
+  };
+}
+
+/** Erro do MySQL quando uma chave estrangeira aponta para uma linha que não existe. */
+function erroReferencia(chave) {
+  return Object.assign(
+    new Error(
+      'Cannot add or update a child row: a foreign key constraint fails ' +
+        `(\`dw_principal\`.\`x\`, CONSTRAINT \`${chave}\` FOREIGN KEY ...)`,
+    ),
+    { errno: 1452, code: 'ER_NO_REFERENCED_ROW_2' },
+  );
+}
+
+describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
+  // Leitura de volta (obter), depois do commit
+  const LINHA_CRIADA = {
+    ...LINHA_CASACO,
+    idUtilizador: 7,
+    dataCriado: new Date('2026-11-02T18:20:00Z'),
+    eliminadaData: null,
+    usos: 0,
+  };
+
+  function montarPool(ligacao) {
+    return {
+      getConnection: vi.fn(async () => ligacao),
+      execute: vi.fn(async (sql) =>
+        sql.includes('FROM PecaEtiquetaMeteorologica') ? [CASACO_DETALHE.etiquetasMeteo] : [[LINHA_CRIADA]],
+      ),
+    };
+  }
+
+  it('grava Peca e etiquetas numa transação, faz commit e devolve a peça lida da BD', async () => {
+    const ligacao = ligacaoFalsa([[{ insertId: 42 }], [{ affectedRows: 2 }]]);
+    const pool = montarPool(ligacao);
+    const peca = await criarRepositorioPecas(pool).criar(DADOS_CRIAR);
+
+    expect(peca).toMatchObject({ idPeca: 42, idUtilizador: 7, usos: 0, etiquetasMeteo: CASACO_DETALHE.etiquetasMeteo });
+    expect(ligacao.beginTransaction).toHaveBeenCalled();
+    expect(ligacao.commit).toHaveBeenCalled();
+    expect(ligacao.rollback).not.toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+
+    const [[sqlPeca, paramsPeca], [sqlEtiquetas, paramsEtiquetas]] = ligacao.execute.mock.calls;
+    expect(sqlPeca).toBe(
+      'INSERT INTO Peca (idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    expect(paramsPeca).toEqual([7, 3, 'Casaco impermeável', 'pecas/7/2b1f0c.jpg', 'azul-marinho', '#1E3A8A', 'outono,inverno']);
+    expect(sqlEtiquetas).toMatch(/VALUES \(\?, \?\), \(\?, \?\)$/);
+    expect(paramsEtiquetas).toEqual([42, 1, 42, 6]);
+    // A leitura de volta usa a posse, como o GET
+    expect(pool.execute.mock.calls.find(([sql]) => sql.includes('FROM Peca p'))[1]).toEqual([42, 7]);
+  });
+
+  it('sem etiquetas: só o INSERT da Peca', async () => {
+    const ligacao = ligacaoFalsa([[{ insertId: 43 }]]);
+    await criarRepositorioPecas(montarPool(ligacao)).criar({ ...DADOS_CRIAR, etiquetasMeteo: [] });
+    expect(ligacao.execute).toHaveBeenCalledTimes(1);
+    expect(ligacao.commit).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['fk_peca_categoria', { campo: 'idCategoria', erro: 'categoria inexistente' }],
+    ['fk_pe_etiqueta', { campo: 'etiquetasMeteo', erro: 'etiqueta meteorológica inexistente' }],
+    ['fk_peca_utilizador', { campo: 'idUtilizador', erro: 'utilizador inexistente' }],
+  ])('chave estrangeira %s: rollback e 422 no campo certo', async (chave, campo) => {
+    const ligacao = ligacaoFalsa([[{ insertId: 42 }], erroReferencia(chave)]);
+    const erro = await criarRepositorioPecas(montarPool(ligacao))
+      .criar(DADOS_CRIAR)
+      .catch((e) => e);
+    expect(erro).toMatchObject({ estado: 422, codigo: 'VALIDACAO', campos: [campo] });
+    expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.commit).not.toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+
+  it('outros erros da BD passam tal como vieram (500), também com rollback', async () => {
+    const falha = new Error('ECONNRESET');
+    const ligacao = ligacaoFalsa([falha]);
+    await expect(criarRepositorioPecas(montarPool(ligacao)).criar(DADOS_CRIAR)).rejects.toBe(falha);
+    expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+
+  it('erro 1452 de uma chave desconhecida também passa tal como veio', async () => {
+    const falha = erroReferencia('fk_outra');
+    await expect(criarRepositorioPecas(montarPool(ligacaoFalsa([falha]))).criar(DADOS_CRIAR)).rejects.toBe(falha);
+  });
+});
+
+describe('POST /pieces (ADD-02)', () => {
+  function montar(criar = async () => ({ ...CASACO_DETALHE, usos: 0 })) {
+    const pecas = { criar: vi.fn(criar) };
+    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosProvisorias() });
+    const enviar = (corpo) => request(app).post('/api/v1/pieces').set('X-Internal-Api-Key', CHAVE).send(corpo);
+    return { pecas, enviar, app };
+  }
+
+  it('201 com a PecaRegisto da peça criada', async () => {
+    const { enviar, pecas } = montar();
+    const res = await enviar({ ...DADOS_CRIAR, foto: 'pecas/7/42.jpg' });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      idPeca: 42,
+      idUtilizador: 7,
+      foto: 'pecas/7/42.jpg',
+      fotoUrl: 'https://fotos.invalid/pecas/7/42.jpg',
+      miniaturaUrl: null,
+      usos: 0,
+    });
+    expect(pecas.criar).toHaveBeenCalledWith({ ...DADOS_CRIAR, foto: 'pecas/7/42.jpg' });
+  });
+
+  it('404 FOTO_INVALIDA se a foto for da pasta de outra pessoa, sem gravar nada', async () => {
+    const { enviar, pecas } = montar();
+    const res = await enviar({ ...DADOS_CRIAR, foto: 'pecas/8/2b1f0c.jpg' });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ codigo: 'FOTO_INVALIDA', mensagem: 'Foto inexistente ou de outro utilizador' });
+    expect(pecas.criar).not.toHaveBeenCalled();
+  });
+
+  it('422 com os campos inválidos, sem gravar nada', async () => {
+    const { enviar, pecas } = montar();
+    const res = await enviar({ ...DADOS_CRIAR, nome: '' });
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({
+      codigo: 'VALIDACAO',
+      mensagem: 'Há campos inválidos.',
+      campos: [{ campo: 'nome', erro: 'texto obrigatório' }],
+    });
+    expect(pecas.criar).not.toHaveBeenCalled();
+  });
+
+  it('422 vindo da BD (categoria inexistente) chega no formato Erro', async () => {
+    const res = await montar(async () => {
+      throw validacao([{ campo: 'idCategoria', erro: 'categoria inexistente' }]);
+    }).enviar(DADOS_CRIAR);
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'idCategoria', erro: 'categoria inexistente' }]);
+  });
+
+  it('400 PEDIDO_INVALIDO se o corpo não for JSON válido', async () => {
+    const res = await request(montar().app)
+      .post('/api/v1/pieces')
+      .set('X-Internal-Api-Key', CHAVE)
+      .set('Content-Type', 'application/json')
+      .send('{ isto não é json');
+    expect(res.status).toBe(400);
+    expect(res.body.codigo).toBe('PEDIDO_INVALIDO');
   });
 });

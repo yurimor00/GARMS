@@ -6,6 +6,26 @@
 // - Colunas explícitas, sem SELECT *.
 // - Posse (NFR-05): todas as consultas levam `idUtilizador = ?`. A peça de outra pessoa não aparece,
 //   como se não existisse.
+// - Categoria ou etiqueta inexistente: não se verifica antes de gravar. Grava-se logo e a chave
+//   estrangeira da BD recusa; o erro passa a 422 com o campo certo.
+import { validacao } from '@garms/common';
+
+// ER_NO_REFERENCED_ROW_2: a chave estrangeira aponta para uma linha que não existe
+const MYSQL_REFERENCIA_INEXISTENTE = 1452;
+
+// Chave estrangeira (migração V001) → campo do pedido
+const CAMPO_DA_CHAVE = {
+  fk_peca_categoria: { campo: 'idCategoria', erro: 'categoria inexistente' },
+  fk_pe_etiqueta: { campo: 'etiquetasMeteo', erro: 'etiqueta meteorológica inexistente' },
+  fk_peca_utilizador: { campo: 'idUtilizador', erro: 'utilizador inexistente' },
+};
+
+/** Erro de chave estrangeira do MySQL → 422 VALIDACAO; outros erros passam tal como vieram. */
+function traduzirErroReferencia(erro) {
+  if (erro.errno !== MYSQL_REFERENCIA_INEXISTENTE) return erro;
+  const chave = Object.keys(CAMPO_DA_CHAVE).find((nome) => erro.message?.includes(`\`${nome}\``));
+  return chave ? validacao([CAMPO_DA_CHAVE[chave]]) : erro;
+}
 
 // Colunas de PecaResumo, mais foto e estadoFoto para as rotas calcularem a miniaturaUrl
 const COLUNAS_RESUMO =
@@ -50,7 +70,7 @@ function lerResumo(linha) {
  * @param {import('mysql2/promise').Pool} pool
  */
 export function criarRepositorioPecas(pool) {
-  return {
+  const repositorio = {
     /**
      * WDB-01 (e OTF-03/04 com `ids`, SUG-01/02): peças não eliminadas do utilizador, mais recentes primeiro.
      * @returns {Promise<{ itens: object[], total: number }>}
@@ -131,5 +151,41 @@ export function criarRepositorioPecas(pool) {
         usos: Number(linha.usos),
       };
     },
+
+    /**
+     * ADD-02: grava a Peca e as suas etiquetas numa só transação (ou fica tudo, ou nada) e devolve a
+     * peça como ficou na BD. A foto já foi confirmada pela rota. estadoFoto fica 'pendente' (DEFAULT):
+     * a miniatura é do SCRUM-120.
+     */
+    async criar({ idUtilizador, foto, nome, idCategoria, estacao, corNome, corCodigo, etiquetasMeteo }) {
+      const ligacao = await pool.getConnection();
+      let idPeca;
+      try {
+        await ligacao.beginTransaction();
+        const [resultado] = await ligacao.execute(
+          'INSERT INTO Peca (idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao) ' +
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+          // O SET do MySQL recebe as estações como texto separado por vírgulas
+          [idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao.join(',')],
+        );
+        idPeca = resultado.insertId;
+        if (etiquetasMeteo.length) {
+          await ligacao.execute(
+            'INSERT INTO PecaEtiquetaMeteorologica (idPeca, idEtiquetaMeteorologica) VALUES ' +
+              etiquetasMeteo.map(() => '(?, ?)').join(', '),
+            etiquetasMeteo.flatMap((idEtiqueta) => [idPeca, idEtiqueta]),
+          );
+        }
+        await ligacao.commit();
+      } catch (erro) {
+        await ligacao.rollback().catch(() => {});
+        throw traduzirErroReferencia(erro);
+      } finally {
+        ligacao.release();
+      }
+      // Lê de volta (depois do commit) para devolver dataCriado, estadoFoto, etiquetas e categoria
+      return repositorio.obter(idUtilizador, idPeca);
+    },
   };
+  return repositorio;
 }

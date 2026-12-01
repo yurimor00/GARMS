@@ -38,7 +38,8 @@ export function criarClienteInterno({ servico, url, chaveInterna, timeoutMs = TI
      * @param {string} caminho a partir do /api/v1 (ex.: '/users'); os valores variáveis já codificados
      * @param {{ corpo?: unknown, consulta?: Record<string, string | number>, idUtilizador?: number }} [opcoes]
      *   idUtilizador: vai em X-User-Id (pedidos da EAPI às PAPIs em nome do utilizador autenticado)
-     * @returns {Promise<{ estado: number, corpo: any }>} corpo = JSON da resposta, ou null se não houver
+     * @returns {Promise<{ estado: number, corpo: any, cabecalhos: Headers }>} corpo = JSON da resposta, ou null
+     *   se não houver; cabecalhos = cabeçalhos da resposta (ex.: X-Total-Count das listas)
      */
     async pedido(metodo, caminho, { corpo, consulta, idUtilizador } = {}) {
       const consultaTexto = consulta ? `?${new URLSearchParams(consulta)}` : '';
@@ -69,7 +70,7 @@ export function criarClienteInterno({ servico, url, chaveInterna, timeoutMs = TI
 
       // 204 ou corpo que não é JSON (ex.: página de erro de um proxy): corpo = null
       const corpoResposta = await resposta.json().catch(() => null);
-      return { estado: resposta.status, corpo: corpoResposta };
+      return { estado: resposta.status, corpo: corpoResposta, cabecalhos: resposta.headers };
     },
   };
 }

@@ -75,7 +75,13 @@ describe('criarClienteInterno', () => {
     const resposta = await cliente.pedido('POST', '/users', { corpo: { nome: 'Sara' } });
     expect(recebidos[0].cabecalhos['content-type']).toMatch(/application\/json/);
     expect(recebidos[0].corpo).toEqual({ nome: 'Sara' });
-    expect(resposta).toEqual({ estado: 201, corpo: { idUtilizador: 7 } });
+    expect(resposta).toMatchObject({ estado: 201, corpo: { idUtilizador: 7 } });
+  });
+
+  it('devolve os cabeçalhos da resposta (ex.: X-Total-Count das listas)', async () => {
+    const { cliente } = await servicoFalso((req, res) => res.set('X-Total-Count', '34').json({ items: [] }));
+    const resposta = await cliente.pedido('GET', '/pieces');
+    expect(resposta.cabecalhos.get('x-total-count')).toBe('34');
   });
 
   it('não decide pelos estados do contrato: 404 e 409 voltam a quem chama', async () => {
@@ -87,7 +93,7 @@ describe('criarClienteInterno', () => {
 
   it('resposta sem JSON (204, ou HTML de um proxy): corpo null', async () => {
     const { cliente } = await servicoFalso((req, res) => res.status(502).send('<html>Bad Gateway</html>'));
-    expect(await cliente.pedido('GET', '/users')).toEqual({ estado: 502, corpo: null });
+    expect(await cliente.pedido('GET', '/users')).toMatchObject({ estado: 502, corpo: null });
   });
 
   it('serviço que não responde a tempo: 503 SERVICO_INDISPONIVEL com a causa', async () => {

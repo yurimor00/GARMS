@@ -9,6 +9,7 @@ import {
   rotasHealth,
   tratarErros,
 } from '@garms/common';
+import { rotasCatalogo } from './rotas/catalogo.js';
 
 export const SERVICO = 'wardrobe-sapi';
 
@@ -16,11 +17,12 @@ export const SERVICO = 'wardrobe-sapi';
  * @param {{
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
+ *   catalogo: ReturnType<typeof import('./catalogo.js').criarRepositorioCatalogo>,
  *   versao?: string,
  *   verificacoes?: Record<string, () => Promise<unknown>>,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, versao, verificacoes = {} }) {
+export function criarApp({ logger, chaveInterna, catalogo, versao, verificacoes = {} }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -35,7 +37,8 @@ export function criarApp({ logger, chaveInterna, versao, verificacoes = {} }) {
   app.use(exigirChaveInterna(chaveInterna));
   app.use(express.json({ limit: '100kb' }));
 
-  // Rotas do contrato (contracts/wardrobe-sapi.yaml): entram nos passos seguintes do SCRUM-119
+  // Rotas do contrato (contracts/wardrobe-sapi.yaml)
+  app.use('/api/v1', rotasCatalogo(catalogo));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

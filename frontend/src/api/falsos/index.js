@@ -221,8 +221,19 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           estado.preferencias.cidade = localizacao.cidade ?? null;
           return { localizacaoAtiva: estado.preferencias.localizacaoAtiva, cidade: estado.preferencias.cidade };
         }),
+      // PER-07 → Exportacao. Sem peças eliminadas (nos conjuntos continuam, marcadas como eliminada).
+      // Ainda não há registos de uso falsos, por isso o histórico vai vazio.
+      exportar: () =>
+        responder(() => ({
+          conta: estado.conta,
+          preferencias: estado.preferencias,
+          pecas: estado.pecas.filter((p) => !p.eliminada),
+          conjuntos: estado.conjuntos.map(vistaConjunto),
+          historico: [],
+          eventos: PROXIMOS_EVENTOS,
+        })),
     },
-
+    
     catalogo: {
       obter: () => responder(() => CATALOGO),
     },

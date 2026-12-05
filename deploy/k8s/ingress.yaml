@@ -23,10 +23,10 @@ spec:
                 name: eapi
                 port:
                   name: http
-          # - path: /
-          #   pathType: Prefix
-          #   backend:
-          #     service:
-          #       name: frontend
-          #       port:
-          #         name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: http

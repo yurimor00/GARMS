@@ -13,6 +13,9 @@
 //   garms-wardrobe-sapi  INTERNAL_API_KEY, MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD (BD do Azure)
 //                        Opcional: só se o .env tiver AZURE_MYSQL_HOST e AZURE_MYSQL_PW_WARDROBE_SAPI;
 //                        senão avisa e cria os outros na mesma.
+//   garms-account-papi  INTERNAL_API_KEY
+//   garms-user-sapi     INTERNAL_API_KEY, MYSQL_* (Azure, com TLS verificado)
+//   garms-cloudflared   TUNNEL_TOKEN (opcional; necessário para acesso HTTPS pelo túnel)
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -34,7 +37,16 @@ function lerEnv(caminho) {
 }
 
 const env = lerEnv(ficheiro);
-const obrigatorias = ['REDIS_PASSWORD', 'RABBITMQ_USER', 'RABBITMQ_PASSWORD', 'INTERNAL_API_KEY'];
+const obrigatorias = [
+  'REDIS_PASSWORD',
+  'RABBITMQ_USER',
+  'RABBITMQ_PASSWORD',
+  'INTERNAL_API_KEY',
+  'MYSQL_HOST',
+  'MYSQL_USER',
+  'MYSQL_PASSWORD',
+  'MYSQL_DB_PRINCIPAL',
+];
 const emFalta = obrigatorias.filter((nome) => !env[nome]);
 if (emFalta.length) {
   console.error(`Faltam no ${ficheiro}: ${emFalta.join(', ')} (ver .env.example)`);
@@ -48,6 +60,9 @@ const secrets = {
   'garms-eapi': {
     REDIS_URL: `redis://:${cod(env.REDIS_PASSWORD)}@redis:6379/0`,
     RABBITMQ_URL: `amqp://${cod(env.RABBITMQ_USER)}:${cod(env.RABBITMQ_PASSWORD)}@rabbitmq:5672/garms`,
+    INTERNAL_API_KEY: env.INTERNAL_API_KEY,
+  },
+  'garms-account-papi': {
     INTERNAL_API_KEY: env.INTERNAL_API_KEY,
   },
   'garms-wardrobe-papi': {
@@ -73,6 +88,26 @@ for (const { secret, utilizador, password } of SERVICOS_COM_BD) {
     MYSQL_USER: utilizador,
     MYSQL_PASSWORD: env[password],
   };
+}
+
+secrets['garms-user-sapi'] = {
+  INTERNAL_API_KEY: env.INTERNAL_API_KEY,
+  MYSQL_HOST: env.MYSQL_HOST,
+  MYSQL_PORT: env.MYSQL_PORT || '3306',
+  MYSQL_USER: env.MYSQL_USER,
+  MYSQL_PASSWORD: env.MYSQL_PASSWORD,
+  MYSQL_DB_PRINCIPAL: env.MYSQL_DB_PRINCIPAL,
+  MYSQL_SSL_VERIFICAR: 'true',
+};
+
+if (env.CLOUDFLARE_TUNNEL_TOKEN) {
+  secrets['garms-cloudflared'] = {
+    TUNNEL_TOKEN: env.CLOUDFLARE_TUNNEL_TOKEN,
+  };
+} else {
+  console.warn(
+    'Aviso: CLOUDFLARE_TUNNEL_TOKEN ausente — Secret garms-cloudflared não criado (túnel HTTPS inativo).'
+  );
 }
 
 if (simulacao) {

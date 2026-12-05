@@ -1,0 +1,72 @@
+# Account PAPI: serviço interno (porta 3004), chamado apenas pela EAPI.
+apiVersion: v1
+kind: Service
+metadata:
+  name: account-papi
+spec:
+  selector:
+    app: account-papi
+  ports:
+    - name: http
+      port: 3004
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: account-papi
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: account-papi
+  template:
+    metadata:
+      labels:
+        app: account-papi
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # utilizador "node" da imagem
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: account-papi
+          image: garms-account-papi # Kustomize troca pelo endereço do GHCR
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: garms-config
+            - secretRef:
+                name: garms-account-papi # INTERNAL_API_KEY (criado por deploy/k8s/secrets.mjs)
+          ports:
+            - name: http
+              containerPort: 3004
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

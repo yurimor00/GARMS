@@ -36,7 +36,7 @@ spec:
       containers:
         - name: frontend
           image: garms-frontend # Kustomize troca pelo endereço do GHCR
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080

@@ -26,5 +26,11 @@ export function lerConfig(env = process.env) {
     chaveInterna: env.INTERNAL_API_KEY,
     // Utilizador garms_wardrobe_sapi: peças, conjuntos, histórico e eventos (+ ler o catálogo)
     mysql: lerConfigMysql(env, { baseDados: 'MYSQL_DB_PRINCIPAL' }),
+    // Decisão «Segredos externos opcionais»: sem as chaves do Supabase a Wardrobe SAPI arranca na mesma,
+    // o catálogo funciona sem imagens e o upload responde 503. null = sem armazenamento.
+    supabase:
+      env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY
+        ? { url: env.SUPABASE_URL, chave: env.SUPABASE_SERVICE_KEY, bucket: env.SUPABASE_BUCKET || 'fotos' }
+        : null,
   };
 }

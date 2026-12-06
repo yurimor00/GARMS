@@ -11,6 +11,7 @@ import {
 } from '@garms/common';
 import { rotasCatalogo } from './rotas/catalogo.js';
 import { rotasContadores } from './rotas/contadores.js';
+import { rotasFotos } from './rotas/fotos.js';
 import { rotasPecas } from './rotas/pecas.js';
 
 export const SERVICO = 'wardrobe-sapi';
@@ -21,7 +22,7 @@ export const SERVICO = 'wardrobe-sapi';
  *   chaveInterna: string,
  *   catalogo: ReturnType<typeof import('./catalogo.js').criarRepositorioCatalogo>,
  *   pecas: ReturnType<typeof import('./pecas.js').criarRepositorioPecas>,
- *   fotos: ReturnType<typeof import('./fotos.js').criarFotosProvisorias>,
+ *   fotos: ReturnType<typeof import('./fotos.js').criarFotosSupabase>,
  *   contadores: ReturnType<typeof import('./contadores.js').criarRepositorioContadores>,
  *   versao?: string,
  *   verificacoes?: Record<string, () => Promise<unknown>>,
@@ -42,7 +43,9 @@ export function criarApp({ logger, chaveInterna, catalogo, pecas, fotos, contado
   app.use(exigirChaveInterna(chaveInterna));
   app.use(express.json({ limit: '100kb' }));
 
-  // Rotas do contrato (contracts/wardrobe-sapi.yaml)
+  // Rotas do contrato (contracts/wardrobe-sapi.yaml). O /photos recebe multipart, que o express.json
+  // acima ignora (só lê application/json): quem abre o ficheiro é o receberImagem() da rota.
+  app.use('/api/v1', rotasFotos(fotos));
   app.use('/api/v1', rotasCatalogo(catalogo));
   app.use('/api/v1', rotasPecas(pecas, fotos));
   app.use('/api/v1', rotasContadores(contadores));

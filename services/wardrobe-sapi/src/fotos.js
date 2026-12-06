@@ -75,6 +75,23 @@ function indisponivel(causa) {
 }
 
 /**
+ * Substituto quando não há chaves do Supabase (decisão «Segredos externos opcionais»): as listas e os detalhes
+ * respondem sem links (null), e o que precisa mesmo do bucket (enviar, confirmar ou apagar fotos) dá 503.
+ * Tem a mesma forma do criarFotosSupabase, por isso as rotas não sabem qual das duas estão a usar.
+ */
+export function criarFotosSemArmazenamento() {
+  const semBucket = async () => {
+    throw indisponivel('Supabase Storage não configurado (faltam SUPABASE_URL e SUPABASE_SERVICE_KEY)');
+  };
+  return {
+    assinar: async (caminhos) => new Map(caminhos.map((caminho) => [caminho, null])),
+    guardar: semBucket,
+    fotoDoUtilizador: semBucket,
+    apagarDoUtilizador: semBucket,
+  };
+}
+
+/**
  * @param {{
  *   url: string, chave: string, bucket: string,
  *   validadeS?: number, timeoutMs?: number,

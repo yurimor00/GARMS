@@ -35,6 +35,8 @@ services:
       # GET /catalog (WDB-02): leitura direta à Wardrobe SAPI. Sem depends_on, pelo mesmo motivo
       WARDROBE_SAPI_URL: http://wardrobe-sapi:3002/api/v1
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
+      # SUG-07: segredo do webhook de alertas do Tomorrow.io (opcional: sem ele o webhook recusa tudo com 401)
+      WEATHER_ALERT_WEBHOOK_SECRET: ${WEATHER_ALERT_WEBHOOK_SECRET:-}
     ports:
       - "127.0.0.1:${EAPI_PORT:-3000}:3000"
     depends_on:
@@ -159,6 +161,10 @@ services:
       MYSQL_DB_PRINCIPAL: dw_principal
       # Certificado autoassinado do MySQL local: encripta mas não verifica (no Azure fica true)
       MYSQL_SSL_VERIFICAR: "false"
+      # Fotos no Supabase Storage (SCRUM-120). Opcionais aqui: o CI não tem estes segredos.
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
+      SUPABASE_BUCKET: ${SUPABASE_BUCKET:-fotos}
     ports:
       - "127.0.0.1:${WARDROBE_SAPI_PORT:-3002}:3002"
     # /health (com SELECT 1) em vez do /health/live da imagem: "healthy" só quando já fala com a BD

@@ -15,6 +15,7 @@ const CASOS = [
   ['conta.guardarPreferencias', [{ estilos: ['casual'] }], 'PUT', '/me/preferences', { corpo: { estilos: ['casual'] } }],
   ['conta.guardarNotificacoes', [true], 'PUT', '/me/notifications', { corpo: { notificacoesAtivas: true } }],
   ['conta.guardarLocalizacao', [{ localizacaoAtiva: true }], 'PUT', '/me/location', { corpo: { localizacaoAtiva: true } }],
+  ['conta.exportar', [], 'GET', '/me/export'],
   ['catalogo.obter', [], 'GET', '/catalog'],
   ['pecas.listar', [{ page: 2 }], 'GET', '/pieces', { query: { page: 2 } }],
   ['pecas.obter', [42], 'GET', '/pieces/42'],

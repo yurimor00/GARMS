@@ -19,6 +19,10 @@ ENV AUTH0_DOMAIN=$AUTH0_DOMAIN \
     AUTH0_AUDIENCE=$AUTH0_AUDIENCE \
     AUTH0_SPA_CLIENT_ID=$AUTH0_SPA_CLIENT_ID \
     VITE_DADOS_FALSOS=false
+# Sem clientId o login no Auth0 não funciona: o build falha em vez de publicar uma imagem partida
+RUN test -n "$AUTH0_SPA_CLIENT_ID" || { \
+      echo 'Erro: falta o build-arg AUTH0_SPA_CLIENT_ID (na CI: variável do repositório AUTH0_SPA_CLIENT_ID).' >&2; \
+      exit 1; }
 RUN npm run build -w @garms/frontend
 
 # --- Imagem final: só os ficheiros estáticos ---

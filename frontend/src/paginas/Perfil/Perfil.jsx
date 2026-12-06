@@ -1,20 +1,44 @@
-// Perfil (rota /profile). Provisório: F6 (SCRUM-116). O «Terminar sessão» já funciona (SCRUM-110).
+// Perfil (rota /profile), F6 (SCRUM-116): dados da conta, foto, preferências das sugestões, notificações e
+// localização. Carrega ACC-04 GET /me e PER-04 GET /me/preferences ao mesmo tempo.
+// Também aqui: «Descarregar os meus dados» (SCRUM-98), «Eliminar conta» (SCRUM-99) e «Terminar sessão» (SCRUM-110).
 import { useAuth0 } from '@auth0/auth0-react';
-import { Botao, CabecalhoPagina, EmConstrucao } from '../../componentes';
-import estilos from './Perfil.module.css';
+import { useApi } from '../../api/ContextoApi.jsx';
+import { usePedido } from '../../api/usePedido.js';
+import { ACarregar, Botao, CabecalhoPagina, EstadoErro } from '../../componentes';
+import { ContaPerfil } from './ContaPerfil.jsx';
 import { DescarregarDados } from './DescarregarDados.jsx';
 import { EliminarConta } from './EliminarConta.jsx';
-
+import { LocalizacaoPerfil } from './LocalizacaoPerfil.jsx';
+import { NotificacoesPerfil, PreferenciasPerfil } from './PreferenciasPerfil.jsx';
+import estilos from './Perfil.module.css';
 
 export function Perfil() {
   const { user, logout } = useAuth0();
+  const api = useApi();
+  const { dados, erro, aCarregar, recarregar } = usePedido(
+    () => Promise.all([api.conta.obter(), api.conta.obterPreferencias()]),
+    [],
+  );
+
+  let secoes;
+  if (aCarregar) secoes = <ACarregar texto="A carregar o perfil…" />;
+  else if (erro) secoes = <EstadoErro titulo="Não foi possível carregar o perfil" erro={erro} aoTentarDeNovo={recarregar} />;
+  else {
+    const [conta, preferencias] = dados;
+    secoes = (
+      <div className={estilos.secoes}>
+        <ContaPerfil conta={conta} favoritos={preferencias.favoritos} />
+        <PreferenciasPerfil preferencias={preferencias} />
+        <NotificacoesPerfil ativas={preferencias.notificacoesAtivas} />
+        <LocalizacaoPerfil preferencias={preferencias} />
+      </div>
+    );
+  }
+
   return (
     <>
       <CabecalhoPagina titulo="Perfil" subtitulo={user?.email} />
-      <EmConstrucao
-        ticket="SCRUM-116 (F6)"
-        descricao="Nome e foto, até 3 estilos, opções das sugestões, notificações e cidade (api.conta.*)."
-      />
+      {secoes}
       <DescarregarDados />
       <EliminarConta />
       <div className={estilos.sair}>

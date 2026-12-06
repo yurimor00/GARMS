@@ -1,0 +1,150 @@
+/* Detalhe da peça (F2, SCRUM-112): foto em cima no mobile, ao lado dos dados no desktop. Cores só dos tokens. */
+
+.favorito {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--espaco-1);
+}
+
+.detalhe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-6);
+}
+
+/* Sem foto, o quadrado fica com a cor da peça (dado da peça, não estilo da app) */
+.foto {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: var(--raio);
+  overflow: hidden;
+}
+
+.foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.painel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+.aviso {
+  color: var(--cor-texto-secundario);
+  font-size: var(--texto-pequeno);
+}
+
+/* Dados da peça: etiqueta à esquerda, valor à direita */
+.dados {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.dados > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espaco-4);
+  padding: var(--espaco-3) 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.dados > div:last-child {
+  border-bottom: 0;
+}
+
+.dados dt {
+  color: var(--cor-texto-secundario);
+}
+
+.dados dd {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  margin: 0;
+  font-weight: var(--peso-forte);
+  text-align: right;
+}
+
+.amostra {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 50%;
+}
+
+.acoes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+}
+
+/* Confirmação de eliminar */
+.confirmacao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  padding: var(--espaco-4);
+  border: 1px solid var(--cor-erro);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-erro-suave);
+}
+
+.confirmacao h2 {
+  font-size: var(--texto-base);
+  font-weight: var(--peso-forte);
+}
+
+.erro {
+  color: var(--cor-erro);
+  font-size: var(--texto-pequeno);
+}
+
+/* Formulário de edição */
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+.formulario h2 {
+  font-size: var(--texto-base);
+  font-weight: var(--peso-forte);
+}
+
+.voltar {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--espaco-6);
+}
+
+@media (min-width: 900px) {
+  .detalhe {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .foto {
+    flex: 0 0 360px;
+    margin: 0;
+  }
+
+  .painel {
+    flex: 1;
+  }
+
+  .acoes {
+    flex-direction: row;
+  }
+
+  .voltar {
+    justify-content: flex-start;
+  }
+}

@@ -71,7 +71,7 @@ describe('App', () => {
   it.each([
     ['/wardrobe', 'Guarda-roupa'],
     ['/pieces/new', 'Adicionar peça'],
-    ['/pieces/42', 'Peça'],
+    ['/pieces/42', 'Casaco impermeável'],
     ['/outfits', 'Conjuntos'],
     ['/outfits/9', 'Conjuntos'],
     ['/profile', 'Perfil'],

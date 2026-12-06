@@ -37,6 +37,14 @@ spec:
         - name: user-sapi
           image: garms-user-sapi # Kustomize troca pelo endereço do GHCR
           imagePullPolicy: Always
+          env:
+            # Não são segredo. TLS com verificação do certificado do Azure (no compose é false)
+            - name: MYSQL_PORT
+              value: "3306"
+            - name: MYSQL_DB_PRINCIPAL
+              value: dw_principal
+            - name: MYSQL_SSL_VERIFICAR
+              value: "true"
           envFrom:
             - configMapRef:
                 name: garms-config

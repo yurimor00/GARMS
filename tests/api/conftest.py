@@ -3,10 +3,10 @@
 Os testes chamam a EAPI a correr (no compose, no cluster ou em `npm run dev:eapi`).
 Endereço em EAPI_URL (por omissão http://localhost:3000).
 
-Os testes de integração dos serviços internos (User SAPI, Wardrobe SAPI, Account PAPI, Wardrobe PAPI)
-chamam-nos diretamente (só existem na rede interna; no compose as portas ficam em 127.0.0.1). Precisam
-de INTERNAL_API_KEY (sem ela, são saltados) e dos URLs USER_SAPI_URL, WARDROBE_SAPI_URL, ACCOUNT_PAPI_URL
-e WARDROBE_PAPI_URL (por omissão http://localhost:<porta>/api/v1).
+Os testes de integração dos serviços internos (User SAPI, Wardrobe SAPI, Weather SAPI, Account PAPI,
+Wardrobe PAPI) chamam-nos diretamente (só existem na rede interna; no compose as portas ficam em 127.0.0.1).
+Precisam de INTERNAL_API_KEY (sem ela, são saltados) e dos URLs USER_SAPI_URL, WARDROBE_SAPI_URL,
+WEATHER_SAPI_URL, ACCOUNT_PAPI_URL e WARDROBE_PAPI_URL (por omissão http://localhost:<porta>/api/v1).
 
 Os testes dos eventos leem-nos pela API de gestão do RabbitMQ (RABBITMQ_MGMT_URL, por omissão
 http://localhost:15672), com RABBITMQ_USER e RABBITMQ_PASSWORD; sem eles, são saltados.
@@ -28,6 +28,7 @@ EAPI_URL = os.environ.get("EAPI_URL", "http://localhost:3000")
 USER_SAPI_URL = os.environ.get("USER_SAPI_URL", "http://localhost:3001/api/v1").rstrip("/")
 WARDROBE_SAPI_URL = os.environ.get("WARDROBE_SAPI_URL", "http://localhost:3002/api/v1").rstrip("/")
 WARDROBE_PAPI_URL = os.environ.get("WARDROBE_PAPI_URL", "http://localhost:3006/api/v1").rstrip("/")
+WEATHER_SAPI_URL = os.environ.get("WEATHER_SAPI_URL", "http://localhost:3003/api/v1").rstrip("/")
 # API HTTP de gestão do RabbitMQ (só em 127.0.0.1 no compose), para os testes confirmarem os eventos
 RABBITMQ_MGMT_URL = os.environ.get("RABBITMQ_MGMT_URL", "http://localhost:15672").rstrip("/")
 ACCOUNT_PAPI_URL = os.environ.get("ACCOUNT_PAPI_URL", "http://localhost:3004/api/v1").rstrip("/")
@@ -127,6 +128,14 @@ def wardrobe_sapi(playwright: Playwright, chave_interna: str) -> APIRequestConte
 @pytest.fixture(scope="session")
 def wardrobe_papi(playwright: Playwright, chave_interna: str) -> APIRequestContext:
     """Cliente HTTP para a Wardrobe PAPI, já com a X-Internal-Api-Key. Cada pedido leva o seu X-User-Id."""
+    contexto = playwright.request.new_context(extra_http_headers={"X-Internal-Api-Key": chave_interna})
+    yield contexto
+    contexto.dispose()
+
+
+@pytest.fixture(scope="session")
+def weather_sapi(playwright: Playwright, chave_interna: str) -> APIRequestContext:
+    """Cliente HTTP para a Weather SAPI, já com a X-Internal-Api-Key. Os testes usam f"{WEATHER_SAPI_URL}/forecast"."""
     contexto = playwright.request.new_context(extra_http_headers={"X-Internal-Api-Key": chave_interna})
     yield contexto
     contexto.dispose()

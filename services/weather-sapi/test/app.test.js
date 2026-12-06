@@ -177,22 +177,25 @@ describe('Weather SAPI: config', () => {
       chaveInterna: 'chave',
       redisUrl: base.REDIS_URL,
       rabbitmqUrl: base.RABBITMQ_URL,
-      openMeteo: { urlPrevisao: 'https://api.open-meteo.com/v1', urlGeocoding: 'https://geocoding-api.open-meteo.com/v1' },
+      openMeteo: {
+        urlPrevisao: 'https://api.open-meteo.com/v1/forecast',
+        urlGeocoding: 'https://geocoding-api.open-meteo.com/v1/search',
+      },
     });
   });
 
-  it('aceita PORT, LOG_LEVEL e os endereços do Open-Meteo (sem a barra final)', () => {
+  it('aceita PORT, LOG_LEVEL e os endereços completos do Open-Meteo', () => {
     const config = lerConfig({
       ...base,
       PORT: '4003',
       LOG_LEVEL: 'debug',
-      OPEN_METEO_URL: 'http://simulador:8080/v1/',
-      OPEN_METEO_GEOCODING_URL: 'http://simulador:8080/geo',
+      OPEN_METEO_FORECAST_URL: 'http://simulador:8080/v1/forecast',
+      OPEN_METEO_GEOCODING_URL: 'http://simulador:8080/geo/search',
     });
     expect(config).toMatchObject({
       porta: 4003,
       nivelLog: 'debug',
-      openMeteo: { urlPrevisao: 'http://simulador:8080/v1', urlGeocoding: 'http://simulador:8080/geo' },
+      openMeteo: { urlPrevisao: 'http://simulador:8080/v1/forecast', urlGeocoding: 'http://simulador:8080/geo/search' },
     });
   });
 
@@ -204,7 +207,7 @@ describe('Weather SAPI: config', () => {
     [{ PORT: '70000' }, /PORT inválido/],
     [{ REDIS_URL: 'localhost:6379' }, /REDIS_URL inválido/],
     [{ RABBITMQ_URL: 'rabbitmq:5672' }, /RABBITMQ_URL inválido/],
-    [{ OPEN_METEO_URL: 'ftp://x' }, /OPEN_METEO_URL inválido/],
+    [{ OPEN_METEO_FORECAST_URL: 'ftp://x' }, /OPEN_METEO_FORECAST_URL inválido/],
   ])('%j → erro claro no arranque', (alteracao, erro) => {
     expect(() => lerConfig({ ...base, ...alteracao })).toThrow(erro);
   });

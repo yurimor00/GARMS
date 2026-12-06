@@ -1,7 +1,8 @@
 // Cliente do Open-Meteo: o único ficheiro que conhece o formato do fornecedor. O resto da Weather SAPI só vê
 // os formatos do contrato (Meteorologia e Cidade). Se um dia mudarmos de fornecedor, só muda este ficheiro.
-//   Previsão:  GET {urlPrevisao}/forecast   (https://open-meteo.com/en/docs)
-//   Geocoding: GET {urlGeocoding}/search    (https://open-meteo.com/en/docs/geocoding-api)
+//   Previsão:  GET {urlPrevisao}    ex.: https://api.open-meteo.com/v1/forecast (https://open-meteo.com/en/docs)
+//   Geocoding: GET {urlGeocoding}   ex.: https://geocoding-api.open-meteo.com/v1/search
+//              (https://open-meteo.com/en/docs/geocoding-api)
 // Sem chave de API (gratuito para uso não comercial, até 10 000 pedidos por dia).
 // Qualquer falha (rede, tempo limite, resposta inesperada) vira 503 METEO_INDISPONIVEL, como no contrato.
 import { ErroApi } from '@garms/common';
@@ -55,7 +56,7 @@ export function criarClienteOpenMeteo({ urlPrevisao, urlGeocoding, timeoutMs = 5
         timezone: 'auto', // «hoje» é o dia no fuso do local, não em UTC
         forecast_days: '1',
       });
-      const dados = await obterJson(`${urlPrevisao}/forecast?${parametros}`);
+      const dados = await obterJson(`${urlPrevisao}?${parametros}`);
 
       const temperatura = dados?.current?.temperature_2m;
       const codigo = dados?.current?.weather_code;
@@ -87,7 +88,7 @@ export function criarClienteOpenMeteo({ urlPrevisao, urlGeocoding, timeoutMs = 5
      */
     async procurarCidades(texto) {
       const parametros = new URLSearchParams({ name: texto, count: '10', language: 'pt', format: 'json' });
-      const dados = await obterJson(`${urlGeocoding}/search?${parametros}`);
+      const dados = await obterJson(`${urlGeocoding}?${parametros}`);
       // Sem resultados, o Open-Meteo não manda o campo «results»
       const resultados = Array.isArray(dados?.results) ? dados.results : [];
       return resultados

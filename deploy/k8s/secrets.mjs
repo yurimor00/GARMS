@@ -11,6 +11,8 @@
 //   garms-eapi      REDIS_URL, RABBITMQ_URL (com os hosts internos do cluster: redis, rabbitmq), INTERNAL_API_KEY
 //                   e, se existir no .env, WEATHER_ALERT_WEBHOOK_SECRET (webhook do Tomorrow.io, SUG-07)
 //   garms-wardrobe-papi  INTERNAL_API_KEY, RABBITMQ_URL (host interno rabbitmq)
+//   garms-weather-sapi   INTERNAL_API_KEY, REDIS_URL, RABBITMQ_URL (hosts internos redis, rabbitmq);
+//                        a chave também é lida pelo CronJob refresh-forecasts
 //   garms-wardrobe-sapi  INTERNAL_API_KEY, MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD (BD do Azure)
 //                        Opcional: só se o .env tiver AZURE_MYSQL_HOST e AZURE_MYSQL_PW_WARDROBE_SAPI;
 //                        senão avisa e cria os outros na mesma.
@@ -57,12 +59,14 @@ if (emFalta.length) {
 }
 
 const cod = encodeURIComponent; // passwords com @ : / # também funcionam nos URLs
+const redisUrl = `redis://:${cod(env.REDIS_PASSWORD)}@redis:6379/0`;
+const rabbitmqUrl = `amqp://${cod(env.RABBITMQ_USER)}:${cod(env.RABBITMQ_PASSWORD)}@rabbitmq:5672/garms`;
 const secrets = {
   'garms-redis': { password: env.REDIS_PASSWORD },
   'garms-rabbitmq': { user: env.RABBITMQ_USER, password: env.RABBITMQ_PASSWORD },
   'garms-eapi': {
-    REDIS_URL: `redis://:${cod(env.REDIS_PASSWORD)}@redis:6379/0`,
-    RABBITMQ_URL: `amqp://${cod(env.RABBITMQ_USER)}:${cod(env.RABBITMQ_PASSWORD)}@rabbitmq:5672/garms`,
+    REDIS_URL: redisUrl,
+    RABBITMQ_URL: rabbitmqUrl,
     INTERNAL_API_KEY: env.INTERNAL_API_KEY,
   },
   'garms-account-papi': {
@@ -70,7 +74,12 @@ const secrets = {
   },
   'garms-wardrobe-papi': {
     INTERNAL_API_KEY: env.INTERNAL_API_KEY,
-    RABBITMQ_URL: `amqp://${cod(env.RABBITMQ_USER)}:${cod(env.RABBITMQ_PASSWORD)}@rabbitmq:5672/garms`,
+    RABBITMQ_URL: rabbitmqUrl,
+  },
+  'garms-weather-sapi': {
+    INTERNAL_API_KEY: env.INTERNAL_API_KEY,
+    REDIS_URL: redisUrl,
+    RABBITMQ_URL: rabbitmqUrl,
   },
 };
 

@@ -28,10 +28,11 @@ export function lerConfig(env = process.env) {
     throw new Error('RABBITMQ_URL inválido (ex.: amqp://garms:<password>@rabbitmq:5672/garms)');
   }
 
-  // Endereços do Open-Meteo: por omissão os públicos; mudam-se só para testes
-  const urlPrevisao = env.OPEN_METEO_URL || 'https://api.open-meteo.com/v1';
-  const urlGeocoding = env.OPEN_METEO_GEOCODING_URL || 'https://geocoding-api.open-meteo.com/v1';
-  for (const [nome, valor] of [['OPEN_METEO_URL', urlPrevisao], ['OPEN_METEO_GEOCODING_URL', urlGeocoding]]) {
+  // Endereços completos do Open-Meteo (os mesmos nomes do .env.example e do scripts/verificar-recursos.mjs):
+  // por omissão os públicos; mudam-se só para testes
+  const urlPrevisao = env.OPEN_METEO_FORECAST_URL || 'https://api.open-meteo.com/v1/forecast';
+  const urlGeocoding = env.OPEN_METEO_GEOCODING_URL || 'https://geocoding-api.open-meteo.com/v1/search';
+  for (const [nome, valor] of [['OPEN_METEO_FORECAST_URL', urlPrevisao], ['OPEN_METEO_GEOCODING_URL', urlGeocoding]]) {
     if (!/^https?:\/\/\S+$/.test(valor)) throw new Error(`${nome} inválido: "${valor}"`);
   }
 
@@ -41,6 +42,6 @@ export function lerConfig(env = process.env) {
     chaveInterna: env.INTERNAL_API_KEY,
     redisUrl: env.REDIS_URL,
     rabbitmqUrl: env.RABBITMQ_URL,
-    openMeteo: { urlPrevisao: urlPrevisao.replace(/\/$/, ''), urlGeocoding: urlGeocoding.replace(/\/$/, '') },
+    openMeteo: { urlPrevisao, urlGeocoding },
   };
 }

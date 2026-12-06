@@ -22,6 +22,7 @@ http://localhost (ou garms.pt pelo túnel, mais tarde)
 | `eapi.yaml` | EAPI: Deployment com 2 réplicas, probes `/health/live` e `/health`, sem root, sistema de ficheiros só de leitura |
 | `wardrobe-sapi.yaml` | Wardrobe SAPI: Deployment com 2 réplicas e Service interno (ClusterIP, sem Ingress), ligada ao MySQL do Azure; readiness com `SELECT 1` |
 | `wardrobe-papi.yaml` | Wardrobe PAPI: Deployment com 2 réplicas e Service interno; chama a Wardrobe SAPI e publica no RabbitMQ; o `/health` não depende de nenhum dos dois |
+| `weather-sapi.yaml` | Weather SAPI: Deployment com 2 réplicas e Service interno (Open-Meteo, cache no Redis, eventos `weather.*`), e o **CronJob `refresh-forecasts`** (`*/30 * * * *`, `concurrencyPolicy: Forbid`), que faz um só `POST /jobs/refresh-forecasts` por execução, seja qual for o número de réplicas |
 | `ingress.yaml` | `/api` e `/ws` → EAPI. O `/health` e os serviços internos não são públicos |
 | `secrets.mjs` | Cria os Secrets a partir do `.env` (não estão no Git) |
 | `../traefik/values.yaml` | Valores do Helm do Traefik |
@@ -47,7 +48,8 @@ kubectl -n garms get pods          # esperar por todos "Running" e READY complet
 ```
 
 - **Secrets:** `garms-redis`, `garms-rabbitmq`, `garms-eapi` (`REDIS_URL` e `RABBITMQ_URL` com os hosts do cluster) e
-  `garms-wardrobe-papi` (`INTERNAL_API_KEY` e `RABBITMQ_URL`).
+  `garms-wardrobe-papi` (`INTERNAL_API_KEY` e `RABBITMQ_URL`) e `garms-weather-sapi` (`INTERNAL_API_KEY`, `REDIS_URL` e
+  `RABBITMQ_URL`; a chave também é usada pelo CronJob).
   `node deploy/k8s/secrets.mjs --dry-run` mostra só os nomes e as chaves. Depois de mudar o `.env`, voltar a correr o script e
   `kubectl -n garms rollout restart deployment/eapi` (os pods só leem os Secrets ao arrancar).
 - **MySQL:** o cluster usa sempre a BD do **Azure** (não há MySQL no cluster). Cada serviço com BD tem o seu Secret, com o seu
@@ -108,4 +110,7 @@ Se o RabbitMQ do compose estiver a correr, a porta 15672 já está ocupada: usar
 - **Apagar tudo do GARMS** (incluindo os volumes): `kubectl delete namespace garms`. O Traefik: `helm uninstall traefik -n traefik`.
 - **Ainda por fazer:** Cloudflare Tunnel dentro do cluster (a apontar para o Traefik), frontend, outros serviços (os Secrets dos que têm BD
   seguem o modelo do `garms-wardrobe-sapi` em `secrets.mjs`),
-  CronJobs (`refresh-forecasts` de 30 em 30 min, limpeza de fotos) e recolha de logs e métricas.
+  CronJob da limpeza de fotos e recolha de logs e métricas.
+- **Correr o `refresh-forecasts` já, sem esperar pela meia hora:**
+  `kubectl -n garms create job --from=cronjob/refresh-forecasts manual-1` e `kubectl -n garms logs job/manual-1`
+  (mostra `{"locais":…,"alterados":…}`).

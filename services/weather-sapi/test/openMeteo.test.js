@@ -21,8 +21,8 @@ const respostaJson = (corpo, status = 200) => ({ ok: status < 400, status, json:
 
 function cliente(fetch) {
   return criarClienteOpenMeteo({
-    urlPrevisao: 'https://previsao.teste/v1',
-    urlGeocoding: 'https://geo.teste/v1',
+    urlPrevisao: 'https://previsao.teste/v1/forecast',
+    urlGeocoding: 'https://geo.teste/v1/search',
     fetch,
     logger,
   });

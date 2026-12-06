@@ -232,6 +232,17 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           historico: [],
           eventos: PROXIMOS_EVENTOS,
         })),
+      // PER-08 → 204. Apaga tudo o que é da pessoa (como o ON DELETE CASCADE e o evento user.deleted).
+      // O login recente é tratado pelo Auth0 (prompt=login) e verificado pela EAPI: aqui não se simula.
+      eliminar: () =>
+        responder(() => {
+          estado.pecas = [];
+          estado.conjuntos = [];
+          estado.fotos.clear();
+          estado.sugestao = null;
+          estado.preferencias = preferenciasIniciais();
+          return null;
+        }),
     },
     
     catalogo: {

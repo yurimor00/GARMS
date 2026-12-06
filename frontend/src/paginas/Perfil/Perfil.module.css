@@ -5,3 +5,55 @@
 .privacidade {
   margin-top: var(--espaco-8);
 }
+
+/* Eliminar conta (SCRUM-99): zona de perigo, com as cores de erro dos tokens */
+.zonaPerigo {
+  margin-top: var(--espaco-8);
+  padding: var(--espaco-4);
+  border: 1px solid var(--cor-erro);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+}
+
+.zonaPerigo h2 {
+  margin-top: 0;
+  color: var(--cor-erro);
+}
+
+.zonaPerigo [role='alert'] {
+  color: var(--cor-erro);
+}
+
+.confirmacao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+.campo {
+  min-height: 44px; /* área de toque mínima no mobile */
+  padding: 0 var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  font: inherit;
+}
+
+.acoes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+}
+
+@media (min-width: 900px) {
+  .zonaPerigo {
+    padding: var(--espaco-6);
+  }
+
+  .campo {
+    max-width: 320px;
+  }
+
+  .acoes {
+    flex-direction: row;
+  }
+}

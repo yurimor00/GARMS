@@ -8,8 +8,9 @@ const ficheiro = new Blob(['x'], { type: 'image/png' });
 
 // [função, argumentos, método, caminho, opções esperadas]
 const CASOS = [
+  ['conta.eliminar', [], 'DELETE', '/me'],
   ['conta.obter', [], 'GET', '/me'],
-  ['conta.alterarNome', ['Sara F.'], 'PATCH', '/me', { corpo: { nome: 'Sara F.' } }],
+  ['conta.alterarNome', ['nomeTeste.'], 'PATCH', '/me', { corpo: { nome: 'nomeTeste.' } }],
   ['conta.mudarFoto', [ficheiro], 'PUT', '/me/avatar', { ficheiro }],
   ['conta.obterPreferencias', [], 'GET', '/me/preferences'],
   ['conta.guardarPreferencias', [{ estilos: ['casual'] }], 'PUT', '/me/preferences', { corpo: { estilos: ['casual'] } }],

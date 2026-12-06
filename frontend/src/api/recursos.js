@@ -18,6 +18,7 @@ export function criarApiReal(pedir) {
         pedir('PUT', '/me/notifications', { corpo: { notificacoesAtivas } }), // PER-06
       guardarLocalizacao: (localizacao) => pedir('PUT', '/me/location', { corpo: localizacao }), // SUG-05
       exportar: () => pedir('GET', '/me/export'), // PER-07 → Exportacao (todos os dados da pessoa)
+      eliminar: () => pedir('DELETE', '/me'), // PER-08 → 204 (exige um login recente: ver EliminarConta.jsx)
     },
 
     catalogo: {

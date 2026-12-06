@@ -1,7 +1,7 @@
 // Cliente da Wardrobe PAPI: GET /summary (contadores do GET /me) e as peças (SCRUM-122), com um fetch falso.
 // O transporte (chave interna, correlationId, timeout) já é testado no @garms/common.
 import { describe, expect, it } from 'vitest';
-import { criarClienteWardrobePapi, TIMEOUT_CONTADORES_MS, TIMEOUT_PECAS_MS } from '../src/wardrobePapi.js';
+import { criarClienteWardrobePapi, TIMEOUT_CONTADORES_MS, TIMEOUT_FOTOS_MS, TIMEOUT_PECAS_MS } from '../src/wardrobePapi.js';
 
 function clienteCom(estado, corpo, cabecalhos = {}) {
   const pedidos = [];
@@ -176,5 +176,40 @@ describe('Wardrobe PAPI: peças', () => {
       const { cliente } = clienteCom(401, { codigo: 'NAO_AUTORIZADO', mensagem: 'x' });
       await expect(cliente.obterPeca(7, 42)).rejects.toMatchObject({ estado: 503 });
     });
+  });
+});
+
+describe('Wardrobe PAPI: enviarFoto (ADD-01 POST /photos)', () => {
+  const MULTIPART = { dados: new Uint8Array([1, 2, 3]), tipo: 'multipart/form-data; boundary=----abc' };
+  const FOTO = { foto: 'pecas/7/abc.jpg', url: 'https://storage/assinado' };
+
+  it('201: reencaminha os bytes e o Content-Type tal como vieram, com o X-User-Id; devolve a Foto', async () => {
+    const { cliente, pedidos } = clienteCom(201, { ...FOTO, extra: 'ignorado' });
+    expect(await cliente.enviarFoto(7, MULTIPART)).toEqual(FOTO);
+    expect(pedidos[0]).toMatchObject({ metodo: 'POST', url: 'http://wardrobe-papi:3006/api/v1/photos', corpo: MULTIPART.dados });
+    expect(pedidos[0].cabecalhos).toMatchObject({ 'X-User-Id': '7', 'Content-Type': MULTIPART.tipo });
+  });
+
+  it.each([
+    [413, 'FICHEIRO_GRANDE', 'Ficheiro maior que 5 MB'],
+    [415, 'FORMATO_INVALIDO', 'Formato não suportado'],
+  ])('%i %s da Wardrobe PAPI passa para a app', async (estado, codigo, mensagem) => {
+    const { cliente } = clienteCom(estado, { codigo, mensagem });
+    await expect(cliente.enviarFoto(7, MULTIPART)).rejects.toMatchObject({ estado, codigo, message: mensagem });
+  });
+
+  it.each([
+    ['422 (a EAPI não tem 422 neste endpoint)', 422, { codigo: 'VALIDACAO', mensagem: 'x', campos: [] }],
+    ['404', 404, { codigo: 'NAO_ENCONTRADO', mensagem: 'x' }],
+    ['413 sem Erro (página de um proxy)', 413, undefined],
+    ['503 da PAPI', 503, { codigo: 'SERVICO_INDISPONIVEL', mensagem: 'x' }],
+    ['201 sem url', 201, { foto: 'pecas/7/abc.jpg' }],
+  ])('%s: 503', async (_, estado, corpo) => {
+    const { cliente } = clienteCom(estado, corpo);
+    await expect(cliente.enviarFoto(7, MULTIPART)).rejects.toMatchObject({ estado: 503, codigo: 'SERVICO_INDISPONIVEL' });
+  });
+
+  it('tempo limite de 20 s (o upload passa por três serviços e pelo Supabase)', () => {
+    expect(TIMEOUT_FOTOS_MS).toBe(20000);
   });
 });

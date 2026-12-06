@@ -6,7 +6,7 @@ Lê-o uma vez do início ao fim antes do primeiro PR.
 ## 1. Preparar o PC (uma vez)
 
 1. **Ferramentas:** Node.js 24 LTS, Git e Docker Desktop (só para o backend). Para os testes de API, Python 3.13.
-2. **Acesso:** pede ao Yuri o convite de colaborador no GitHub (`yurimor00/GARMS`) e aceita-o.
+2. **Acesso:** pede ao grupo o convite de colaborador no GitHub (`yurimor00/GARMS`) e aceita-o.
 3. **Clonar e instalar** (na pasta onde guardas os projetos):
 
    ```powershell
@@ -15,7 +15,7 @@ Lê-o uma vez do início ao fim antes do primeiro PR.
    npm install          # instala tudo: frontend e serviços (um só package-lock.json na raiz)
    ```
 
-4. **Configuração (`.env`):** copia o `.env.example` da raiz para `.env`. Para o frontend bastam três valores do Auth0, que são públicos: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE` e `AUTH0_SPA_CLIENT_ID`. Pede o `AUTH0_SPA_CLIENT_ID` ao Yuri. **O `.env` nunca vai para o Git** (já está no `.gitignore`); não o envies por canais públicos.
+4. **Configuração (`.env`):** copia o `.env.example` da raiz para `.env`. Para o frontend bastam três valores do Auth0, que são públicos: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE` e `AUTH0_SPA_CLIENT_ID`. Pede o `AUTH0_SPA_CLIENT_ID` ao grupo. **O `.env` nunca vai para o Git** (já está no `.gitignore`); não o envies por canais públicos.
 
 ## 2. Correr o frontend
 
@@ -71,7 +71,7 @@ A `main` está protegida: **ninguém faz push direto**. Tudo entra por pull requ
    git pull origin main
    ```
 
-   Se o Git disser que há um **conflito**, abre os ficheiros marcados, escolhe o que fica (o VS Code mostra os dois lados), e faz `git add` + `git commit`. Se o conflito for num ficheiro partilhado (secção 5), fala com o Yuri antes de resolver.
+   Se o Git disser que há um **conflito**, abre os ficheiros marcados, escolhe o que fica (o VS Code mostra os dois lados), e faz `git add` + `git commit`. Se o conflito for num ficheiro partilhado (secção 5), combina com o grupo antes de resolver.
 
 5. **Antes do PR, corre os testes e o lint** (na raiz):
 
@@ -82,7 +82,7 @@ A `main` está protegida: **ninguém faz push direto**. Tudo entra por pull requ
 
 6. **Abre o PR** para a `main` (`git push -u origin <branch>` e depois «Compare & pull request» no GitHub). Preenche o modelo: ticket, o que muda, endpoints e checklist. Passa o ticket para «In Review».
 7. **A CI corre sozinha** (testes, lint e build das imagens). Se falhar, corrige no mesmo branch: o PR atualiza-se.
-8. **Revisão e merge:** o Yuri revê e aprova. **Quem faz o merge é o Yuri**; não carregues em «Merge» mesmo que o botão apareça. Depois do merge, o ticket passa a «Done» e o branch é apagado.
+8. **Revisão e merge:** outro membro do grupo revê e aprova o PR. Com a aprovação e a CI verde, o autor faz o merge. Depois do merge, o ticket passa a «Done» e o branch é apagado.
 
 **PRs pequenos e frequentes** (1 a 2 dias de trabalho) dão muito menos conflitos do que um PR enorme no fim.
 
@@ -135,11 +135,11 @@ export function GuardaRoupa() {
 - Tem os estados de carregamento, vazio e erro.
 - Tem pelo menos um teste.
 - `npm run lint` e `npm test` passam.
-- PR aprovado pelo Yuri e com a CI verde.
+- PR revisto e aprovado por outro membro do grupo, com a CI verde.
 
 ## 5. Ficheiros partilhados
 
-Estes ficheiros afetam toda a gente: **não os alteres no teu PR sem combinar antes com o Yuri** (ou pede-lhe a alteração). São os que dão conflitos.
+Estes ficheiros afetam toda a gente: **não os alteres no teu PR sem combinar antes com o grupo**. São os que dão conflitos.
 
 | Ficheiro | Porquê |
 | --- | --- |
@@ -163,7 +163,7 @@ Cada serviço vive em `services/<nome>/` e segue o modelo da User SAPI: `src/app
 
 ## 7. Segredos
 
-Nunca faças commit de `.env`, passwords, chaves do Supabase, `INTERNAL_API_KEY` ou `client_secret`. Se acontecer por engano, avisa logo o Yuri: a chave tem de ser trocada, porque o repositório é público.
+Nunca faças commit de `.env`, passwords, chaves do Supabase, `INTERNAL_API_KEY` ou `client_secret`. Se acontecer por engano, avisa logo o grupo: a chave tem de ser trocada, porque o repositório é público.
 
 ## 8. Uso de IA
 

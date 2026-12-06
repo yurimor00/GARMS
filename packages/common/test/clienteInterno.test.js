@@ -20,7 +20,8 @@ async function servicoFalso(responder, opcoes = {}) {
     servidor = app.listen(0, '127.0.0.1', resolve);
   });
   const url = `http://127.0.0.1:${servidor.address().port}/api/v1/`;
-  const cliente = criarClienteInterno({ servico: 'user-sapi', url, chaveInterna: 'chave-de-teste', timeoutMs: 300, ...opcoes });
+  // 2 s por omissão: o primeiro pedido do ficheiro arranca o fetch a frio e pode passar dos 300 ms
+  const cliente = criarClienteInterno({ servico: 'user-sapi', url, chaveInterna: 'chave-de-teste', timeoutMs: 2000, ...opcoes });
   return { cliente, recebidos };
 }
 
@@ -98,7 +99,7 @@ describe('criarClienteInterno', () => {
   });
 
   it('serviço que não responde a tempo: 503 SERVICO_INDISPONIVEL com a causa', async () => {
-    const { cliente } = await servicoFalso(() => {}); // nunca responde
+    const { cliente } = await servicoFalso(() => {}, { timeoutMs: 300 }); // nunca responde
     await expect(cliente.pedido('GET', '/users')).rejects.toMatchObject({
       estado: 503,
       codigo: 'SERVICO_INDISPONIVEL',

@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe SAPI (System API)
-  version: 1.0.1
+  version: 1.0.2
   description: |-
     System API de tudo o que é roupa, em `dw_principal`: Categoria, EtiquetaMeteorologica, Peca, PecaEtiquetaMeteorologica, Conjunto, ConjuntoPeca, RegistoUso, RegistoUsoPeca e Evento. É também a única com acesso ao bucket de fotos.
 
     - **Consumidores:** Wardrobe PAPI, Planner PAPI, Account PAPI (foto de perfil), Recommendation Service e EAPI (só `/catalog`).
     - **Eventos:** nenhum.
-    - **Tarefas sem endpoint:** gerar miniaturas (estadoFoto) e apagar diariamente fotos não usadas há 24 h.
+    - **Tarefas sem endpoint:** apagar diariamente fotos não usadas há 24 h (ainda por implementar). A miniatura é gerada no `POST /photos`.
 
     IDs inteiros e nomes de campos iguais às colunas da base de dados. Erros no formato `Erro`. Todos os pedidos levam `X-Internal-Api-Key`.
 servers:
@@ -246,8 +246,8 @@ paths:
       operationId: updatePiece
       summary: Alterar peça
       description: '**Usado por:** Wardrobe PAPI (WDB-04, WDB-05 favorita, WDB-06 eliminadaData; null volta a pôr
-        a peça no catálogo). As etiquetas enviadas substituem as anteriores. Uma foto nova volta a pôr estadoFoto =
-        pendente.'
+        a peça no catálogo). As etiquetas enviadas substituem as anteriores. Uma foto nova (já com miniatura, vinda
+        do POST /photos) fica com estadoFoto = processada.'
       tags:
       - Peças e fotos
       requestBody:
@@ -279,7 +279,9 @@ paths:
       operationId: uploadPhoto
       summary: Guardar uma imagem no bucket
       description: '**Usado por:** Wardrobe PAPI (ADD-01, tipo=peca), Account PAPI (PER-02, tipo=avatar). Única porta para
-        o bucket de fotos.'
+        o bucket de fotos. Valida o formato pelos primeiros bytes, grava a imagem sem metadados (lado maior até 2000 px
+        nas peças e 512 px nos avatares) e, nas peças, uma miniatura WebP de 400 px ao lado ({nome}_thumb.webp). Por
+        isso a peça criada com esta foto nasce com estadoFoto = processada.'
       tags:
       - Peças e fotos
       parameters:
@@ -318,7 +320,7 @@ paths:
                 codigo: FICHEIRO_GRANDE
                 mensagem: Ficheiro maior que 5 MB
         '415':
-          description: Formato não suportado
+          description: Formato não suportado, ou pedido sem ficheiro no campo «ficheiro»
           content:
             application/json:
               schema:
@@ -326,6 +328,17 @@ paths:
               example:
                 codigo: FORMATO_INVALIDO
                 mensagem: Formato não suportado
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          description: Supabase Storage indisponível ou não configurado (sem SUPABASE_URL/SUPABASE_SERVICE_KEY)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: SERVICO_INDISPONIVEL
+                mensagem: Serviço temporariamente indisponível.
     delete:
       operationId: deleteUserPhotos
       summary: Apagar todas as fotos de um utilizador
@@ -339,6 +352,17 @@ paths:
           description: Apagadas
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          description: Supabase Storage indisponível ou não configurado (sem SUPABASE_URL/SUPABASE_SERVICE_KEY)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: SERVICO_INDISPONIVEL
+                mensagem: Serviço temporariamente indisponível.
   /outfits:
     get:
       operationId: listOutfits

@@ -9,10 +9,12 @@
 //   garms-redis     password
 //   garms-rabbitmq  user, password
 //   garms-eapi      REDIS_URL, RABBITMQ_URL (com os hosts internos do cluster: redis, rabbitmq), INTERNAL_API_KEY
+//                   e, se existir no .env, WEATHER_ALERT_WEBHOOK_SECRET (webhook do Tomorrow.io, SUG-07)
 //   garms-wardrobe-papi  INTERNAL_API_KEY, RABBITMQ_URL (host interno rabbitmq)
 //   garms-wardrobe-sapi  INTERNAL_API_KEY, MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD (BD do Azure)
 //                        Opcional: só se o .env tiver AZURE_MYSQL_HOST e AZURE_MYSQL_PW_WARDROBE_SAPI;
 //                        senão avisa e cria os outros na mesma.
+//                        Mais SUPABASE_URL, SUPABASE_SERVICE_KEY e SUPABASE_BUCKET (fotos), se existirem.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -73,6 +75,21 @@ for (const { secret, utilizador, password } of SERVICOS_COM_BD) {
     MYSQL_USER: utilizador,
     MYSQL_PASSWORD: env[password],
   };
+}
+
+// Segredos de serviços externos: opcionais (o serviço arranca sem eles; só a funcionalidade falha).
+// Se faltarem, avisa e não acrescenta a chave ao Secret.
+const EXTERNOS = [
+  { secret: 'garms-eapi', variaveis: ['WEATHER_ALERT_WEBHOOK_SECRET'] },
+  { secret: 'garms-wardrobe-sapi', variaveis: ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'SUPABASE_BUCKET'] },
+];
+for (const { secret, variaveis } of EXTERNOS) {
+  if (!secrets[secret]) continue; // o Secret não foi criado (avisado acima)
+  const emFaltaExt = variaveis.filter((nome) => !env[nome]);
+  if (emFaltaExt.length) {
+    console.warn(`Aviso: ${secret} sem ${emFaltaExt.join(', ')} (faltam no ${ficheiro}).`);
+  }
+  for (const nome of variaveis) if (env[nome]) secrets[secret][nome] = env[nome];
 }
 
 if (simulacao) {

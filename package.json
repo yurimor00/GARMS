@@ -16,6 +16,8 @@
     "test:coverage": "npm run test:coverage --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "dev:eapi": "npm run dev -w @garms/eapi",
-    "dev:frontend": "npm run dev -w @garms/frontend"
+    "dev:frontend": "npm run dev -w @garms/frontend",
+    "verificar:recursos": "node scripts/verificar-recursos.mjs",
+    "simular:alerta": "node scripts/simular-alerta.mjs"
   }
 }

@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | Unitários | `packages/*/test/`, `services/*/test/` | Vitest (+ supertest), cobertura v8 | Sim, em cada PR |
 | API | `tests/api/` | pytest + Playwright (`APIRequestContext`), relatório `pytest-html` | Sim, em cada PR (contra a EAPI, a Account PAPI e a User SAPI no compose, com o MySQL real) |
-| E2E | `tests/e2e/` | Playwright (`pytest-playwright`), fluxos dos episódios principais | Ainda não há testes |
+| E2E | `tests/e2e/` | Playwright (`pytest-playwright`) no browser, fluxos dos episódios principais, login real pelo Auth0 | Ainda não (em local; ver «E2E») |
 
 Nomes com o código do endpoint ou da US: `test_PER01_nome_demasiado_longo`. O comportamento comum da EAPI
 (health checks, formato `Erro`, `correlationId`) usa o prefixo `test_EAPI_`; o da User SAPI, `test_USERSAPI_`; o da Account PAPI, `test_ACCPAPI_`.
@@ -66,6 +66,31 @@ Cada teste cria utilizadores com um `authSub` aleatório (`teste|pytest-…`). A
 
 Os testes de API não precisam de browser: o Playwright só faz os pedidos HTTP. Os testes E2E vão precisar de
 `playwright install chromium`. O estado de login (`storageState`) não vai para o Git.
+
+## E2E (Playwright no browser)
+
+Uma vez, depois do ambiente Python: `tests/.venv/Scripts/python -m playwright install chromium`.
+
+Com o frontend a correr (`npm run dev:frontend`, em http://localhost:5173, a porta autorizada no Auth0):
+
+```powershell
+cd tests
+foreach ($v in 'AUTH0_DOMAIN','TEST_USER1_EMAIL','TEST_USER1_PASSWORD') {
+  $linha = Select-String -Path ../.env -Pattern "^$v=(.*)$"
+  if ($linha) { Set-Item "env:$v" $linha.Matches[0].Groups[1].Value }
+}
+.venv/Scripts/python -m pytest e2e                      # relatório em tests/reports/e2e.html
+.venv/Scripts/python -m pytest e2e --headed --slowmo 300 # para ver o browser
+.venv/Scripts/python -m pytest e2e --device "Pixel 7"    # layout de telemóvel (mobile-first)
+$env:APP_URL="https://dev.garms.pt"                      # outro endereço (tem de estar autorizado no Auth0)
+```
+
+- **Login:** é feito pela página do Auth0 com o utilizador de teste 1, uma vez por execução. O estado (`storageState`) fica em `tests/e2e/.auth/`, fora do Git. Sem as credenciais, só correm os testes da página inicial (`test_inicio.py`).
+- **Consentimento:** em `localhost`, o Auth0 mostra o ecrã «Authorize App» em todas as autorizações. Os testes aceitam-no sozinhos.
+- **Tokens só em memória:** cada página nova volta ao Auth0, que reconhece a sessão sem formulário. Os testes entram por uma rota privada e navegam pelo menu. Abrir `/` numa página nova mostra a página inicial pública, mesmo com sessão.
+- **Dados falsos ou API real:** os mesmos testes servem para os dois modos. O `npm run dev` usa dados falsos por omissão; com `VITE_DADOS_FALSOS=false` e a EAPI no compose, os testes fazem o caminho completo até à BD. O cenário «sem meteorologia» (`?cenario=sem-meteo`) só corre com dados falsos.
+- **Páginas por fazer:** os testes de «Adicionar peça» (SCRUM-113), «Conjuntos» (SCRUM-114) e do resto do ecrã «Hoje» (SCRUM-115) são saltados enquanto a página mostrar «Em construção». Quando a página entrar, passam a correr sozinhos. Os rótulos que procuram (ex.: «Nome», «Categoria», «Trocar», «Vestir isto») estão no topo de cada ficheiro: se a página usar outros, ajusta-se o teste.
+- **Falhas:** captura de ecrã e trace em `tests/test-results/` (abrir o trace com `.venv/Scripts/playwright show-trace <ficheiro>.zip`).
 
 ## Evidência para o relatório
 

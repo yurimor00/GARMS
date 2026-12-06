@@ -8,40 +8,26 @@ import { useApi } from '../../api/ContextoApi.jsx';
 import { ErroApi } from '../../api/cliente.js';
 import { usePedido } from '../../api/usePedido.js';
 import { ACarregar, Botao, CabecalhoPagina, Cartao, EstadoErro, EstadoVazio } from '../../componentes';
+import {
+  CORES,
+  MAX_NOME,
+  NOMES_ESTACOES,
+  NOMES_GRUPOS,
+  alternar,
+  errosDaApi,
+  errosDosDetalhes,
+} from '../Peca/opcoesPeca.js';
 import estilos from './AdicionarPeca.module.css';
 
 /** Passos de introdução de dados (NFR-02: no máximo 4). */
 export const TOTAL_PASSOS = 3;
 const TIPOS_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
 export const MAX_FOTO = 5 * 1024 * 1024; // 5 MB, como no contrato (413 FICHEIRO_GRANDE)
-const MAX_NOME = 45;
-
 const TITULOS_PASSOS = { 1: 'Fotografia', 2: 'Detalhes', 3: 'Tempo e guardar' };
-const NOMES_ESTACOES = { primavera: 'Primavera', verao: 'Verão', outono: 'Outono', inverno: 'Inverno' };
-const NOMES_GRUPOS = { temperatura: 'Temperatura', condicao: 'Condições' };
 const MENSAGEM_ERRO = 'Ocorreu um erro inesperado. Tenta de novo.';
-
-/** Cores que a pessoa pode escolher: corNome e corCodigo do contrato (são dados da peça, não estilos da app). */
-const CORES = [
-  { nome: 'preto', rotulo: 'Preto', codigo: '#111827' },
-  { nome: 'branco', rotulo: 'Branco', codigo: '#F9FAFB' },
-  { nome: 'cinzento', rotulo: 'Cinzento', codigo: '#6B7280' },
-  { nome: 'bege', rotulo: 'Bege', codigo: '#D6C7A1' },
-  { nome: 'castanho', rotulo: 'Castanho', codigo: '#7C4A2D' },
-  { nome: 'azul-marinho', rotulo: 'Azul-marinho', codigo: '#1E3A8A' },
-  { nome: 'azul', rotulo: 'Azul', codigo: '#2563EB' },
-  { nome: 'verde', rotulo: 'Verde', codigo: '#2F5D50' },
-  { nome: 'amarelo', rotulo: 'Amarelo', codigo: '#FACC15' },
-  { nome: 'laranja', rotulo: 'Laranja', codigo: '#EA580C' },
-  { nome: 'vermelho', rotulo: 'Vermelho', codigo: '#B91C1C' },
-  { nome: 'rosa', rotulo: 'Rosa', codigo: '#F9A8D4' },
-];
 
 /** Campos de cada passo: um erro 422 leva a pessoa ao passo onde está o campo. */
 const CAMPOS_PASSO_2 = ['nome', 'idCategoria', 'cor', 'estacao'];
-
-/** Os erros da API usam corNome / corCodigo; no formulário é um só campo («cor»). */
-const campoDoFormulario = (campo) => (campo === 'corNome' || campo === 'corCodigo' ? 'cor' : campo);
 
 /** Valida a foto antes de enviar (o servidor também responde 415 / 413). */
 function erroDaFoto(ficheiro) {
@@ -49,20 +35,6 @@ function erroDaFoto(ficheiro) {
   if (ficheiro.size > MAX_FOTO) return 'A imagem tem mais de 5 MB.';
   return null;
 }
-
-/** Erros dos campos do passo 2 (os mesmos que o contrato exige, para a pessoa os ver antes de guardar). */
-function errosDosDetalhes({ nome, idCategoria, cor, estacao }) {
-  const erros = {};
-  if (!nome.trim()) erros.nome = 'Escreve o nome da peça.';
-  else if (nome.trim().length > MAX_NOME) erros.nome = `O nome tem de ter no máximo ${MAX_NOME} caracteres.`;
-  if (!idCategoria) erros.idCategoria = 'Escolhe a categoria.';
-  if (!cor) erros.cor = 'Escolhe a cor.';
-  if (!estacao.length) erros.estacao = 'Escolhe pelo menos uma estação.';
-  return erros;
-}
-
-/** Junta ou retira um valor de uma lista (caixas de seleção). */
-const alternar = (lista, valor) => (lista.includes(valor) ? lista.filter((v) => v !== valor) : [...lista, valor]);
 
 export function AdicionarPeca() {
   const api = useApi();
@@ -164,8 +136,7 @@ export function AdicionarPeca() {
     } catch (e) {
       if (e instanceof ErroApi && e.estado === 422) {
         // 422: mostra cada erro junto do seu campo e volta ao passo onde ele está
-        const novos = {};
-        for (const { campo, erro } of e.campos) novos[campoDoFormulario(campo)] = erro;
+        const novos = errosDaApi(e.campos);
         setErros(novos);
         if (Object.keys(novos).some((campo) => CAMPOS_PASSO_2.includes(campo))) setPasso(2);
         else setErroGuardar(e.message);

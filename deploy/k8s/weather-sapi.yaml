@@ -1,0 +1,148 @@
+# Weather SAPI: previsão e pesquisa de cidades (Open-Meteo), cache no Redis, publica weather.updated e consome
+# user.location.updated. Serviço interno: só ClusterIP, sem Ingress (regra 1). Não tem BD; o estado (cache e
+# locais seguidos) está no Redis, partilhado pelas réplicas, por isso as réplicas são iguais.
+apiVersion: v1
+kind: Service
+metadata:
+  name: weather-sapi
+spec:
+  type: ClusterIP
+  selector:
+    app: weather-sapi
+  ports:
+    - name: http
+      port: 3003
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: weather-sapi
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: weather-sapi
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0 # numa atualização há sempre réplicas prontas
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: weather-sapi
+    spec:
+      # Sem as variáveis <SERVICO>_PORT/_HOST que o Kubernetes injeta por cada Service (usa-se o DNS)
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # utilizador "node" da imagem
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # Acaba os pedidos em curso e fecha as ligações ao Redis e ao RabbitMQ no SIGTERM
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: weather-sapi
+          image: garms-weather-sapi # o Kustomize troca pelo endereço do GHCR (ver kustomization.yaml)
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: garms-config # LOG_LEVEL
+            - secretRef:
+                # INTERNAL_API_KEY, REDIS_URL e RABBITMQ_URL (hosts internos). Criado por deploy/k8s/secrets.mjs
+                name: garms-weather-sapi
+          ports:
+            - name: http
+              containerPort: 3003
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # Readiness: o /health não verifica o Redis nem o RabbitMQ, de propósito (decisão «Meteorologia sem
+          # cache se o Redis falhar»): sem Redis, a previsão vem do Open-Meteo na mesma
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+# Atualização da meteorologia de 30 em 30 min: um só pedido ao Service, seja qual for o número de réplicas
+# (um setInterval dentro do serviço correria uma vez por réplica e publicaria weather.updated em duplicado).
+# A Weather SAPI atualiza os locais seguidos e publica weather.updated só onde a previsão mudou.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: refresh-forecasts
+spec:
+  schedule: "*/30 * * * *"
+  timeZone: Etc/UTC
+  # Se a anterior ainda estiver a correr, a seguinte não arranca (nunca duas atualizações em paralelo)
+  concurrencyPolicy: Forbid
+  # Se o cluster esteve desligado, não recupera as execuções perdidas: corre só a próxima
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: refresh-forecasts
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100 # utilizador "curl_user" da imagem
+            runAsGroup: 101
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: refresh-forecasts
+              image: curlimages/curl:8.11.1
+              env:
+                - name: INTERNAL_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: garms-weather-sapi
+                      key: INTERNAL_API_KEY
+              # A chave vai num ficheiro de cabeçalhos lido do stdin (não aparece nos argumentos do processo).
+              # --fail: um 4xx/5xx dá erro e o Kubernetes tenta de novo (backoffLimit)
+              command: ["sh", "-c"]
+              args:
+                - >-
+                  printf 'X-Internal-Api-Key: %s\n' "$INTERNAL_API_KEY" |
+                  curl --fail --silent --show-error --max-time 200 -X POST
+                  -H @- -H "X-Correlation-Id: refresh-forecasts-$(date -u +%Y%m%dT%H%M)"
+                  http://weather-sapi:3003/api/v1/jobs/refresh-forecasts
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]

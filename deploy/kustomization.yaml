@@ -25,6 +25,7 @@ resources:
   - k8s/eapi.yaml
   - k8s/wardrobe-sapi.yaml
   - k8s/wardrobe-papi.yaml
+  - k8s/weather-sapi.yaml
   - k8s/frontend.yaml
   - k8s/ingress.yaml
   - k8s/cloudflared.yaml
@@ -44,6 +45,7 @@ configMapGenerator:
       - ACCOUNT_PAPI_URL=http://account-papi:3004/api/v1
       - WARDROBE_PAPI_URL=http://wardrobe-papi:3006/api/v1
       - WARDROBE_SAPI_URL=http://wardrobe-sapi:3002/api/v1
+      - WEATHER_SAPI_URL=http://weather-sapi:3003/api/v1
   - name: redis-config
     files:
       - redis/redis.conf
@@ -69,6 +71,9 @@ images:
     newTag: latest
   - name: garms-user-sapi
     newName: ghcr.io/yurimor00/garms-user-sapi
+    newTag: latest
+  - name: garms-weather-sapi
+    newName: ghcr.io/yurimor00/garms-weather-sapi
     newTag: latest
   - name: garms-frontend
     newName: ghcr.io/yurimor00/garms-frontend

@@ -110,6 +110,16 @@ describe('Wardrobe PAPI: peças', () => {
       expect(erro.campos).toBeUndefined();
     });
 
+    it('201 com a Peca inteira (contrato da PAPI): devolve só a PecaCriada (contrato da EAPI)', async () => {
+      const { cliente } = clienteCom(201, { ...PECA, estadoFoto: 'pendente', fotoUrl: 'https://x/y.jpg' });
+      expect(await cliente.criarPeca(7, {})).toEqual({ idPeca: 42, estadoFoto: 'pendente' });
+    });
+
+    it('201 sem estadoFoto: 503', async () => {
+      const { cliente } = clienteCom(201, { idPeca: 42 });
+      await expect(cliente.criarPeca(7, {})).rejects.toMatchObject({ estado: 503 });
+    });
+
     it('201 sem idPeca: 503', async () => {
       const { cliente } = clienteCom(201, { estadoFoto: 'pendente' });
       await expect(cliente.criarPeca(7, {})).rejects.toMatchObject({ estado: 503 });

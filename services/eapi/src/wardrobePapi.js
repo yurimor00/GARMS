@@ -91,15 +91,19 @@ export function criarClienteWardrobePapi({
       throw erroDaWardrobePapi(operacao, resposta);
     },
 
-    /** ADD-02: POST /pieces. @returns {Promise<{ idPeca: number, estadoFoto: string }>} PecaCriada */
+    /**
+     * ADD-02: POST /pieces. A Wardrobe PAPI devolve a Peca inteira; a EAPI responde só a PecaCriada
+     * (contracts/openapi.yaml, createPiece).
+     * @returns {Promise<{ idPeca: number, estadoFoto: string }>}
+     */
     async criarPeca(idUtilizador, peca) {
       const { corpo } = await pedidoPecas('POST', '/pieces', 'POST /pieces', {
         idUtilizador,
         corpo: peca,
         estadoOk: 201,
-        corpoValido: pecaValida,
+        corpoValido: (c) => pecaValida(c) && typeof c.estadoFoto === 'string',
       });
-      return corpo;
+      return { idPeca: corpo.idPeca, estadoFoto: corpo.estadoFoto };
     },
 
     /** WDB-03: GET /pieces/{idPeca}. @returns {Promise<object>} Peca (inclui usos) */

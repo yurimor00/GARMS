@@ -2,33 +2,41 @@
 // repositório (src/pecas.js, o único sítio com SQL), trocam o caminho da foto pelos URLs e respondem.
 import express from 'express';
 import { ErroApi, naoEncontrado } from '@garms/common';
+import { caminhoMiniatura } from '../fotos.js';
 import { validarFiltrosPecas, validarPecaAlterar, validarPecaCriar, validarPecaDoUtilizador } from '../validacao.js';
 
 const fotoInvalida = () => new ErroApi(404, 'FOTO_INVALIDA', 'Foto inexistente ou de outro utilizador');
 
+/** Caminho da miniatura de uma peça, ou null se ainda não houver (peças antigas com estadoFoto ≠ processada). */
+const miniaturaDe = ({ foto, estadoFoto }) => (estadoFoto === 'processada' ? caminhoMiniatura(foto) : null);
+
 /**
- * Peça do repositório → PecaResumo do contrato: sai o caminho no bucket, entra a miniaturaUrl.
- * @param {ReturnType<typeof import('../fotos.js').criarFotosProvisorias>} fotos
+ * Peças do repositório → PecaResumo do contrato: sai o caminho no bucket, entra a miniaturaUrl.
+ * Os links da página inteira são assinados num só pedido ao Supabase (NFR-03: catálogo em ≤ 2 s).
+ * @param {object[]} lista
+ * @param {ReturnType<typeof import('../fotos.js').criarFotosSupabase>} fotos
  */
-async function paraResumo({ foto, estadoFoto, ...peca }, fotos) {
-  return { ...peca, miniaturaUrl: await fotos.urlMiniatura(foto, estadoFoto) };
+async function paraResumos(lista, fotos) {
+  const links = await fotos.assinar(lista.map(miniaturaDe).filter(Boolean));
+  return lista.map(({ foto, estadoFoto, ...peca }) => {
+    const miniatura = miniaturaDe({ foto, estadoFoto });
+    return { ...peca, miniaturaUrl: (miniatura && links.get(miniatura)) || null };
+  });
 }
 
 /**
  * Peça do repositório → PecaRegisto do contrato: mantém o caminho (foto) e acrescenta os dois URLs.
- * @param {ReturnType<typeof import('../fotos.js').criarFotosProvisorias>} fotos
+ * @param {ReturnType<typeof import('../fotos.js').criarFotosSupabase>} fotos
  */
 async function paraRegisto(peca, fotos) {
-  const [fotoUrl, miniaturaUrl] = await Promise.all([
-    fotos.urlFoto(peca.foto),
-    fotos.urlMiniatura(peca.foto, peca.estadoFoto),
-  ]);
-  return { ...peca, fotoUrl, miniaturaUrl };
+  const miniatura = miniaturaDe(peca);
+  const links = await fotos.assinar([peca.foto, miniatura].filter(Boolean));
+  return { ...peca, fotoUrl: links.get(peca.foto) ?? null, miniaturaUrl: (miniatura && links.get(miniatura)) || null };
 }
 
 /**
  * @param {ReturnType<typeof import('../pecas.js').criarRepositorioPecas>} pecas
- * @param {ReturnType<typeof import('../fotos.js').criarFotosProvisorias>} fotos
+ * @param {ReturnType<typeof import('../fotos.js').criarFotosSupabase>} fotos
  */
 export function rotasPecas(pecas, fotos) {
   const router = express.Router();
@@ -37,7 +45,7 @@ export function rotasPecas(pecas, fotos) {
   router.get('/pieces', async (req, res) => {
     const { itens, total } = await pecas.listar(validarFiltrosPecas(req.query));
     res.set('X-Total-Count', String(total));
-    res.json({ items: await Promise.all(itens.map((peca) => paraResumo(peca, fotos))) });
+    res.json({ items: await paraResumos(itens, fotos) });
   });
 
   // ADD-02: grava a peça (passo 3 de 3). A foto tem de ser do próprio utilizador. 201 | 404 | 422

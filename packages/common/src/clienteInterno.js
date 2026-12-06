@@ -36,17 +36,39 @@ export function criarClienteInterno({ servico, url, chaveInterna, timeoutMs = TI
     /**
      * @param {string} metodo GET, POST, PATCH, PUT, DELETE
      * @param {string} caminho a partir do /api/v1 (ex.: '/users'); os valores variáveis já codificados
-     * @param {{ corpo?: unknown, consulta?: Record<string, string | number>, idUtilizador?: number }} [opcoes]
+     * @param {{
+     *   corpo?: unknown,
+     *   formulario?: FormData,
+     *   bruto?: { dados: Uint8Array, tipo: string },
+     *   consulta?: Record<string, string | number>,
+     *   idUtilizador?: number,
+     * }} [opcoes] o corpo vai num de três formatos (só um de cada vez):
+     *   corpo: JSON (o caso normal);
+     *   formulario: multipart/form-data (ex.: a PAPI a reenviar uma imagem à SAPI); o fetch põe o Content-Type
+     *     com o boundary;
+     *   bruto: bytes já prontos com o seu Content-Type (ex.: a EAPI a encaminhar o upload sem o abrir).
      *   idUtilizador: vai em X-User-Id (pedidos da EAPI às PAPIs em nome do utilizador autenticado)
      * @returns {Promise<{ estado: number, corpo: any, cabecalhos: Headers }>} corpo = JSON da resposta, ou null
      *   se não houver; cabecalhos = cabeçalhos da resposta (ex.: X-Total-Count das listas)
      */
-    async pedido(metodo, caminho, { corpo, consulta, idUtilizador } = {}) {
+    async pedido(metodo, caminho, { corpo, formulario, bruto, consulta, idUtilizador } = {}) {
       const consultaTexto = consulta ? `?${new URLSearchParams(consulta)}` : '';
       const cabecalhos = { Accept: 'application/json', [CABECALHO_CHAVE_INTERNA]: chaveInterna };
       const correlationId = obterCorrelationId();
       if (correlationId) cabecalhos[CABECALHO_CORRELATION_ID] = correlationId;
-      if (corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
+      if ([corpo, formulario, bruto].filter((c) => c !== undefined).length > 1) {
+        throw new Error('pedido: usar só um de corpo, formulario ou bruto');
+      }
+      let corpoEnviado;
+      if (corpo !== undefined) {
+        cabecalhos['Content-Type'] = 'application/json';
+        corpoEnviado = JSON.stringify(corpo);
+      } else if (formulario !== undefined) {
+        corpoEnviado = formulario;
+      } else if (bruto !== undefined) {
+        cabecalhos['Content-Type'] = bruto.tipo;
+        corpoEnviado = bruto.dados;
+      }
       if (idUtilizador !== undefined) {
         // Falha alto em vez de enviar um utilizador errado ou vazio (seria um bug grave de posse)
         if (!Number.isSafeInteger(idUtilizador) || idUtilizador < 1) {
@@ -60,7 +82,7 @@ export function criarClienteInterno({ servico, url, chaveInterna, timeoutMs = TI
         resposta = await fetchFn(`${base}${caminho}${consultaTexto}`, {
           method: metodo,
           headers: cabecalhos,
-          body: corpo === undefined ? undefined : JSON.stringify(corpo),
+          body: corpoEnviado,
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (erro) {

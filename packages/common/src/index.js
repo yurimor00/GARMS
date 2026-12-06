@@ -15,3 +15,12 @@ export { CABECALHO_ID_UTILIZADOR, criarClienteInterno, respostaInesperada } from
 export { rotasHealth } from './health.js';
 export { criarLigacaoRabbit, criarEnvelope, EXCHANGE_EVENTOS } from './rabbitmq.js';
 export { criarPoolMysql, lerConfigMysql } from './mysql.js';
+export {
+  CAMPO_IMAGEM,
+  FORMATOS_IMAGEM,
+  TAMANHO_MAXIMO_IMAGEM,
+  detetarFormatoImagem,
+  ficheiroGrande,
+  formatoInvalido,
+  receberImagem,
+} from './imagens.js';

@@ -2,7 +2,7 @@
 // Wardrobe PAPI falsa. A autenticação falsa põe o idUtilizador no pedido, como a verdadeira.
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { ErroApi, criarLogger, naoEncontrado, servicoIndisponivel, validacao } from '@garms/common';
+import { ErroApi, criarLogger, formatoInvalido, naoEncontrado, servicoIndisponivel, validacao } from '@garms/common';
 import { criarApp } from '../src/app.js';
 import { rotasPecas } from '../src/rotas/pecas.js';
 
@@ -33,6 +33,7 @@ function montar(metodos = {}) {
     alterarPeca: vi.fn(async () => ({ ...PECA, nome: 'Casaco de chuva' })),
     eliminarPeca: vi.fn(async () => {}),
     marcarPecaFavorita: vi.fn(async () => ({ favorita: true })),
+    enviarFoto: vi.fn(async () => ({ foto: 'pecas/7/abc.jpg', url: 'https://storage/assinado' })),
     ...metodos,
   };
   const autenticado = (req, _res, next) => {
@@ -213,5 +214,70 @@ describe('WDB-05 PUT /api/v1/pieces/{idPeca}/favourite', () => {
     const { app, wardrobePapi } = montar();
     expect((await request(app).put('/api/v1/pieces/0/favourite').send({ favorita: true })).status).toBe(404);
     expect(wardrobePapi.marcarPecaFavorita).not.toHaveBeenCalled();
+  });
+});
+
+describe('ADD-01 POST /api/v1/photos', () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 1)]);
+
+  it('201: o multipart segue sem ser aberto (bytes e Content-Type com o boundary) em nome do utilizador do token', async () => {
+    const { app, wardrobePapi } = montar();
+    const res = await request(app).post('/api/v1/photos').attach('ficheiro', JPEG, 'foto.jpg');
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ foto: 'pecas/7/abc.jpg', url: 'https://storage/assinado' });
+    const [idUtilizador, { dados, tipo }] = wardrobePapi.enviarFoto.mock.calls[0];
+    expect(idUtilizador).toBe(7);
+    expect(tipo).toMatch(/^multipart\/form-data; boundary=/);
+    // Os bytes são o multipart inteiro, com a imagem lá dentro
+    expect(dados.includes(JPEG)).toBe(true);
+    expect(dados.toString()).toContain('name="ficheiro"; filename="foto.jpg"');
+  });
+
+  it('413 FICHEIRO_GRANDE logo na EAPI acima de 5 MB (+ folga do multipart), sem chamar a PAPI', async () => {
+    const { app, wardrobePapi } = montar();
+    const res = await request(app)
+      .post('/api/v1/photos')
+      .attach('ficheiro', Buffer.concat([JPEG, Buffer.alloc(5 * 1024 * 1024 + 70 * 1024)]), 'grande.jpg');
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ codigo: 'FICHEIRO_GRANDE', mensagem: 'Ficheiro maior que 5 MB' });
+    expect(wardrobePapi.enviarFoto).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['JSON', (pedido) => pedido.send({ ficheiro: 'abc' })],
+    ['sem corpo', (pedido) => pedido],
+    ['multipart vazio', (pedido) => pedido.set('Content-Type', 'multipart/form-data; boundary=x').send('')],
+  ])('415 FORMATO_INVALIDO sem multipart (%s), sem chamar a PAPI', async (_, preparar) => {
+    const { app, wardrobePapi } = montar();
+    const res = await preparar(request(app).post('/api/v1/photos'));
+    expect(res.status).toBe(415);
+    expect(res.body).toEqual({ codigo: 'FORMATO_INVALIDO', mensagem: 'Formato não suportado' });
+    expect(wardrobePapi.enviarFoto).not.toHaveBeenCalled();
+  });
+
+  it('415 da Wardrobe PAPI (não é imagem) e 503 chegam à app no formato Erro', async () => {
+    const naoImagem = await request(montar({ enviarFoto: falha(formatoInvalido()) }).app)
+      .post('/api/v1/photos')
+      .attach('ficheiro', Buffer.from('isto é texto'), 'nota.txt');
+    expect(naoImagem.status).toBe(415);
+    expect(naoImagem.body.codigo).toBe('FORMATO_INVALIDO');
+
+    const emBaixo = await request(montar({ enviarFoto: falha(servicoIndisponivel()) }).app)
+      .post('/api/v1/photos')
+      .attach('ficheiro', JPEG, 'foto.jpg');
+    expect(emBaixo.status).toBe(503);
+  });
+
+  it('corpo que não se consegue ler (Content-Encoding desconhecido): 415, sem chamar a PAPI', async () => {
+    const { app, wardrobePapi } = montar();
+    const res = await request(app)
+      .post('/api/v1/photos')
+      .set('Content-Type', 'multipart/form-data; boundary=x')
+      .set('Content-Encoding', 'inventado')
+      .send('--x--');
+    expect(res.status).toBe(415);
+    expect(res.body.codigo).toBe('FORMATO_INVALIDO');
+    expect(wardrobePapi.enviarFoto).not.toHaveBeenCalled();
   });
 });

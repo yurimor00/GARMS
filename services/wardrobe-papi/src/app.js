@@ -10,6 +10,7 @@ import {
   tratarErros,
 } from '@garms/common';
 import { criarServicoPecas } from './pecas.js';
+import { rotasFotos } from './rotas/fotos.js';
 import { rotasPecas } from './rotas/pecas.js';
 import { rotasResumos } from './rotas/resumos.js';
 import { exigirIdUtilizador } from './validacao.js';
@@ -52,6 +53,7 @@ export function criarApp({ logger, chaveInterna, wardrobeSapi, eventos, versao }
   api.use(exigirIdUtilizador());
   // Rotas do contrato (contracts/wardrobe-papi.yaml)
   api.use(rotasResumos(wardrobeSapi));
+  api.use(rotasFotos(wardrobeSapi));
   api.use(rotasPecas(criarServicoPecas({ wardrobeSapi, eventos })));
   app.use('/api/v1', api);
 

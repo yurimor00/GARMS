@@ -87,4 +87,12 @@ describe('Wardrobe SAPI: config', () => {
     expect(() => lerConfig({ ...base, PORT: 'abc' })).toThrow(/PORT inválido/);
     expect(() => lerConfig({ ...base, LOG_LEVEL: 'verbose' })).toThrow(/LOG_LEVEL/);
   });
+
+  it('Supabase opcional: sem as duas chaves fica null (arranca sem armazenamento); bucket «fotos» por omissão', () => {
+    expect(lerConfig(base).supabase).toBeNull();
+    expect(lerConfig({ ...base, SUPABASE_URL: 'https://p.supabase.co' }).supabase).toBeNull();
+    const comChaves = { ...base, SUPABASE_URL: 'https://p.supabase.co', SUPABASE_SERVICE_KEY: 'segredo' };
+    expect(lerConfig(comChaves).supabase).toEqual({ url: 'https://p.supabase.co', chave: 'segredo', bucket: 'fotos' });
+    expect(lerConfig({ ...comChaves, SUPABASE_BUCKET: 'outro' }).supabase.bucket).toBe('outro');
+  });
 });

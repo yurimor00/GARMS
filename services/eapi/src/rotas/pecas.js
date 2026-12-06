@@ -6,11 +6,33 @@
 //
 // O que é da EAPI:
 // - idPeca que não é um inteiro positivo: 404 sem chamar ninguém (não existe nenhuma peça com esse id);
-// - o cabeçalho X-Total-Count da lista e o Location do 201.
+// - o cabeçalho X-Total-Count da lista e o Location do 201;
+// - no POST /photos, cortar logo os ficheiros acima de 5 MB (sem os abrir; ver lerMultipart).
 import express from 'express';
-import { naoEncontrado } from '@garms/common';
+import { TAMANHO_MAXIMO_IMAGEM, ficheiroGrande, formatoInvalido, naoEncontrado } from '@garms/common';
 
 const ID_VALIDO = /^[1-9]\d{0,15}$/;
+
+// Folga para o resto do multipart (boundary, cabeçalhos da parte, nome do ficheiro). Um ficheiro entre 5 MB
+// e 5 MB + folga passa daqui, mas a Wardrobe PAPI recusa-o com o mesmo 413.
+const FOLGA_MULTIPART = 64 * 1024;
+const lerCorpoBruto = express.raw({ type: 'multipart/form-data', limit: TAMANHO_MAXIMO_IMAGEM + FOLGA_MULTIPART });
+
+/**
+ * ADD-01: lê o multipart como bytes, sem o abrir (decisão «Foto passa pelas três camadas»: quem valida o
+ * formato é a Wardrobe PAPI). Corre depois da autenticação, por isso ninguém sem token envia 5 MB.
+ * Demasiado grande = 413 FICHEIRO_GRANDE (e não o PEDIDO_DEMASIADO_GRANDE genérico). Sem multipart, ou um
+ * corpo que não se consegue ler (ex.: Content-Encoding desconhecido) = 415: o contrato não tem 400 aqui e,
+ * para quem envia, é o mesmo problema (não veio uma imagem que se possa ler).
+ */
+function lerMultipart(req, res, next) {
+  lerCorpoBruto(req, res, (erro) => {
+    if (erro?.type === 'entity.too.large') return next(ficheiroGrande());
+    if (erro) return next(formatoInvalido());
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return next(formatoInvalido());
+    next();
+  });
+}
 
 /** idPeca do caminho, ou 404 se não for um inteiro positivo (NFR-05: o mesmo 404 de uma peça que não existe). */
 function idPecaDoCaminho(req) {
@@ -31,6 +53,13 @@ export function rotasPecas({ wardrobePapi }) {
     const { itens, total } = await wardrobePapi.listarPecas(req.idUtilizador, req.query);
     res.set('X-Total-Count', String(total));
     res.json({ items: itens });
+  });
+
+  // ADD-01: carregar a foto (passo 1 de 3). Vai tal como veio para a Wardrobe PAPI, com o Content-Type
+  // original (tem o boundary que separa as partes). 201 Foto | 413 | 415 | 503
+  router.post('/photos', lerMultipart, async (req, res) => {
+    const foto = await wardrobePapi.enviarFoto(req.idUtilizador, { dados: req.body, tipo: req.headers['content-type'] });
+    res.status(201).json(foto);
   });
 
   // ADD-02: guardar a peça (passo 3 de 3), com a foto do POST /photos. 201 | 404 FOTO_INVALIDA | 422 | 503

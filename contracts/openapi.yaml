@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.3
+  version: 2.0.4
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -460,7 +460,7 @@ paths:
       operationId: createPiece
       summary: Guardar a peça (passo 3 de 3)
       description: |-
-        **ADD-02** · Usa a foto carregada em POST /photos. A miniatura é gerada depois (estadoFoto = pendente).
+        **ADD-02** · Usa a foto carregada em POST /photos, que já gerou a miniatura: a peça nasce com estadoFoto = processada.
 
         **Fluxo:** EAPI → Wardrobe PAPI → Wardrobe SAPI (Peca + PecaEtiquetaMeteorologica).
 
@@ -539,7 +539,7 @@ paths:
       operationId: updatePiece
       summary: Editar a peça
       description: |-
-        **WDB-04** · Altera só os campos enviados. Trocar a foto volta a pôr estadoFoto = pendente.
+        **WDB-04** · Altera só os campos enviados. Uma foto nova (do POST /photos) fica com estadoFoto = processada.
 
         **Fluxo:** EAPI → Wardrobe PAPI → Wardrobe SAPI.
 
@@ -642,7 +642,7 @@ paths:
       operationId: uploadPhoto
       summary: Carregar a fotografia da peça (passo 1 de 3)
       description: |-
-        **ADD-01** · Ainda não cria a peça. Fotos não usadas em 24 h são apagadas.
+        **ADD-01** · Ainda não cria a peça. Fotos não usadas em 24 h serão apagadas (ainda por implementar: limitação conhecida).
 
         **Fluxo:** EAPI → Wardrobe PAPI → Wardrobe SAPI (bucket, pasta do utilizador).
 
@@ -674,7 +674,7 @@ paths:
                 codigo: FICHEIRO_GRANDE
                 mensagem: Ficheiro maior que 5 MB
         '415':
-          description: Formato não suportado
+          description: Formato não suportado, ou pedido sem ficheiro (ou que não é multipart/form-data)
           content:
             application/json:
               schema:

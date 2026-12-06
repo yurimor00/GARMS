@@ -6,8 +6,8 @@ vem mesmo do token, o X-Total-Count chega à app, o Location do 201 aponta para 
 de posse (NFR-05) e os 422 da Wardrobe PAPI passam a EAPI sem mudanças.
 
 Sem as credenciais do utilizador de teste, os testes com token são saltados; os de 401 correm sempre.
-Até ao SCRUM-120 (fotos no Supabase), a Wardrobe SAPI só confirma que a foto está na pasta do utilizador:
-por isso os testes usam um caminho inventado em pecas/{idUtilizador}/.
+Fotos (SCRUM-120): cada peça precisa de uma foto real, enviada pela própria EAPI (POST /photos, ADD-01) para o
+bucket fotos-testes. Sem SUPABASE_URL, os testes que criam peças são saltados (ver conftest.py).
 """
 
 import re
@@ -15,7 +15,16 @@ import uuid
 
 import pytest
 
-from conftest import USER_SAPI_URL, WARDROBE_PAPI_URL, validar_formato_erro
+from conftest import (
+    TAMANHO_MAXIMO_FOTO,
+    USER_SAPI_URL,
+    WARDROBE_PAPI_URL,
+    exigir_supabase,
+    ficheiro,
+    imagem_png,
+    registar_fotos,
+    validar_formato_erro,
+)
 
 CAMPOS_RESUMO = {"idPeca", "nome", "categoria", "estacao", "corNome", "corCodigo", "miniaturaUrl", "favorita"}
 CAMPOS_PECA = CAMPOS_RESUMO | {"fotoUrl", "estadoFoto", "etiquetasMeteo", "dataCriado", "usos"}
@@ -39,11 +48,27 @@ def catalogo(eapi, token_teste1) -> dict:
     return resposta.json()
 
 
-def _dados_peca(id_utilizador, catalogo, **outros):
+def _enviar_foto(eapi, token, id_utilizador, conteudo=None, **opcoes):
+    """ADD-01 pela EAPI, com o token; marca o utilizador para lhe apagar as fotos no fim."""
+    exigir_supabase()
+    registar_fotos(id_utilizador)
+    multipart = ficheiro(imagem_png() if conteudo is None else conteudo, **opcoes)
+    return eapi.post("/api/v1/photos", headers=_auth(token), multipart=multipart)
+
+
+@pytest.fixture(scope="module")
+def foto_teste1(eapi, token_teste1, id_teste1) -> str:
+    """Uma foto real do utilizador de teste 1, usada pelas peças dos testes."""
+    resposta = _enviar_foto(eapi, token_teste1, id_teste1)
+    assert resposta.status == 201, resposta.text()
+    return resposta.json()["foto"]
+
+
+def _dados_peca(foto, catalogo, **outros):
     casacos = next(c["idCategoria"] for c in catalogo["categorias"] if c["nome"] == "Casacos")
     impermeavel = next(e["idEtiquetaMeteorologica"] for e in catalogo["etiquetasMeteo"] if e["codigo"] == "impermeavel")
     return {
-        "foto": f"pecas/{id_utilizador}/{uuid.uuid4().hex[:8]}.jpg",
+        "foto": foto,
         "nome": f"Casaco EAPI {uuid.uuid4().hex[:6]}",
         "idCategoria": casacos,
         "estacao": ["inverno", "outono"],
@@ -55,9 +80,9 @@ def _dados_peca(id_utilizador, catalogo, **outros):
 
 
 @pytest.fixture
-def peca(eapi, token_teste1, id_teste1, catalogo):
+def peca(eapi, token_teste1, foto_teste1, catalogo):
     """Uma peça nova do utilizador de teste 1, eliminada no fim (a BD local não fica com lixo)."""
-    resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(id_teste1, catalogo))
+    resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(foto_teste1, catalogo))
     assert resposta.status == 201, resposta.text()
     criada = resposta.json()
     yield criada
@@ -71,6 +96,7 @@ def peca(eapi, token_teste1, id_teste1, catalogo):
     "metodo, caminho",
     [
         ("get", "/api/v1/catalog"),
+        ("post", "/api/v1/photos"),
         ("get", "/api/v1/pieces"),
         ("post", "/api/v1/pieces"),
         ("get", "/api/v1/pieces/1"),
@@ -97,19 +123,64 @@ def test_WDB02_catalogo_200(catalogo):
     assert all(e["grupo"] in ("temperatura", "condicao") for e in catalogo["etiquetasMeteo"])
 
 
+# --- ADD-01 enviar a foto ---
+
+
+def test_ADD01_enviar_foto_201_e_o_link_abre(playwright, eapi, token_teste1, id_teste1):
+    resposta = _enviar_foto(eapi, token_teste1, id_teste1, nome="casaco.png")
+    assert resposta.status == 201, resposta.text()
+    foto = resposta.json()
+    assert set(foto) == {"foto", "url"}
+    # A pasta é a do utilizador do token: a app nunca diz de quem é a foto
+    assert re.fullmatch(rf"pecas/{id_teste1}/[0-9a-f-]{{36}}\.png", foto["foto"]), foto["foto"]
+    contexto = playwright.request.new_context()
+    imagem = contexto.get(foto["url"])
+    assert imagem.status == 200
+    assert imagem.headers["content-type"] == "image/png"
+    contexto.dispose()
+
+
+@pytest.mark.parametrize(
+    "excesso",
+    [
+        pytest.param(1, id="pouco-acima-de-5MB-corta-a-PAPI"),
+        pytest.param(1024 * 1024, id="6MB-corta-logo-a-EAPI"),
+    ],
+)
+def test_ADD01_ficheiro_grande_413(eapi, token_teste1, id_teste1, excesso):
+    resposta = _enviar_foto(eapi, token_teste1, id_teste1, imagem_png() + bytes(TAMANHO_MAXIMO_FOTO + excesso))
+    assert resposta.status == 413
+    validar_formato_erro(resposta.json())
+    assert resposta.json() == {"codigo": "FICHEIRO_GRANDE", "mensagem": "Ficheiro maior que 5 MB"}
+
+
+def test_ADD01_nao_e_imagem_415(eapi, token_teste1, id_teste1):
+    resposta = _enviar_foto(eapi, token_teste1, id_teste1, b"isto e texto, nao uma foto", nome="nota.txt", tipo="text/plain")
+    assert resposta.status == 415
+    validar_formato_erro(resposta.json())
+    assert resposta.json()["codigo"] == "FORMATO_INVALIDO"
+
+
+def test_ADD01_sem_multipart_415(eapi, token_teste1):
+    resposta = eapi.post("/api/v1/photos", headers=_auth(token_teste1), data={"ficheiro": "abc"})
+    assert resposta.status == 415
+    assert resposta.json()["codigo"] == "FORMATO_INVALIDO"
+
+
 # --- ADD-02 criar ---
 
 
 def test_ADD02_criar_201_com_location(eapi, token_teste1, peca):
     assert set(peca) == {"idPeca", "estadoFoto"}
-    assert peca["estadoFoto"] == "pendente"
+    # A miniatura foi gerada no POST /photos
+    assert peca["estadoFoto"] == "processada"
     # Location aponta para a peça criada, que se consegue abrir
     resposta = eapi.get(f"/api/v1/pieces/{peca['idPeca']}", headers=_auth(token_teste1))
     assert resposta.status == 200
 
 
-def test_ADD02_location_no_cabecalho(eapi, token_teste1, id_teste1, catalogo):
-    resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(id_teste1, catalogo))
+def test_ADD02_location_no_cabecalho(eapi, token_teste1, foto_teste1, catalogo):
+    resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(foto_teste1, catalogo))
     assert resposta.status == 201, resposta.text()
     id_peca = resposta.json()["idPeca"]
     try:
@@ -119,7 +190,7 @@ def test_ADD02_location_no_cabecalho(eapi, token_teste1, id_teste1, catalogo):
 
 
 def test_ADD02_foto_de_outra_pasta_404_foto_invalida(eapi, token_teste1, id_teste1, catalogo):
-    dados = _dados_peca(id_teste1, catalogo, foto=f"pecas/{id_teste1 + 100000}/x.jpg")
+    dados = _dados_peca(f"pecas/{id_teste1 + 100000}/x.jpg", catalogo)
     resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=dados)
     assert resposta.status == 404
     validar_formato_erro(resposta.json())
@@ -183,8 +254,12 @@ def test_WDB03_peca_de_outra_pessoa_404(eapi, token_teste1, user_sapi, wardrobe_
     )
     assert outro.status == 201, outro.text()
     id_outro = outro.json()["idUtilizador"]
+    exigir_supabase()
+    registar_fotos(id_outro)
+    foto = wardrobe_papi.post(f"{WARDROBE_PAPI_URL}/photos", headers={"X-User-Id": str(id_outro)}, multipart=ficheiro(imagem_png()))
+    assert foto.status == 201, foto.text()
     criada = wardrobe_papi.post(
-        f"{WARDROBE_PAPI_URL}/pieces", headers={"X-User-Id": str(id_outro)}, data=_dados_peca(id_outro, catalogo)
+        f"{WARDROBE_PAPI_URL}/pieces", headers={"X-User-Id": str(id_outro)}, data=_dados_peca(foto.json()["foto"], catalogo)
     )
     assert criada.status == 201, criada.text()
     id_peca = criada.json()["idPeca"]
@@ -221,8 +296,8 @@ def test_WDB05_favorita_idempotente(eapi, token_teste1, peca):
     assert eapi.get(f"/api/v1/pieces/{peca['idPeca']}", headers=_auth(token_teste1)).json()["favorita"] is True
 
 
-def test_WDB06_eliminar_204_e_depois_404(eapi, token_teste1, id_teste1, catalogo):
-    criada = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(id_teste1, catalogo)).json()
+def test_WDB06_eliminar_204_e_depois_404(eapi, token_teste1, foto_teste1, catalogo):
+    criada = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(foto_teste1, catalogo)).json()
     caminho = f"/api/v1/pieces/{criada['idPeca']}"
     resposta = eapi.delete(caminho, headers=_auth(token_teste1))
     assert resposta.status == 204

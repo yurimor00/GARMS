@@ -141,6 +141,17 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
   - **O `/health` não verifica o RabbitMQ nem a Wardrobe SAPI:** se verificasse, uma falha do broker tirava todas as réplicas da PAPI do ar, o contrário da decisão anterior.
 - **Ainda por implementar:** `POST /photos` e o consumidor de `user.deleted` (apagar as fotos do bucket) passam para o SCRUM-120 (Supabase Storage); `GET /export` (PER-07) fica na história SCRUM-98; `/outfits` fica no SCRUM-123.
 
+### Fotos no Supabase Storage (SCRUM-120): wardrobe-sapi.yaml 1.0.2, wardrobe-papi.yaml 1.0.3, openapi.yaml 2.0.4
+
+- **A miniatura é gerada no upload, não depois:** o `POST /photos` da Wardrobe SAPI grava a foto e, ao lado, uma miniatura WebP de 400 px (`pecas/7/abc.jpg` → `pecas/7/abc_thumb.webp`). A peça criada (ADD-02), ou alterada com foto nova (WDB-04), fica logo com `estadoFoto = processada`. Antes, os contratos diziam que a peça nascia `pendente` e que a miniatura era uma tarefa à parte.
+  - **Porquê:** não há uma tarefa em segundo plano para manter, e a lista mostra a miniatura logo a seguir a guardar. O custo é o upload demorar mais um pouco (o sharp reduz a imagem). O valor `pendente` continua no enum, para peças antigas.
+- **A foto é gravada outra vez sem metadados:** sem EXIF (GPS), rodada pela orientação e com o lado maior até 2000 px (512 px nos avatares). Os links assinados valem 1 hora.
+- **415 também sem ficheiro:** nas três camadas, um pedido sem o campo `ficheiro`, ou que não é `multipart/form-data`, responde 415 `FORMATO_INVALIDO`. O contrato da EAPI não tem 422 neste endpoint, e para quem envia é o mesmo problema (não veio uma imagem). O formato confirma-se pelos primeiros bytes, nunca pelo nome nem pelo `Content-Type` declarado.
+- **Wardrobe SAPI, `POST /photos` e `DELETE /photos`:** ganham o 422 (`tipo` ou `idUtilizador` inválidos) e o 503 (Supabase em baixo, ou a SAPI sem `SUPABASE_URL`/`SUPABASE_SERVICE_KEY`). Sem as chaves, a SAPI arranca na mesma: as listas respondem com os links a `null` e o que precisa do bucket dá 503 (regra 7).
+- **EAPI:** corta logo acima de 5 MB + 64 KB (folga do multipart) com 413 `FICHEIRO_GRANDE`, sem abrir o ficheiro; entre 5 MB e esse limite, quem corta é a Wardrobe PAPI, com o mesmo 413. Tempos limite próprios para o upload: 20 s na EAPI → PAPI e 15 s na PAPI → SAPI.
+- **Limitação conhecida:** a limpeza das fotos não usadas em 24 h e o consumidor de `user.deleted` (que chama o `DELETE /photos`) ainda não existem. O contrato da EAPI passa a dizer que estão «por implementar»; o consumidor fica para o SCRUM-99.
+- **Testes:** o docker compose e o CI usam o bucket `fotos-testes` (`SUPABASE_BUCKET_COMPOSE`), porque o MySQL deles tem números de utilizador diferentes dos do Azure. O cluster usa o `fotos`.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

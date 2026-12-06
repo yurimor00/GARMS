@@ -6,15 +6,18 @@
 // - contadores (2 s): são secundários e o /me não deve esperar por eles. Quem decide que o /me continua
 //   sem contadores (contadores: null) é a rota, não o cliente;
 // - peças (5 s): o pedido é a própria página, por isso espera-se mais antes de desistir.
+// - fotos (20 s): o upload (ADD-01) leva até 5 MB e passa pela PAPI, pela SAPI (sharp) e pelo Supabase.
 //
 // Os 404 (NAO_ENCONTRADO, FOTO_INVALIDA) e os 422 (VALIDACAO, com campos) da Wardrobe PAPI são do
 // utilizador e passam para a app tal como vieram: o formato Erro e os códigos são os mesmos nos dois
-// contratos. Tudo o resto que o contrato não prevê (401 da chave interna, 5xx, corpo estranho) é 503.
+// contratos. No POST /photos passam também o 413 FICHEIRO_GRANDE e o 415 FORMATO_INVALIDO.
+// Tudo o resto que o contrato não prevê (401 da chave interna, 5xx, corpo estranho) é 503.
 import { ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
 
 const SERVICO = 'wardrobe-papi';
 export const TIMEOUT_CONTADORES_MS = 2000;
 export const TIMEOUT_PECAS_MS = 5000;
+export const TIMEOUT_FOTOS_MS = 20000;
 
 // Filtros do WDB-01 que a EAPI aceita (contracts/openapi.yaml, listPieces). Quem os valida é a Wardrobe PAPI.
 export const FILTROS_PECAS = ['q', 'idCategoria', 'estacao', 'corNome', 'favorita', 'page', 'size'];
@@ -22,11 +25,12 @@ export const FILTROS_PECAS = ['q', 'idCategoria', 'estacao', 'corNome', 'favorit
 const contadorValido = (valor) => Number.isSafeInteger(valor) && valor >= 0;
 const ehObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 const pecaValida = (corpo) => ehObjeto(corpo) && Number.isSafeInteger(corpo.idPeca) && corpo.idPeca >= 1;
+const fotoValida = (corpo) => typeof corpo?.foto === 'string' && typeof corpo?.url === 'string';
 
 /**
  * @param {{
  *   url: string, chaveInterna: string,
- *   timeoutContadoresMs?: number, timeoutPecasMs?: number,
+ *   timeoutContadoresMs?: number, timeoutPecasMs?: number, timeoutFotosMs?: number,
  *   fetch?: typeof fetch,
  * }} opcoes
  *   url: WARDROBE_PAPI_URL (ex.: http://wardrobe-papi:3006/api/v1)
@@ -36,10 +40,12 @@ export function criarClienteWardrobePapi({
   chaveInterna,
   timeoutContadoresMs = TIMEOUT_CONTADORES_MS,
   timeoutPecasMs = TIMEOUT_PECAS_MS,
+  timeoutFotosMs = TIMEOUT_FOTOS_MS,
   fetch,
 }) {
   const contadores = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutContadoresMs, fetch });
   const pecas = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutPecasMs, fetch });
+  const fotos = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutFotosMs, fetch });
 
   /**
    * Pedido de uma peça em nome do utilizador. Devolve a resposta se o estado for o esperado e o corpo
@@ -89,6 +95,21 @@ export function criarClienteWardrobePapi({
         return { itens: resposta.corpo.items, total };
       }
       throw erroDaWardrobePapi(operacao, resposta);
+    },
+
+    /**
+     * ADD-01: POST /photos. A EAPI não abre o ficheiro: reencaminha o multipart tal como veio do browser
+     * (bytes e Content-Type com o boundary) e quem o valida é a Wardrobe PAPI.
+     * @param {number} idUtilizador
+     * @param {{ dados: Uint8Array, tipo: string }} multipart
+     * @returns {Promise<{ foto: string, url: string }>} Foto do contrato
+     */
+    async enviarFoto(idUtilizador, multipart) {
+      const resposta = await fotos.pedido('POST', '/photos', { idUtilizador, bruto: multipart });
+      if (resposta.estado === 201 && fotoValida(resposta.corpo)) {
+        return { foto: resposta.corpo.foto, url: resposta.corpo.url };
+      }
+      throw erroDaWardrobePapi('POST /photos', resposta, [413, 415]);
     },
 
     /**
@@ -156,11 +177,12 @@ export function criarClienteWardrobePapi({
 /**
  * 404 e 422 com um Erro bem formado passam para a app (são do utilizador: peça que não existe ou não é
  * dele, foto inválida, dados inválidos). O resto é 503, com a causa para o log.
+ * @param {number[]} [estadosDoUtilizador] os estados que passam (no POST /photos: 413 e 415)
  */
-function erroDaWardrobePapi(operacao, resposta) {
+function erroDaWardrobePapi(operacao, resposta, estadosDoUtilizador = [404, 422]) {
   const { estado, corpo } = resposta;
   const erroBemFormado = typeof corpo?.codigo === 'string' && typeof corpo?.mensagem === 'string';
-  if ((estado === 404 || estado === 422) && erroBemFormado) {
+  if (estadosDoUtilizador.includes(estado) && erroBemFormado) {
     const campos = estado === 422 && Array.isArray(corpo.campos) ? corpo.campos : undefined;
     return new ErroApi(estado, corpo.codigo, corpo.mensagem, campos);
   }

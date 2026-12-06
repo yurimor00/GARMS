@@ -161,10 +161,13 @@ services:
       MYSQL_DB_PRINCIPAL: dw_principal
       # Certificado autoassinado do MySQL local: encripta mas não verifica (no Azure fica true)
       MYSQL_SSL_VERIFICAR: "false"
-      # Fotos no Supabase Storage (SCRUM-120). Opcionais aqui: o CI não tem estes segredos.
+      # Fotos no Supabase Storage (SCRUM-120). Opcionais: sem chaves, a SAPI arranca sem imagens (upload = 503).
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
-      SUPABASE_BUCKET: ${SUPABASE_BUCKET:-fotos}
+      # Bucket próprio do compose (decisão «Bucket de testes separado»): o MySQL daqui tem outros números de
+      # utilizador que o do Azure, por isso as pastas pecas/{idUtilizador}/ não podem ser as mesmas do cluster.
+      # Não usa o SUPABASE_BUCKET do .env (esse é o do cluster, fotos).
+      SUPABASE_BUCKET: ${SUPABASE_BUCKET_COMPOSE:-fotos-testes}
     ports:
       - "127.0.0.1:${WARDROBE_SAPI_PORT:-3002}:3002"
     # /health (com SELECT 1) em vez do /health/live da imagem: "healthy" só quando já fala com a BD

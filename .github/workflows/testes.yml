@@ -88,6 +88,11 @@ jobs:
       # "healthy" depois de o /health conseguir o SELECT 1, e a Account PAPI espera por ela.
       - name: Levantar Redis, RabbitMQ, EAPI, Account PAPI, Wardrobe PAPI, User SAPI, Wardrobe SAPI e MySQL
         run: $COMPOSE up -d --build --wait --wait-timeout 240 redis rabbitmq rabbitmq-init eapi account-papi wardrobe-papi user-sapi wardrobe-sapi mysql
+        # Fotos reais (SCRUM-120, decisão «CI com Supabase real») no bucket fotos-testes, o do compose por omissão
+        # (decisão «Bucket de testes separado»). As variáveis do ambiente passam por cima do ci.env no compose.
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
       - uses: actions/setup-python@v5
         with:
@@ -122,6 +127,8 @@ jobs:
           AUTH0_TEST_CLIENT_SECRET: ${{ secrets.AUTH0_TEST_CLIENT_SECRET }}
           TEST_USER1_EMAIL: teste1@garms.pt
           TEST_USER1_PASSWORD: ${{ secrets.TEST_USER1_PASSWORD }}
+          # Só para os testes saberem se há Supabase (sem ele, os testes das fotos são saltados). A chave não vai
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
 
       - name: Logs dos containers (se falhar)
         if: failure()

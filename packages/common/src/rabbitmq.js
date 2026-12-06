@@ -7,10 +7,19 @@
 //   confirma que guardou a mensagem (ou falha, se não confirmar em 5 s).
 // - O canal é criado só no primeiro evento: quem não publica (ex.: a EAPI) só usa a ligação.
 //
-// Consumir eventos (ack/nack, idempotência) entra aqui quando o primeiro consumidor for implementado.
+// Consumir (consumir(fila, tratar)):
+// - Cada serviço consumidor tem a sua fila durável (deploy/rabbitmq/definitions.json). Prefetch 10: o broker
+//   não entrega mais de 10 mensagens por confirmar a cada consumidor.
+// - Ack manual, só depois de o tratamento acabar. Se o tratamento falhar, nack com nova entrega: as filas
+//   são quorum com x-delivery-limit, por isso é o broker que conta as tentativas e, ao fim do limite,
+//   manda a mensagem para a dead-letter queue (dw.events.dlx → <fila>.dlq). Nada se perde em silêncio.
+// - Uma mensagem que nem é JSON nunca vai funcionar: vai logo para a dead-letter queue, sem tentativas.
+// - O tratamento corre com o correlationId do envelope, para os logs ligarem o evento ao pedido original.
+// - Os tratamentos têm de ser idempotentes: a mesma mensagem pode chegar duas vezes.
+// - Se a ligação cair, os consumidores voltam a ser registados quando ela volta.
 import { randomUUID } from 'node:crypto';
 import amqp from 'amqplib';
-import { obterCorrelationId } from './contexto.js';
+import { comCorrelationId, obterCorrelationId } from './contexto.js';
 
 const ESPERA_INICIAL_MS = 1000;
 const ESPERA_MAXIMA_MS = 30000;
@@ -43,6 +52,7 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
   let aFechar = false;
   let espera = ESPERA_INICIAL_MS;
   let temporizador = null;
+  const consumidores = []; // { fila, tratar, prefetch }: voltam a ser registados a cada nova ligação
 
   async function ligar() {
     if (aFechar) return;
@@ -50,6 +60,7 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
       ligacao = await amqp.connect(url, { clientProperties: { connection_name: nomeLigacao } });
       espera = ESPERA_INICIAL_MS;
       logger.info('ligado ao RabbitMQ');
+      for (const consumidor of consumidores) iniciarConsumidor(ligacao, consumidor);
 
       ligacao.on('error', (erro) => logger.warn({ erro: erro.message }, 'erro na ligação ao RabbitMQ'));
       ligacao.on('close', () => {
@@ -123,6 +134,45 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
     });
   }
 
+  /** Abre um canal próprio para a fila e entrega cada mensagem a `tratar`. */
+  async function iniciarConsumidor(ligacaoAtual, { fila, tratar, prefetch }) {
+    try {
+      const canalConsumo = await ligacaoAtual.createChannel();
+      canalConsumo.on('error', (erro) => logger.warn({ fila, erro: erro.message }, 'erro no canal de consumo'));
+      await canalConsumo.prefetch(prefetch);
+      await canalConsumo.consume(fila, (mensagem) => {
+        if (mensagem) tratarMensagem(canalConsumo, fila, tratar, mensagem);
+      });
+      logger.info({ fila }, 'a consumir eventos');
+    } catch (erro) {
+      // Ex.: a fila não existe. A ligação volta a tentar quando for reaberta.
+      logger.error({ fila, erro: erro.message }, 'não foi possível consumir a fila');
+    }
+  }
+
+  async function tratarMensagem(canalConsumo, fila, tratar, mensagem) {
+    let envelope;
+    try {
+      envelope = JSON.parse(mensagem.content.toString('utf8'));
+    } catch {
+      logger.error({ fila, messageId: mensagem.properties.messageId }, 'mensagem que não é JSON: vai para a dead-letter queue');
+      canalConsumo.nack(mensagem, false, false);
+      return;
+    }
+    const contexto = { fila, evento: envelope.type, eventId: envelope.eventId };
+    await comCorrelationId(envelope.correlationId, async () => {
+      try {
+        await tratar(envelope);
+        canalConsumo.ack(mensagem);
+        logger.debug(contexto, 'evento tratado');
+      } catch (erro) {
+        // Nova entrega: o broker conta as tentativas (x-delivery-limit) e manda para a DLQ no fim
+        logger.warn({ ...contexto, erro: erro.message }, 'evento não tratado: vai ser entregue de novo');
+        canalConsumo.nack(mensagem, false, true);
+      }
+    });
+  }
+
   ligar();
 
   return {
@@ -162,6 +212,19 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
         );
         return null;
       }
+    },
+
+    /**
+     * Consome uma fila durável (já criada na topologia). Pode ser chamado antes de a ligação existir:
+     * o consumidor começa assim que ligar, e volta a ser registado se a ligação cair.
+     * @param {string} fila ex.: weather-sapi.events
+     * @param {(envelope: object) => Promise<void>} tratar lança para pedir nova entrega
+     * @param {{ prefetch?: number }} [opcoes]
+     */
+    consumir(fila, tratar, { prefetch = 10 } = {}) {
+      const consumidor = { fila, tratar, prefetch };
+      consumidores.push(consumidor);
+      if (ligacao) iniciarConsumidor(ligacao, consumidor);
     },
 
     async fechar() {

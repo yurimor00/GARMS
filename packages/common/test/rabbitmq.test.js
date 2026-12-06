@@ -235,3 +235,123 @@ describe('publicar eventos', () => {
     await rabbit.fechar();
   });
 });
+
+describe('criarLigacaoRabbit: consumir', () => {
+  // Canal de consumo falso: guarda o callback do consume() para os testes entregarem mensagens
+  function ligacaoComCanal() {
+    const ligacao = ligacaoFalsa();
+    const canal = new EventEmitter();
+    canal.prefetch = vi.fn(async () => {});
+    canal.consume = vi.fn(async (_fila, callback) => {
+      canal.entregar = callback;
+    });
+    canal.ack = vi.fn();
+    canal.nack = vi.fn();
+    ligacao.createChannel = vi.fn(async () => canal);
+    return { ligacao, canal };
+  }
+  const mensagem = (conteudo) => ({
+    content: Buffer.from(typeof conteudo === 'string' ? conteudo : JSON.stringify(conteudo)),
+    properties: { messageId: 'm-1' },
+  });
+  const envelope = { eventId: 'e-1', type: 'user.location.updated', correlationId: 'pedido-9', data: { latitude: 1 } };
+
+  beforeEach(() => amqpFalso.connect.mockReset());
+
+  it('regista o consumidor quando liga, com prefetch 10, e faz ack depois de tratar', async () => {
+    const { ligacao, canal } = ligacaoComCanal();
+    amqpFalso.connect.mockResolvedValue(ligacao);
+    const rabbit = criarLigacaoRabbit(opcoes);
+    const tratar = vi.fn(async () => {});
+    rabbit.consumir('fila.teste', tratar); // antes de a ligação existir
+
+    await vi.waitFor(() => expect(canal.consume).toHaveBeenCalledWith('fila.teste', expect.any(Function)));
+    expect(canal.prefetch).toHaveBeenCalledWith(10);
+
+    const m = mensagem(envelope);
+    canal.entregar(m);
+    await vi.waitFor(() => expect(canal.ack).toHaveBeenCalledWith(m));
+    expect(tratar).toHaveBeenCalledWith(envelope);
+    expect(canal.nack).not.toHaveBeenCalled();
+    await rabbit.fechar();
+  });
+
+  it('o tratamento corre com o correlationId do envelope', async () => {
+    const { ligacao, canal } = ligacaoComCanal();
+    amqpFalso.connect.mockResolvedValue(ligacao);
+    const rabbit = criarLigacaoRabbit(opcoes);
+    await vi.waitFor(() => expect(rabbit.ligado()).toBe(true));
+    let visto;
+    const { obterCorrelationId } = await import('../src/contexto.js');
+    rabbit.consumir('fila.teste', async () => {
+      visto = obterCorrelationId();
+    }); // já com a ligação aberta
+    await vi.waitFor(() => expect(canal.entregar).toBeDefined());
+    canal.entregar(mensagem(envelope));
+    await vi.waitFor(() => expect(canal.ack).toHaveBeenCalled());
+    expect(visto).toBe('pedido-9');
+    await rabbit.fechar();
+  });
+
+  it('se o tratamento falhar, faz nack com nova entrega (o broker conta as tentativas)', async () => {
+    const { ligacao, canal } = ligacaoComCanal();
+    amqpFalso.connect.mockResolvedValue(ligacao);
+    const { logger, linhas } = criarLoggerEmMemoria();
+    const rabbit = criarLigacaoRabbit({ ...opcoes, logger });
+    rabbit.consumir('fila.teste', async () => {
+      throw new Error('Redis em baixo');
+    });
+    await vi.waitFor(() => expect(canal.entregar).toBeDefined());
+    const m = mensagem(envelope);
+    canal.entregar(m);
+    await vi.waitFor(() => expect(canal.nack).toHaveBeenCalledWith(m, false, true));
+    expect(canal.ack).not.toHaveBeenCalled();
+    expect(linhas.find((l) => l.erro === 'Redis em baixo')).toMatchObject({ eventId: 'e-1', fila: 'fila.teste' });
+    await rabbit.fechar();
+  });
+
+  it('uma mensagem que não é JSON vai logo para a dead-letter queue (nack sem nova entrega)', async () => {
+    const { ligacao, canal } = ligacaoComCanal();
+    amqpFalso.connect.mockResolvedValue(ligacao);
+    const rabbit = criarLigacaoRabbit(opcoes);
+    const tratar = vi.fn();
+    rabbit.consumir('fila.teste', tratar);
+    await vi.waitFor(() => expect(canal.entregar).toBeDefined());
+    const m = mensagem('isto não é json');
+    canal.entregar(m);
+    await vi.waitFor(() => expect(canal.nack).toHaveBeenCalledWith(m, false, false));
+    expect(tratar).not.toHaveBeenCalled();
+    canal.entregar(null); // o broker cancelou o consumidor: ignora
+    canal.emit('error', new Error('canal fechado'));
+    await rabbit.fechar();
+  });
+
+  it('se não conseguir consumir (ex.: a fila não existe), regista um error e não rebenta', async () => {
+    const ligacao = ligacaoFalsa();
+    ligacao.createChannel = vi.fn(async () => {
+      throw new Error('NOT_FOUND - no queue');
+    });
+    amqpFalso.connect.mockResolvedValue(ligacao);
+    const { logger, linhas } = criarLoggerEmMemoria();
+    const rabbit = criarLigacaoRabbit({ ...opcoes, logger });
+    rabbit.consumir('fila.inexistente', vi.fn());
+    await vi.waitFor(() => expect(linhas.some((l) => l.msg === 'não foi possível consumir a fila')).toBe(true));
+    await rabbit.fechar();
+  });
+
+  it('volta a registar o consumidor quando a ligação volta', async () => {
+    vi.useFakeTimers();
+    const primeira = ligacaoComCanal();
+    const segunda = ligacaoComCanal();
+    amqpFalso.connect.mockResolvedValueOnce(primeira.ligacao).mockResolvedValue(segunda.ligacao);
+    const rabbit = criarLigacaoRabbit(opcoes);
+    rabbit.consumir('fila.teste', vi.fn(async () => {}));
+    await vi.waitFor(() => expect(primeira.canal.consume).toHaveBeenCalled());
+
+    primeira.ligacao.emit('close');
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => expect(segunda.canal.consume).toHaveBeenCalledWith('fila.teste', expect.any(Function)));
+    await rabbit.fechar();
+    vi.useRealTimers();
+  });
+});

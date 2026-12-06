@@ -14,10 +14,11 @@
 //   garms-wardrobe-sapi  INTERNAL_API_KEY, MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD (BD do Azure)
 //                        Opcional: só se o .env tiver AZURE_MYSQL_HOST e AZURE_MYSQL_PW_WARDROBE_SAPI;
 //                        senão avisa e cria os outros na mesma.
-//   garms-account-papi  INTERNAL_API_KEY
-//   garms-user-sapi     INTERNAL_API_KEY, MYSQL_* (Azure, com TLS verificado)
-//   garms-cloudflared   TUNNEL_TOKEN (opcional; necessário para acesso HTTPS pelo túnel)
 //                        Mais SUPABASE_URL, SUPABASE_SERVICE_KEY e SUPABASE_BUCKET (fotos), se existirem.
+//   garms-account-papi  INTERNAL_API_KEY
+//   garms-user-sapi     INTERNAL_API_KEY, MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD (BD do Azure)
+//                        Opcional, como o da Wardrobe SAPI: AZURE_MYSQL_HOST e AZURE_MYSQL_PW_USER_SAPI.
+//   garms-cloudflared   TUNNEL_TOKEN, a partir de CLOUDFLARE_TUNNEL_TOKEN (opcional; necessário para o túnel)
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -76,6 +77,7 @@ const secrets = {
 // Serviços com BD: o cluster usa sempre o MySQL do Azure, cada serviço com o seu utilizador
 // (database/users/). As variáveis AZURE_* são só para o cluster; as MYSQL_* do .env são do npm run dev.
 const SERVICOS_COM_BD = [
+  { secret: 'garms-user-sapi', utilizador: 'garms_user_sapi', password: 'AZURE_MYSQL_PW_USER_SAPI' },
   { secret: 'garms-wardrobe-sapi', utilizador: 'garms_wardrobe_sapi', password: 'AZURE_MYSQL_PW_WARDROBE_SAPI' },
 ];
 for (const { secret, utilizador, password } of SERVICOS_COM_BD) {
@@ -105,6 +107,14 @@ for (const { secret, variaveis } of EXTERNOS) {
     console.warn(`Aviso: ${secret} sem ${emFaltaExt.join(', ')} (faltam no ${ficheiro}).`);
   }
   for (const nome of variaveis) if (env[nome]) secrets[secret][nome] = env[nome];
+}
+
+// Cloudflare Tunnel: o cloudflared lê o token de TUNNEL_TOKEN. Sem ele, o túnel não arranca
+// (o resto do cluster funciona em http://localhost).
+if (env.CLOUDFLARE_TUNNEL_TOKEN) {
+  secrets['garms-cloudflared'] = { TUNNEL_TOKEN: env.CLOUDFLARE_TUNNEL_TOKEN };
+} else {
+  console.warn(`Aviso: garms-cloudflared não criado (falta CLOUDFLARE_TUNNEL_TOKEN no ${ficheiro}).`);
 }
 
 if (simulacao) {

@@ -12,6 +12,7 @@ import {
 import { rotasCatalogo } from './rotas/catalogo.js';
 import { rotasContadores } from './rotas/contadores.js';
 import { rotasPecas } from './rotas/pecas.js';
+import { rotasConjuntos } from './rotas/conjuntos.js';
 
 export const SERVICO = 'wardrobe-sapi';
 
@@ -27,7 +28,7 @@ export const SERVICO = 'wardrobe-sapi';
  *   verificacoes?: Record<string, () => Promise<unknown>>,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, catalogo, pecas, fotos, contadores, versao, verificacoes = {} }) {
+export function criarApp({ logger, chaveInterna, catalogo, pecas, conjuntos, fotos, contadores, versao, verificacoes = {} }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -45,6 +46,7 @@ export function criarApp({ logger, chaveInterna, catalogo, pecas, fotos, contado
   // Rotas do contrato (contracts/wardrobe-sapi.yaml)
   app.use('/api/v1', rotasCatalogo(catalogo));
   app.use('/api/v1', rotasPecas(pecas, fotos));
+  app.use('/api/v1', rotasConjuntos(conjuntos, fotos));
   app.use('/api/v1', rotasContadores(contadores));
 
   app.use(rotaInexistente());

@@ -52,4 +52,4 @@ O `Dockerfile` faz o build com o Node e serve o resultado com o `nginx-unprivile
 docker build -f frontend/Dockerfile --build-arg AUTH0_SPA_CLIENT_ID=<clientId> -t garms-frontend .
 ```
 
-Na CI, o `clientId` vem da variável do repositório `AUTH0_SPA_CLIENT_ID` (Settings → Secrets and variables → Actions → Variables).
+Na CI, o `clientId` vem da variável do repositório `AUTH0_SPA_CLIENT_ID` (Settings → Secrets and variables → Actions → Variables). É obrigatório: se faltar, o build falha.

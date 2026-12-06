@@ -20,10 +20,14 @@ resources:
   - k8s/namespace.yaml
   - k8s/redis.yaml
   - k8s/rabbitmq.yaml
+  - k8s/user-sapi.yaml
+  - k8s/account-papi.yaml
   - k8s/eapi.yaml
   - k8s/wardrobe-sapi.yaml
   - k8s/wardrobe-papi.yaml
+  - k8s/frontend.yaml
   - k8s/ingress.yaml
+  - k8s/cloudflared.yaml
 
 configMapGenerator:
   # Configuração não secreta, comum aos serviços Node
@@ -36,6 +40,7 @@ configMapGenerator:
       - AUTH0_DOMAIN=login.garms.pt
       - AUTH0_AUDIENCE=https://garms.pt/api
       # Endereços internos (Services do namespace garms)
+      - USER_SAPI_URL=http://user-sapi:3001/api/v1
       - ACCOUNT_PAPI_URL=http://account-papi:3004/api/v1
       - WARDROBE_PAPI_URL=http://wardrobe-papi:3006/api/v1
       - WARDROBE_SAPI_URL=http://wardrobe-sapi:3002/api/v1
@@ -58,4 +63,13 @@ images:
     newTag: latest
   - name: garms-wardrobe-papi
     newName: ghcr.io/yurimor00/garms-wardrobe-papi
+    newTag: latest
+  - name: garms-account-papi
+    newName: ghcr.io/yurimor00/garms-account-papi
+    newTag: latest
+  - name: garms-user-sapi
+    newName: ghcr.io/yurimor00/garms-user-sapi
+    newTag: latest
+  - name: garms-frontend
+    newName: ghcr.io/yurimor00/garms-frontend
     newTag: latest

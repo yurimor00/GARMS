@@ -1,0 +1,231 @@
+"""EAPI: peças e catálogo (SCRUM-122, contracts/openapi.yaml 2.0.3, tag Peças) com um token real do Auth0.
+
+Percorre a cadeia toda: EAPI (token, Redis) → Wardrobe PAPI → Wardrobe SAPI → MySQL, e para o catálogo
+EAPI → Wardrobe SAPI. Confirma o que os testes unitários (services/eapi/test) não mostram: o utilizador
+vem mesmo do token, o X-Total-Count chega à app, o Location do 201 aponta para a peça certa, e os 404
+de posse (NFR-05) e os 422 da Wardrobe PAPI passam a EAPI sem mudanças.
+
+Sem as credenciais do utilizador de teste, os testes com token são saltados; os de 401 correm sempre.
+Até ao SCRUM-120 (fotos no Supabase), a Wardrobe SAPI só confirma que a foto está na pasta do utilizador:
+por isso os testes usam um caminho inventado em pecas/{idUtilizador}/.
+"""
+
+import re
+import uuid
+
+import pytest
+
+from conftest import USER_SAPI_URL, WARDROBE_PAPI_URL, validar_formato_erro
+
+CAMPOS_RESUMO = {"idPeca", "nome", "categoria", "estacao", "corNome", "corCodigo", "miniaturaUrl", "favorita"}
+CAMPOS_PECA = CAMPOS_RESUMO | {"fotoUrl", "estadoFoto", "etiquetasMeteo", "dataCriado", "usos"}
+
+
+def _auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(scope="module")
+def id_teste1(eapi, token_teste1) -> int:
+    resposta = eapi.get("/api/v1/me", headers=_auth(token_teste1))
+    assert resposta.status == 200, resposta.text()
+    return resposta.json()["idUtilizador"]
+
+
+@pytest.fixture(scope="module")
+def catalogo(eapi, token_teste1) -> dict:
+    resposta = eapi.get("/api/v1/catalog", headers=_auth(token_teste1))
+    assert resposta.status == 200, resposta.text()
+    return resposta.json()
+
+
+def _dados_peca(id_utilizador, catalogo, **outros):
+    casacos = next(c["idCategoria"] for c in catalogo["categorias"] if c["nome"] == "Casacos")
+    impermeavel = next(e["idEtiquetaMeteorologica"] for e in catalogo["etiquetasMeteo"] if e["codigo"] == "impermeavel")
+    return {
+        "foto": f"pecas/{id_utilizador}/{uuid.uuid4().hex[:8]}.jpg",
+        "nome": f"Casaco EAPI {uuid.uuid4().hex[:6]}",
+        "idCategoria": casacos,
+        "estacao": ["inverno", "outono"],
+        "corNome": "azul-marinho",
+        "corCodigo": "#1E3A8A",
+        "etiquetasMeteo": [impermeavel],
+        **outros,
+    }
+
+
+@pytest.fixture
+def peca(eapi, token_teste1, id_teste1, catalogo):
+    """Uma peça nova do utilizador de teste 1, eliminada no fim (a BD local não fica com lixo)."""
+    resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(id_teste1, catalogo))
+    assert resposta.status == 201, resposta.text()
+    criada = resposta.json()
+    yield criada
+    eapi.delete(f"/api/v1/pieces/{criada['idPeca']}", headers=_auth(token_teste1))
+
+
+# --- Sem token: 401 em todas as rotas (correm sempre, sem credenciais) ---
+
+
+@pytest.mark.parametrize(
+    "metodo, caminho",
+    [
+        ("get", "/api/v1/catalog"),
+        ("get", "/api/v1/pieces"),
+        ("post", "/api/v1/pieces"),
+        ("get", "/api/v1/pieces/1"),
+        ("patch", "/api/v1/pieces/1"),
+        ("delete", "/api/v1/pieces/1"),
+        ("put", "/api/v1/pieces/1/favourite"),
+    ],
+)
+def test_WDB_sem_token_401(eapi, metodo, caminho):
+    resposta = getattr(eapi, metodo)(caminho)
+    assert resposta.status == 401
+    validar_formato_erro(resposta.json())
+    assert resposta.json()["codigo"] == "NAO_AUTENTICADO"
+
+
+# --- WDB-02 catálogo ---
+
+
+def test_WDB02_catalogo_200(catalogo):
+    assert set(catalogo) == {"categorias", "estacoes", "estilos", "etiquetasMeteo"}
+    assert catalogo["estacoes"] == ["primavera", "verao", "outono", "inverno"]
+    nomes = {c["nome"] for c in catalogo["categorias"]}
+    assert {"Casacos", "Calçado"} <= nomes
+    assert all(e["grupo"] in ("temperatura", "condicao") for e in catalogo["etiquetasMeteo"])
+
+
+# --- ADD-02 criar ---
+
+
+def test_ADD02_criar_201_com_location(eapi, token_teste1, peca):
+    assert set(peca) == {"idPeca", "estadoFoto"}
+    assert peca["estadoFoto"] == "pendente"
+    # Location aponta para a peça criada, que se consegue abrir
+    resposta = eapi.get(f"/api/v1/pieces/{peca['idPeca']}", headers=_auth(token_teste1))
+    assert resposta.status == 200
+
+
+def test_ADD02_location_no_cabecalho(eapi, token_teste1, id_teste1, catalogo):
+    resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(id_teste1, catalogo))
+    assert resposta.status == 201, resposta.text()
+    id_peca = resposta.json()["idPeca"]
+    try:
+        assert resposta.headers["location"] == f"/api/v1/pieces/{id_peca}"
+    finally:
+        eapi.delete(f"/api/v1/pieces/{id_peca}", headers=_auth(token_teste1))
+
+
+def test_ADD02_foto_de_outra_pasta_404_foto_invalida(eapi, token_teste1, id_teste1, catalogo):
+    dados = _dados_peca(id_teste1, catalogo, foto=f"pecas/{id_teste1 + 100000}/x.jpg")
+    resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=dados)
+    assert resposta.status == 404
+    validar_formato_erro(resposta.json())
+    assert resposta.json()["codigo"] == "FOTO_INVALIDA"
+
+
+def test_ADD02_sem_campos_422_com_campos(eapi, token_teste1):
+    resposta = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data={})
+    assert resposta.status == 422
+    corpo = resposta.json()
+    validar_formato_erro(corpo)
+    assert corpo["codigo"] == "VALIDACAO"
+    assert {"nome", "foto", "idCategoria"} <= {c["campo"] for c in corpo["campos"]}
+
+
+# --- WDB-01 listar ---
+
+
+def test_WDB01_lista_com_x_total_count_e_filtro(eapi, token_teste1, peca):
+    detalhe = eapi.get(f"/api/v1/pieces/{peca['idPeca']}", headers=_auth(token_teste1)).json()
+    resposta = eapi.get("/api/v1/pieces", headers=_auth(token_teste1), params={"q": detalhe["nome"], "size": 5})
+    assert resposta.status == 200, resposta.text()
+    assert re.fullmatch(r"\d+", resposta.headers["x-total-count"])
+    itens = resposta.json()["items"]
+    assert [p["idPeca"] for p in itens] == [peca["idPeca"]]
+    assert set(itens[0]) == CAMPOS_RESUMO
+
+
+def test_WDB01_size_invalido_422(eapi, token_teste1):
+    resposta = eapi.get("/api/v1/pieces", headers=_auth(token_teste1), params={"size": 500})
+    assert resposta.status == 422
+    validar_formato_erro(resposta.json())
+
+
+# --- WDB-03 detalhe ---
+
+
+def test_WDB03_detalhe_200_schema_peca(eapi, token_teste1, peca):
+    resposta = eapi.get(f"/api/v1/pieces/{peca['idPeca']}", headers=_auth(token_teste1))
+    assert resposta.status == 200
+    detalhe = resposta.json()
+    assert set(detalhe) == CAMPOS_PECA
+    assert detalhe["usos"] == 0
+    assert detalhe["favorita"] is False
+
+
+@pytest.mark.parametrize("id_peca", ["abc", "0", "999999999"])
+def test_WDB03_id_invalido_ou_inexistente_404(eapi, token_teste1, id_peca):
+    resposta = eapi.get(f"/api/v1/pieces/{id_peca}", headers=_auth(token_teste1))
+    assert resposta.status == 404
+    validar_formato_erro(resposta.json())
+    assert resposta.json()["codigo"] == "NAO_ENCONTRADO"
+
+
+def test_WDB03_peca_de_outra_pessoa_404(eapi, token_teste1, user_sapi, wardrobe_papi, catalogo):
+    # NFR-05: a peça existe, mas é de outro utilizador (criado diretamente nos serviços internos)
+    aleatorio = uuid.uuid4().hex[:12]
+    outro = user_sapi.post(
+        f"{USER_SAPI_URL}/users",
+        data={"authSub": f"teste|eapi-{aleatorio}", "nome": "Outro", "email": f"eapi-{aleatorio}@teste.garms.pt"},
+    )
+    assert outro.status == 201, outro.text()
+    id_outro = outro.json()["idUtilizador"]
+    criada = wardrobe_papi.post(
+        f"{WARDROBE_PAPI_URL}/pieces", headers={"X-User-Id": str(id_outro)}, data=_dados_peca(id_outro, catalogo)
+    )
+    assert criada.status == 201, criada.text()
+    id_peca = criada.json()["idPeca"]
+
+    for metodo, extra in [("get", {}), ("patch", {"data": {"nome": "x"}}), ("delete", {})]:
+        resposta = getattr(eapi, metodo)(f"/api/v1/pieces/{id_peca}", headers=_auth(token_teste1), **extra)
+        assert resposta.status == 404, f"{metodo}: {resposta.status}"
+        assert resposta.json()["codigo"] == "NAO_ENCONTRADO"
+
+
+# --- WDB-04, WDB-05, WDB-06 ---
+
+
+def test_WDB04_editar_so_o_nome(eapi, token_teste1, peca):
+    resposta = eapi.patch(f"/api/v1/pieces/{peca['idPeca']}", headers=_auth(token_teste1), data={"nome": "Casaco de chuva"})
+    assert resposta.status == 200, resposta.text()
+    alterada = resposta.json()
+    assert alterada["nome"] == "Casaco de chuva"
+    assert alterada["estacao"] == ["outono", "inverno"]
+
+
+def test_WDB04_nome_demasiado_longo_422(eapi, token_teste1, peca):
+    resposta = eapi.patch(f"/api/v1/pieces/{peca['idPeca']}", headers=_auth(token_teste1), data={"nome": "x" * 46})
+    assert resposta.status == 422
+    assert resposta.json()["campos"] == [{"campo": "nome", "erro": "máximo 45 caracteres"}]
+
+
+def test_WDB05_favorita_idempotente(eapi, token_teste1, peca):
+    caminho = f"/api/v1/pieces/{peca['idPeca']}/favourite"
+    for _ in range(2):
+        resposta = eapi.put(caminho, headers=_auth(token_teste1), data={"favorita": True})
+        assert resposta.status == 200
+        assert resposta.json() == {"favorita": True}
+    assert eapi.get(f"/api/v1/pieces/{peca['idPeca']}", headers=_auth(token_teste1)).json()["favorita"] is True
+
+
+def test_WDB06_eliminar_204_e_depois_404(eapi, token_teste1, id_teste1, catalogo):
+    criada = eapi.post("/api/v1/pieces", headers=_auth(token_teste1), data=_dados_peca(id_teste1, catalogo)).json()
+    caminho = f"/api/v1/pieces/{criada['idPeca']}"
+    resposta = eapi.delete(caminho, headers=_auth(token_teste1))
+    assert resposta.status == 204
+    assert resposta.body() == b""
+    assert eapi.get(caminho, headers=_auth(token_teste1)).status == 404
+    assert eapi.delete(caminho, headers=_auth(token_teste1)).status == 404

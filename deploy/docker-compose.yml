@@ -32,6 +32,8 @@ services:
       # GET /me: contadores (Wardrobe PAPI GET /summary). Sem depends_on: se a Wardrobe PAPI estiver em
       # baixo, o /me responde contadores: null (regra 7)
       WARDROBE_PAPI_URL: http://wardrobe-papi:3006/api/v1
+      # GET /catalog (WDB-02): leitura direta à Wardrobe SAPI. Sem depends_on, pelo mesmo motivo
+      WARDROBE_SAPI_URL: http://wardrobe-sapi:3002/api/v1
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
     ports:
       - "127.0.0.1:${EAPI_PORT:-3000}:3000"

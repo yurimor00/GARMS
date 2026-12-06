@@ -1,22 +1,57 @@
-// Cliente da Wardrobe PAPI (contracts/wardrobe-papi.yaml 1.0.1). Por agora só o GET /summary (ACC-04):
-// os contadores de peças, conjuntos e usos do GET /me.
+// Cliente da Wardrobe PAPI (contracts/wardrobe-papi.yaml 1.0.2):
+// - GET /summary (ACC-04): os contadores do GET /me;
+// - as peças (WDB-01, WDB-03 a WDB-06, ADD-02), que a EAPI só encaminha (SCRUM-122).
 //
-// Tempo limite curto (2 s): os contadores são secundários e o /me não deve esperar por eles. Se a
-// Wardrobe PAPI falhar, este cliente lança 503 como os outros; quem decide que o /me continua sem
-// contadores (contadores: null) é a rota, não o cliente.
-import { criarClienteInterno, respostaInesperada } from '@garms/common';
+// Dois tempos limite:
+// - contadores (2 s): são secundários e o /me não deve esperar por eles. Quem decide que o /me continua
+//   sem contadores (contadores: null) é a rota, não o cliente;
+// - peças (5 s): o pedido é a própria página, por isso espera-se mais antes de desistir.
+//
+// Os 404 (NAO_ENCONTRADO, FOTO_INVALIDA) e os 422 (VALIDACAO, com campos) da Wardrobe PAPI são do
+// utilizador e passam para a app tal como vieram: o formato Erro e os códigos são os mesmos nos dois
+// contratos. Tudo o resto que o contrato não prevê (401 da chave interna, 5xx, corpo estranho) é 503.
+import { ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
 
 const SERVICO = 'wardrobe-papi';
 export const TIMEOUT_CONTADORES_MS = 2000;
+export const TIMEOUT_PECAS_MS = 5000;
+
+// Filtros do WDB-01 que a EAPI aceita (contracts/openapi.yaml, listPieces). Quem os valida é a Wardrobe PAPI.
+export const FILTROS_PECAS = ['q', 'idCategoria', 'estacao', 'corNome', 'favorita', 'page', 'size'];
 
 const contadorValido = (valor) => Number.isSafeInteger(valor) && valor >= 0;
+const ehObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+const pecaValida = (corpo) => ehObjeto(corpo) && Number.isSafeInteger(corpo.idPeca) && corpo.idPeca >= 1;
 
 /**
- * @param {{ url: string, chaveInterna: string, timeoutMs?: number, fetch?: typeof fetch }} opcoes
+ * @param {{
+ *   url: string, chaveInterna: string,
+ *   timeoutContadoresMs?: number, timeoutPecasMs?: number,
+ *   fetch?: typeof fetch,
+ * }} opcoes
  *   url: WARDROBE_PAPI_URL (ex.: http://wardrobe-papi:3006/api/v1)
  */
-export function criarClienteWardrobePapi({ url, chaveInterna, timeoutMs = TIMEOUT_CONTADORES_MS, fetch }) {
-  const cliente = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs, fetch });
+export function criarClienteWardrobePapi({
+  url,
+  chaveInterna,
+  timeoutContadoresMs = TIMEOUT_CONTADORES_MS,
+  timeoutPecasMs = TIMEOUT_PECAS_MS,
+  fetch,
+}) {
+  const contadores = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutContadoresMs, fetch });
+  const pecas = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutPecasMs, fetch });
+
+  /**
+   * Pedido de uma peça em nome do utilizador. Devolve a resposta se o estado for o esperado e o corpo
+   * passar na verificação; senão lança o erro certo (404/422 do utilizador ou 503).
+   */
+  async function pedidoPecas(metodo, caminho, operacao, { estadoOk, corpoValido = ehObjeto, ...opcoes }) {
+    const resposta = await pecas.pedido(metodo, caminho, opcoes);
+    if (resposta.estado === estadoOk && corpoValido(resposta.corpo)) return resposta;
+    throw erroDaWardrobePapi(operacao, resposta);
+  }
+
+  const caminhoPeca = (idPeca) => `/pieces/${encodeURIComponent(idPeca)}`;
 
   return {
     /**
@@ -25,12 +60,109 @@ export function criarClienteWardrobePapi({ url, chaveInterna, timeoutMs = TIMEOU
      * @returns {Promise<{ pecas: number, conjuntos: number, usos: number }>} só os três campos do contrato
      */
     async obterContadores(idUtilizador) {
-      const resposta = await cliente.pedido('GET', '/summary', { idUtilizador });
+      const resposta = await contadores.pedido('GET', '/summary', { idUtilizador });
       const { estado, corpo } = resposta;
       if (estado === 200 && [corpo?.pecas, corpo?.conjuntos, corpo?.usos].every(contadorValido)) {
         return { pecas: corpo.pecas, conjuntos: corpo.conjuntos, usos: corpo.usos };
       }
       throw respostaInesperada(SERVICO, 'GET /summary', resposta);
     },
+
+    /**
+     * WDB-01: GET /pieces. Só passam os filtros do contrato (FILTROS_PECAS); os outros são ignorados.
+     * @param {number} idUtilizador
+     * @param {Record<string, unknown>} filtros normalmente o req.query
+     * @returns {Promise<{ itens: object[], total: number }>} total = X-Total-Count da Wardrobe PAPI
+     */
+    async listarPecas(idUtilizador, filtros = {}) {
+      const consulta = {};
+      for (const nome of FILTROS_PECAS) {
+        if (filtros[nome] !== undefined) consulta[nome] = filtros[nome];
+      }
+      const operacao = 'GET /pieces';
+      const resposta = await pecas.pedido('GET', '/pieces', {
+        idUtilizador,
+        consulta: Object.keys(consulta).length ? consulta : undefined,
+      });
+      const total = Number(resposta.cabecalhos?.get('X-Total-Count') ?? NaN);
+      if (resposta.estado === 200 && Array.isArray(resposta.corpo?.items) && contadorValido(total)) {
+        return { itens: resposta.corpo.items, total };
+      }
+      throw erroDaWardrobePapi(operacao, resposta);
+    },
+
+    /**
+     * ADD-02: POST /pieces. A Wardrobe PAPI devolve a Peca inteira; a EAPI responde só a PecaCriada
+     * (contracts/openapi.yaml, createPiece).
+     * @returns {Promise<{ idPeca: number, estadoFoto: string }>}
+     */
+    async criarPeca(idUtilizador, peca) {
+      const { corpo } = await pedidoPecas('POST', '/pieces', 'POST /pieces', {
+        idUtilizador,
+        corpo: peca,
+        estadoOk: 201,
+        corpoValido: (c) => pecaValida(c) && typeof c.estadoFoto === 'string',
+      });
+      return { idPeca: corpo.idPeca, estadoFoto: corpo.estadoFoto };
+    },
+
+    /** WDB-03: GET /pieces/{idPeca}. @returns {Promise<object>} Peca (inclui usos) */
+    async obterPeca(idUtilizador, idPeca) {
+      const { corpo } = await pedidoPecas('GET', caminhoPeca(idPeca), 'GET /pieces/{idPeca}', {
+        idUtilizador,
+        estadoOk: 200,
+        corpoValido: pecaValida,
+      });
+      return corpo;
+    },
+
+    /** WDB-04: PATCH /pieces/{idPeca} (só os campos enviados). @returns {Promise<object>} Peca */
+    async alterarPeca(idUtilizador, idPeca, alteracoes) {
+      const { corpo } = await pedidoPecas('PATCH', caminhoPeca(idPeca), 'PATCH /pieces/{idPeca}', {
+        idUtilizador,
+        corpo: alteracoes,
+        estadoOk: 200,
+        corpoValido: pecaValida,
+      });
+      return corpo;
+    },
+
+    /** WDB-06: DELETE /pieces/{idPeca} (eliminação lógica). */
+    async eliminarPeca(idUtilizador, idPeca) {
+      await pedidoPecas('DELETE', caminhoPeca(idPeca), 'DELETE /pieces/{idPeca}', {
+        idUtilizador,
+        estadoOk: 204,
+        corpoValido: () => true,
+      });
+    },
+
+    /**
+     * WDB-05: PUT /pieces/{idPeca}/favourite (idempotente).
+     * @param {unknown} corpoFavorita o corpo do pedido ({ favorita }), validado pela Wardrobe PAPI
+     * @returns {Promise<{ favorita: boolean }>}
+     */
+    async marcarPecaFavorita(idUtilizador, idPeca, corpoFavorita) {
+      const { corpo } = await pedidoPecas('PUT', `${caminhoPeca(idPeca)}/favourite`, 'PUT /pieces/{idPeca}/favourite', {
+        idUtilizador,
+        corpo: corpoFavorita,
+        estadoOk: 200,
+        corpoValido: (c) => typeof c?.favorita === 'boolean',
+      });
+      return { favorita: corpo.favorita };
+    },
   };
+}
+
+/**
+ * 404 e 422 com um Erro bem formado passam para a app (são do utilizador: peça que não existe ou não é
+ * dele, foto inválida, dados inválidos). O resto é 503, com a causa para o log.
+ */
+function erroDaWardrobePapi(operacao, resposta) {
+  const { estado, corpo } = resposta;
+  const erroBemFormado = typeof corpo?.codigo === 'string' && typeof corpo?.mensagem === 'string';
+  if ((estado === 404 || estado === 422) && erroBemFormado) {
+    const campos = estado === 422 && Array.isArray(corpo.campos) ? corpo.campos : undefined;
+    return new ErroApi(estado, corpo.codigo, corpo.mensagem, campos);
+  }
+  return respostaInesperada(SERVICO, operacao, resposta);
 }

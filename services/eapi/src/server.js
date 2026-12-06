@@ -7,10 +7,14 @@ import { criarLogger, criarLigacaoRabbit } from '@garms/common';
 import { criarClienteAccountPapi } from './accountPapi.js';
 import { criarApp, SERVICO } from './app.js';
 import { validarToken } from './auth.js';
+import { criarCacheCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
+import { rotasCatalogo } from './rotas/catalogo.js';
 import { rotasMe } from './rotas/me.js';
+import { rotasPecas } from './rotas/pecas.js';
 import { criarCacheUtilizadores, resolverUtilizador } from './utilizador.js';
 import { criarClienteWardrobePapi } from './wardrobePapi.js';
+import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -42,6 +46,9 @@ const rabbit = criarLigacaoRabbit({ url: config.rabbitmqUrl, logger, nomeLigacao
 const cache = criarCacheUtilizadores(redis, { logger });
 const accountPapi = criarClienteAccountPapi({ url: config.accountPapiUrl, chaveInterna: config.chaveInterna });
 const wardrobePapi = criarClienteWardrobePapi({ url: config.wardrobePapiUrl, chaveInterna: config.chaveInterna });
+// Catálogo (WDB-02): leitura direta à Wardrobe SAPI, com 1 h de cache em memória
+const wardrobeSapi = criarClienteWardrobeSapi({ url: config.wardrobeSapiUrl, chaveInterna: config.chaveInterna });
+const catalogo = criarCacheCatalogo({ wardrobeSapi, logger });
 
 // Autenticação de todo o /api/v1: token do Auth0 → sub → idUtilizador (ACC-01)
 const autenticar = [
@@ -52,7 +59,7 @@ const autenticar = [
 const app = criarApp({
   logger,
   autenticar,
-  rotas: [rotasMe({ accountPapi, wardrobePapi, cache })],
+  rotas: [rotasMe({ accountPapi, wardrobePapi, cache }), rotasCatalogo({ catalogo }), rotasPecas({ wardrobePapi })],
   versao,
   trustProxy: config.trustProxy,
   verificacoes: {

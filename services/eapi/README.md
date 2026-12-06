@@ -8,8 +8,10 @@ Experience API: única porta pública. Valida o access token do Auth0, rate limi
 ## Estado
 
 Arranque, ligações ao Redis e ao RabbitMQ, health checks, logs, `correlationId`, erros no formato `Erro`,
-a **autenticação de todo o `/api/v1`** (token do Auth0 e ACC-01) e a primeira rota do contrato, **`GET /me`** (SCRUM-107).
-Ainda **não** tem o rate limiting nem as outras rotas (`/pieces`, `/outfits`, …).
+a **autenticação de todo o `/api/v1`** (token do Auth0 e ACC-01), **`GET /me`** (SCRUM-107), e as **peças e o catálogo**
+(SCRUM-122): `GET /catalog` e as seis rotas de `/pieces`.
+Ainda **não** tem o rate limiting, o `POST /photos` (ADD-01, à espera das fotos no Supabase, SCRUM-120) nem as outras rotas
+(`/outfits`, `/today`, …).
 
 ## `GET /api/v1/me` (ACC-01, ACC-04)
 
@@ -26,6 +28,27 @@ pedido a `wardrobe-papi` só desiste no tempo limite. Desaparece quando a Wardro
 
 **Frontend:** `contadores` pode vir a `null`. As páginas que os mostram (Hoje, SCRUM-115; Perfil, SCRUM-116) mostram «—»,
 nunca 0 (ver o `Contador` em [frontend/src/paginas/Hoje/Hoje.jsx](../../frontend/src/paginas/Hoje/Hoje.jsx)).
+
+## Peças e catálogo (SCRUM-122)
+
+| Rota | Código | Para onde vai | Respostas |
+| --- | --- | --- | --- |
+| `GET /catalog` | WDB-02 | Wardrobe SAPI `GET /catalog` (leitura direta, regra 2), com **1 h de cache em memória** | 200, 503 |
+| `GET /pieces` | WDB-01 | Wardrobe PAPI `GET /pieces` (só os filtros do contrato) | 200 com `X-Total-Count`, 422, 503 |
+| `POST /pieces` | ADD-02 | Wardrobe PAPI `POST /pieces` | 201 com `Location`, 404 `FOTO_INVALIDA`, 422, 503 |
+| `GET /pieces/{idPeca}` | WDB-03 | Wardrobe PAPI `GET /pieces/{idPeca}` (já traz os `usos`) | 200, 404, 503 |
+| `PATCH /pieces/{idPeca}` | WDB-04 | Wardrobe PAPI `PATCH /pieces/{idPeca}` | 200, 404, 422, 503 |
+| `DELETE /pieces/{idPeca}` | WDB-06 | Wardrobe PAPI `DELETE /pieces/{idPeca}` | 204, 404, 503 |
+| `PUT /pieces/{idPeca}/favourite` | WDB-05 | Wardrobe PAPI `PUT /pieces/{idPeca}/favourite` | 200, 404, 422, 503 |
+
+- **A EAPI não tem regras das peças:** valida o token, envia o utilizador em `X-User-Id` e devolve a resposta. Os filtros e
+  os corpos são validados pela Wardrobe PAPI.
+- **Erros da Wardrobe PAPI:** os 404 (`NAO_ENCONTRADO`, `FOTO_INVALIDA`) e os 422 (`VALIDACAO`, com `campos`) chegam à app
+  sem mudanças. Qualquer outro estado (401 da chave interna, 5xx, corpo estranho) é 503, com a causa no log.
+- **`idPeca` que não é um inteiro positivo:** 404 sem chamar a Wardrobe PAPI (o mesmo 404 de uma peça que não existe).
+- **Tempo limite:** 5 s nas peças (2 s só nos contadores do `/me`).
+- **Cache do catálogo:** pedidos ao mesmo tempo fazem um só pedido à Wardrobe SAPI; uma falha não fica guardada; se a
+  Wardrobe SAPI falhar depois de a cópia expirar, devolve a cópia antiga (com um `warn` no log) em vez de 503.
 
 ## Autenticação (`/api/v1`)
 
@@ -68,7 +91,8 @@ No Docker a porta fica em `127.0.0.1:3000` (`EAPI_PORT` no `.env` muda a porta p
 | `AUTH0_DOMAIN` | Sim | Domínio do login (`login.garms.pt`). O issuer dos tokens é `https://<AUTH0_DOMAIN>/` |
 | `AUTH0_AUDIENCE` | Sim | Identificador da API «GARMS EAPI» no Auth0 (`https://garms.pt/api`) |
 | `ACCOUNT_PAPI_URL` | Sim | Account PAPI, para o ACC-01 e o `GET /me` (`http://account-papi:3004/api/v1` no compose e no cluster) |
-| `WARDROBE_PAPI_URL` | Sim | Wardrobe PAPI, para os contadores do `GET /me` (`http://wardrobe-papi:3006/api/v1`). Obrigatória mesmo antes de a Wardrobe PAPI existir |
+| `WARDROBE_PAPI_URL` | Sim | Wardrobe PAPI: contadores do `GET /me` e peças (`http://wardrobe-papi:3006/api/v1`) |
+| `WARDROBE_SAPI_URL` | Sim | Wardrobe SAPI, só para o `GET /catalog` (`http://wardrobe-sapi:3002/api/v1`) |
 | `INTERNAL_API_KEY` | Sim | Chave enviada em `X-Internal-Api-Key` aos serviços internos (segredo) |
 | `PORT` | Não (3000) | Porta onde a EAPI escuta. **Não** usar `EAPI_PORT`: o Kubernetes injeta essa variável (`tcp://IP:porta`) para o Service `eapi` |
 | `LOG_LEVEL` | Não (`info`) | `error`, `warn`, `info` ou `debug` |
@@ -96,8 +120,12 @@ src/
   auth.js     validação do access token do Auth0
   utilizador.js  ACC-01: sub → idUtilizador (cache no Redis + Account PAPI)
   accountPapi.js cliente da Account PAPI (POST /accounts, GET /accounts/{id})
-  wardrobePapi.js cliente da Wardrobe PAPI (GET /summary, tempo limite de 2 s)
+  wardrobePapi.js cliente da Wardrobe PAPI (GET /summary com 2 s; peças com 5 s)
+  wardrobeSapi.js cliente da Wardrobe SAPI (GET /catalog)
+  catalogo.js    cache do catálogo em memória (1 h)
   rotas/me.js    GET /me: agrega a conta e os contadores
+  rotas/pecas.js     WDB-01, WDB-03 a WDB-06, ADD-02
+  rotas/catalogo.js  WDB-02
 test/         Vitest + supertest (auth.helpers.js: chaves e JWKS de teste)
 Dockerfile    build a partir da raiz do repositório
 ```

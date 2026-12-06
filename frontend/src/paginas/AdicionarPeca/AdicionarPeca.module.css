@@ -1,0 +1,205 @@
+/* Adicionar peça (F3, SCRUM-113): 3 passos, mobile primeiro. Cores só dos tokens (as amostras de cor são dados da peça). */
+
+/* Indicador «Passo X de 3» */
+.progresso {
+  margin-bottom: var(--espaco-4);
+  color: var(--cor-texto-secundario);
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+}
+
+.barra {
+  height: 6px;
+  margin-top: var(--espaco-2);
+  border-radius: 999px;
+  background: var(--cor-areia);
+  overflow: hidden;
+}
+
+.barra span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cor-primaria);
+  transition: width 0.2s;
+}
+
+.passo section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+.passo h2 {
+  font-size: var(--texto-base);
+  font-weight: var(--peso-forte);
+}
+
+.ajuda {
+  color: var(--cor-texto-secundario);
+  font-size: var(--texto-pequeno);
+}
+
+/* Passo 1: fotografia */
+.foto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border: 1px dashed var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-fundo);
+  overflow: hidden;
+}
+
+.foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.semFoto {
+  color: var(--cor-texto-suave);
+}
+
+/* O <input type="file"> fica escondido: a etiqueta tem o aspeto de botão */
+.ficheiro {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--espaco-6);
+  border: 1px solid var(--cor-borda);
+  border-radius: 999px;
+  background: var(--cor-superficie);
+  font-weight: var(--peso-forte);
+  cursor: pointer;
+}
+
+.ficheiro:hover,
+.ficheiro:focus-within {
+  border-color: var(--cor-primaria);
+}
+
+/* Passo 2: formulário */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-1);
+}
+
+.campo label,
+.grupo legend {
+  font-weight: var(--peso-forte);
+}
+
+.entrada {
+  min-height: 44px; /* área de toque mínima no mobile */
+  padding: 0 var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+}
+
+.entrada[aria-invalid='true'] {
+  border-color: var(--cor-erro);
+}
+
+.grupo {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.grupo legend {
+  margin-bottom: var(--espaco-2);
+  padding: 0;
+}
+
+.cores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espaco-2);
+}
+
+.cor,
+.opcao {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  min-height: 44px;
+  padding: 0 var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  cursor: pointer;
+}
+
+.cor:has(input:checked),
+.opcao:has(input:checked) {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria-suave);
+}
+
+.amostra {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 50%;
+}
+
+.opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}
+
+.erroCampo {
+  color: var(--cor-erro);
+  font-size: var(--texto-pequeno);
+}
+
+/* Botões */
+.acoes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+}
+
+.navegacao {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+  margin-top: var(--espaco-2);
+}
+
+.sucesso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+@media (min-width: 900px) {
+  .passo,
+  .sucesso,
+  .progresso {
+    max-width: 640px;
+  }
+
+  .cores {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .acoes {
+    flex-direction: row;
+    justify-content: center;
+  }
+
+  /* No desktop não há câmara: fica só «Escolher da galeria» */
+  .soMobile {
+    display: none;
+  }
+}

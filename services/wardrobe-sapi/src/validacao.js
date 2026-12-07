@@ -255,8 +255,6 @@ export function validarFiltrosPecas(query) {
 
 // --- Conjuntos (ConjuntoCriarRegisto / ConjuntoAlterarRegisto / filtros OTF-01) ---------------------
 
-const TAMANHO_PAGINA_CONJUNTOS = { omissao: 15, maximo: 100 };
-
 function validarListaPecasConjunto(valor, campos) {
   const valida =
     Array.isArray(valor) &&
@@ -305,88 +303,4 @@ export function validarConjuntoCriar(corpo) {
 
   if (campos.length) throw validacao(campos);
   return conjunto;
-}
-
-/** PATCH /outfits/{idConjunto} (ConjuntoAlterarRegisto): só os campos enviados, pelo menos um. */
-export function validarConjuntoAlterar(corpo) {
-  const dados = objetoDoCorpo(corpo);
-  const campos = [];
-  const alteracoes = {};
-
-  if (dados.nome !== undefined) {
-    alteracoes.nome = textoDoCorpo(dados.nome, 'nome', 45, campos);
-  }
-  if (dados.codigoEstilo !== undefined) {
-    if (dados.codigoEstilo === null) {
-      alteracoes.codigoEstilo = null;
-    } else if (typeof dados.codigoEstilo === 'string' && ESTILOS.includes(dados.codigoEstilo)) {
-      alteracoes.codigoEstilo = dados.codigoEstilo;
-    } else {
-      campos.push({ campo: 'codigoEstilo', erro: `tem de ser um de: ${ESTILOS.join(', ')}` });
-    }
-  }
-  if (dados.pecas !== undefined) {
-    alteracoes.pecas = validarListaPecasConjunto(dados.pecas, campos);
-  }
-  if (dados.conjuntoFavorito !== undefined) {
-    if (typeof dados.conjuntoFavorito !== 'boolean') {
-      campos.push({ campo: 'conjuntoFavorito', erro: 'tem de ser true ou false' });
-    } else {
-      alteracoes.conjuntoFavorito = dados.conjuntoFavorito;
-    }
-  }
-
-  if (!campos.length && !Object.keys(alteracoes).length) {
-    campos.push({ campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' });
-  }
-
-  if (campos.length) throw validacao(campos);
-  return alteracoes;
-}
-
-/** Rotas /outfits/{idConjunto}: o id do conjunto (caminho) e o dono (query). */
-export function validarConjuntoDoUtilizador(params, query) {
-  const campos = [];
-  const idConjunto = inteiroPositivo(params.idConjunto, 'idConjunto', campos);
-  const idUtilizador = inteiroPositivo(query.idUtilizador, 'idUtilizador', campos);
-  if (campos.length) throw validacao(campos);
-  return { idConjunto, idUtilizador };
-}
-
-/** GET /outfits: idUtilizador, filtros opcionais e paginação (default size 15). */
-export function validarFiltrosConjuntos(query) {
-  const campos = [];
-  const filtros = {
-    idUtilizador: inteiroPositivo(query.idUtilizador, 'idUtilizador', campos),
-  };
-
-  if (query.codigoEstilo !== undefined) {
-    if (ESTILOS.includes(query.codigoEstilo)) filtros.codigoEstilo = query.codigoEstilo;
-    else campos.push({ campo: 'codigoEstilo', erro: `tem de ser um de: ${ESTILOS.join(', ')}` });
-  }
-
-  if (query.conjuntoFavorito !== undefined) {
-    if (query.conjuntoFavorito === 'true' || query.conjuntoFavorito === 'false') {
-      filtros.conjuntoFavorito = query.conjuntoFavorito === 'true';
-    } else {
-      campos.push({ campo: 'conjuntoFavorito', erro: 'tem de ser true ou false' });
-    }
-  }
-
-  filtros.page = 1;
-  if (query.page !== undefined) {
-    filtros.page = inteiroPositivo(query.page, 'page', campos);
-  }
-
-  filtros.size = TAMANHO_PAGINA_CONJUNTOS.omissao;
-  if (query.size !== undefined) {
-    const size = inteiroPositivo(query.size, 'size', campos);
-    if (size !== undefined && size > TAMANHO_PAGINA_CONJUNTOS.maximo) {
-      campos.push({ campo: 'size', erro: `máximo ${TAMANHO_PAGINA_CONJUNTOS.maximo}` });
-    }
-    filtros.size = size;
-  }
-
-  if (campos.length) throw validacao(campos);
-  return filtros;
 }

@@ -31,31 +31,40 @@ def formulario(pagina_vazia: Page) -> Page:
 
 
 def escolher_foto(page: Page, nome: str, tipo: str, conteudo: bytes) -> None:
-    page.locator("input[type='file']").set_input_files({"name": nome, "mimeType": tipo, "buffer": conteudo})
+    # A página tem dois campos: câmara (com capture) e galeria. O teste usa o da galeria.
+    page.locator("input[type='file']:not([capture])").set_input_files({"name": nome, "mimeType": tipo, "buffer": conteudo})
+
+
+def passar_ao_passo_2(page: Page) -> None:
+    continuar = page.get_by_role("button", name="Continuar")
+    expect(continuar).to_be_enabled()
+    continuar.click()
+    expect(page.get_by_label("Nome")).to_be_visible()
 
 
 def test_ADD02_adicionar_peca_em_3_passos(formulario: Page):
     page = formulario
     nome = f"E2E {uuid.uuid4().hex[:6]}"
 
-    # Passo 1: foto (ADD-01)
+    # Passo 1: foto (ADD-01). O «Continuar» só fica ativo depois de a foto chegar ao bucket
     escolher_foto(page, "camisola.png", "image/png", PNG_1PX)
-    expect(page.get_by_role("img", name=re.compile("pré-visualização|foto", re.I)).first).to_be_visible()
-    continuar = page.get_by_role("button", name="Continuar")
-    if continuar.count():
-        continuar.click()
+    expect(page.get_by_role("img", name=re.compile("fotografia da peça", re.I))).to_be_visible()
+    passar_ao_passo_2(page)
 
-    # Passo 2: formulário
+    # Passo 2: detalhes (nome, categoria, cor, estação)
     page.get_by_label("Nome").fill(nome)
     page.get_by_label("Categoria").select_option(label="Partes de cima")
+    page.get_by_label("Azul", exact=True).check()
     page.get_by_label("Primavera").check()
-    page.get_by_label("Cor").first.fill("Azul")
+    page.get_by_role("button", name="Continuar").click()
 
-    # Passo 3: guardar (ADD-02)
-    page.get_by_role("button", name=re.compile("^(Guardar|Adicionar)")).click()
+    # Passo 3: etiquetas (opcionais) e guardar (ADD-02)
+    page.get_by_role("button", name="Guardar peça").click()
 
-    # A peça nova aparece (detalhe ou guarda-roupa), com o nome dado
-    expect(page).to_have_url(re.compile(rf"^{re.escape(APP_URL)}/(pieces/\d+|wardrobe)"))
+    # Ecrã de sucesso e, a partir dele, o detalhe da peça nova
+    expect(page.get_by_role("status")).to_contain_text(nome)
+    page.get_by_role("link", name="Ver a peça").click()
+    expect(page).to_have_url(re.compile(rf"^{re.escape(APP_URL)}/pieces/\d+$"))
     expect(page.get_by_text(nome).first).to_be_visible()
 
 
@@ -68,10 +77,8 @@ def test_ADD01_ficheiro_que_nao_e_imagem_e_recusado(formulario: Page):
 def test_ADD02_nome_obrigatorio(formulario: Page):
     page = formulario
     escolher_foto(page, "camisola.png", "image/png", PNG_1PX)
-    continuar = page.get_by_role("button", name="Continuar")
-    if continuar.count():
-        continuar.click()
-    page.get_by_role("button", name=re.compile("^(Guardar|Adicionar)")).click()
-    # Fica no formulário e diz o que falta
+    passar_ao_passo_2(page)
+    # Sem nome, o passo 2 não deixa continuar e diz o que falta
+    page.get_by_role("button", name="Continuar").click()
     expect(page).to_have_url(f"{APP_URL}/pieces/new")
-    expect(page.get_by_text(re.compile("obrigatório", re.I)).first).to_be_visible()
+    expect(page.get_by_text("Escreve o nome da peça.")).to_be_visible()

@@ -212,3 +212,58 @@ export function exigirIdUtilizador() {
     next();
   };
 }
+
+export const ESTILOS_CONJUNTO = Object.freeze([
+  'casual',
+  'formal',
+  'desportivo',
+  'elegante',
+  'streetwear',
+  'classico',
+]);
+
+function validarListaPecasConjunto(valor, campos) {
+  const valida =
+    Array.isArray(valor) &&
+    valor.length >= 2 &&
+    valor.every((id) => Number.isSafeInteger(id) && id >= 1) &&
+    new Set(valor).size === valor.length;
+  if (!valida) {
+    campos.push({
+      campo: 'pecas',
+      erro: 'lista de pelo menos 2 inteiros maiores ou iguais a 1, sem repetidos',
+    });
+    return undefined;
+  }
+  return [...valor];
+}
+
+/** POST /outfits (OTF-03): nome + pecas + codigoEstilo opcional. idUtilizador no corpo é ignorado. */
+export function validarConjuntoCriar(corpo) {
+  const dados = objetoDoCorpo(corpo);
+  const campos = [];
+  const conjunto = {};
+
+  if (dados.nome === undefined) {
+    campos.push({ campo: 'nome', erro: 'obrigatório' });
+  } else {
+    conjunto.nome = textoDoCorpo(dados.nome, 'nome', 45, campos);
+  }
+
+  if (dados.codigoEstilo !== undefined && dados.codigoEstilo !== null) {
+    if (typeof dados.codigoEstilo === 'string' && ESTILOS_CONJUNTO.includes(dados.codigoEstilo)) {
+      conjunto.codigoEstilo = dados.codigoEstilo;
+    } else {
+      campos.push({ campo: 'codigoEstilo', erro: `tem de ser um de: ${ESTILOS_CONJUNTO.join(', ')}` });
+    }
+  }
+
+  if (dados.pecas === undefined) {
+    campos.push({ campo: 'pecas', erro: 'obrigatório' });
+  } else {
+    conjunto.pecas = validarListaPecasConjunto(dados.pecas, campos);
+  }
+
+  if (campos.length) throw validacao(campos);
+  return conjunto;
+}

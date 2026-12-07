@@ -4,8 +4,9 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { criarLogger, validacao } from '@garms/common';
 import { criarApp } from '../src/app.js';
-import { criarFotosProvisorias } from '../src/fotos.js';
+import { criarFotosSemArmazenamento } from '../src/fotos.js';
 import { criarRepositorioPecas } from '../src/pecas.js';
+import { criarFotosFalsas } from './ajuda/fotosFalsas.js';
 
 const logger = criarLogger({ servico: 'wardrobe-sapi', nivel: 'silent' });
 const CHAVE = 'chave-de-teste';
@@ -107,23 +108,12 @@ describe('Wardrobe SAPI: repositório das peças, listar (WDB-01)', () => {
   });
 });
 
-describe('Wardrobe SAPI: fotos provisórias (até ao SCRUM-120)', () => {
-  it('urlFoto devolve um link no domínio reservado .invalid, com o caminho codificado', async () => {
-    const fotos = criarFotosProvisorias();
-    expect(await fotos.urlFoto('pecas/7/foto com espaço.jpg')).toBe('https://fotos.invalid/pecas/7/foto%20com%20espa%C3%A7o.jpg');
-  });
-
-  it('ainda não há miniaturas: miniaturaUrl = null', async () => {
-    expect(await criarFotosProvisorias().urlMiniatura('pecas/7/42.jpg', 'processada')).toBeNull();
-  });
-});
-
 describe('GET /pieces (WDB-01)', () => {
-  function montar(repo = {}) {
+  function montar(repo = {}, fotos = criarFotosFalsas()) {
     const pecas = { listar: vi.fn(async () => ({ itens: [CASACO], total: 31 })), ...repo };
-    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosProvisorias() });
+    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos });
     const pedir = (caminho) => request(app).get(`/api/v1${caminho}`).set('X-Internal-Api-Key', CHAVE);
-    return { pecas, pedir };
+    return { pecas, fotos, pedir };
   }
 
   it('200 com { items } no formato PecaResumo e o total em X-Total-Count', async () => {
@@ -147,6 +137,29 @@ describe('GET /pieces (WDB-01)', () => {
       ],
     });
     expect(pecas.listar).toHaveBeenCalledWith({ idUtilizador: 7, favorita: true, page: 2, size: 10 });
+  });
+
+  it('miniaturaUrl só nas peças processadas, com a página inteira assinada num só pedido (NFR-03)', async () => {
+    const processada = (idPeca) => ({ ...CASACO, idPeca, foto: `pecas/7/${idPeca}.jpg`, estadoFoto: 'processada' });
+    const itens = [processada(1), CASACO, processada(2)];
+    const { pedir, fotos } = montar({ listar: vi.fn(async () => ({ itens, total: 3 })) });
+    const res = await pedir('/pieces?idUtilizador=7');
+
+    expect(res.body.items.map((p) => p.miniaturaUrl)).toEqual([
+      'https://fotos.test/pecas/7/1_thumb.webp',
+      null, // estadoFoto pendente: ainda sem miniatura
+      'https://fotos.test/pecas/7/2_thumb.webp',
+    ]);
+    expect(fotos.assinar).toHaveBeenCalledTimes(1);
+    expect(fotos.assinar).toHaveBeenCalledWith(['pecas/7/1_thumb.webp', 'pecas/7/2_thumb.webp']);
+  });
+
+  it('miniatura que o Supabase não assinou (ficheiro em falta): miniaturaUrl null', async () => {
+    const fotos = criarFotosFalsas({ assinar: vi.fn(async (caminhos) => new Map(caminhos.map((c) => [c, null]))) });
+    const itens = [{ ...CASACO, estadoFoto: 'processada' }];
+    const res = await montar({ listar: vi.fn(async () => ({ itens, total: 1 })) }, fotos).pedir('/pieces?idUtilizador=7');
+    expect(res.status).toBe(200);
+    expect(res.body.items[0].miniaturaUrl).toBeNull();
   });
 
   it('o caminho no bucket e o estadoFoto não saem na resposta', async () => {
@@ -227,7 +240,7 @@ describe('Wardrobe SAPI: repositório das peças, obter (WDB-03)', () => {
 describe('GET /pieces/{idPeca} (WDB-03)', () => {
   function montar(obter) {
     const pecas = { obter: vi.fn(obter) };
-    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosProvisorias() });
+    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosFalsas() });
     const pedir = (caminho) => request(app).get(`/api/v1${caminho}`).set('X-Internal-Api-Key', CHAVE);
     return { pecas, pedir };
   }
@@ -252,10 +265,18 @@ describe('GET /pieces/{idPeca} (WDB-03)', () => {
       dataCriado: '2026-11-02T18:20:00.000Z',
       eliminadaData: null,
       usos: 5,
-      fotoUrl: 'https://fotos.invalid/pecas/7/42.jpg',
+      fotoUrl: 'https://fotos.test/pecas/7/42.jpg',
       miniaturaUrl: null,
     });
     expect(pecas.obter).toHaveBeenCalledWith(7, 42);
+  });
+
+  it('peça processada: fotoUrl e miniaturaUrl (WebP ao lado da foto)', async () => {
+    const res = await montar(async () => ({ ...CASACO_DETALHE, estadoFoto: 'processada' })).pedir('/pieces/42?idUtilizador=7');
+    expect(res.body).toMatchObject({
+      fotoUrl: 'https://fotos.test/pecas/7/42.jpg',
+      miniaturaUrl: 'https://fotos.test/pecas/7/42_thumb.webp',
+    });
   });
 
   it('404 NAO_ENCONTRADO se a peça for de outra pessoa ou não existir (NFR-05)', async () => {
@@ -270,26 +291,6 @@ describe('GET /pieces/{idPeca} (WDB-03)', () => {
     expect(res.status).toBe(422);
     expect(res.body.campos.map((c) => c.campo)).toEqual(['idPeca', 'idUtilizador']);
     expect(pecas.obter).not.toHaveBeenCalled();
-  });
-});
-
-describe('Wardrobe SAPI: fotos provisórias, fotoDoUtilizador', () => {
-  const fotos = criarFotosProvisorias();
-
-  it('aceita uma foto na pasta do próprio utilizador', async () => {
-    expect(await fotos.fotoDoUtilizador('pecas/7/2b1f0c.jpg', 7)).toBe(true);
-  });
-
-  it.each([
-    'pecas/8/2b1f0c.jpg', // pasta de outra pessoa
-    'pecas/77/2b1f0c.jpg', // 77 começa por 7, mas não é a pasta 7
-    'pecas/7/../8/x.jpg', // tentativa de sair da pasta
-    'pecas/7/sub/x.jpg', // subpastas
-    'pecas/7/.escondido',
-    'pecas/7/',
-    'perfil/7/x.jpg',
-  ])('recusa %s', async (caminho) => {
-    expect(await fotos.fotoDoUtilizador(caminho, 7)).toBe(false);
   });
 });
 
@@ -369,7 +370,7 @@ describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
     expect(sqlCategoria).toBe('SELECT idCategoria FROM Categoria WHERE idCategoria = ?');
     expect(paramsCategoria).toEqual([3]);
     expect(sqlPeca).toBe(
-      'INSERT INTO Peca (idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      "INSERT INTO Peca (idUtilizador, idCategoria, nome, foto, estadoFoto, corNome, corCodigo, estacao) VALUES (?, ?, ?, ?, 'processada', ?, ?, ?)",
     );
     expect(paramsPeca).toEqual([7, 3, 'Casaco impermeável', 'pecas/7/2b1f0c.jpg', 'azul-marinho', '#1E3A8A', 'outono,inverno']);
     expect(sqlEtiquetas).toMatch(/VALUES \(\?, \?\), \(\?, \?\)$/);
@@ -417,11 +418,11 @@ describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
 });
 
 describe('POST /pieces (ADD-02)', () => {
-  function montar(criar = async () => ({ ...CASACO_DETALHE, usos: 0 })) {
+  function montar(criar = async () => ({ ...CASACO_DETALHE, usos: 0 }), fotos = criarFotosFalsas()) {
     const pecas = { criar: vi.fn(criar) };
-    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosProvisorias() });
+    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos });
     const enviar = (corpo) => request(app).post('/api/v1/pieces').set('X-Internal-Api-Key', CHAVE).send(corpo);
-    return { pecas, enviar, app };
+    return { pecas, fotos, enviar, app };
   }
 
   it('201 com a PecaRegisto da peça criada', async () => {
@@ -433,7 +434,7 @@ describe('POST /pieces (ADD-02)', () => {
       idPeca: 42,
       idUtilizador: 7,
       foto: 'pecas/7/42.jpg',
-      fotoUrl: 'https://fotos.invalid/pecas/7/42.jpg',
+      fotoUrl: 'https://fotos.test/pecas/7/42.jpg',
       miniaturaUrl: null,
       usos: 0,
     });
@@ -445,6 +446,23 @@ describe('POST /pieces (ADD-02)', () => {
     const res = await enviar({ ...DADOS_CRIAR, foto: 'pecas/8/2b1f0c.jpg' });
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ codigo: 'FOTO_INVALIDA', mensagem: 'Foto inexistente ou de outro utilizador' });
+    expect(pecas.criar).not.toHaveBeenCalled();
+  });
+
+  it('404 FOTO_INVALIDA se a foto não existir no bucket, sem gravar nada', async () => {
+    const { enviar, pecas, fotos } = montar(undefined, criarFotosFalsas({ fotoDoUtilizador: vi.fn(async () => false) }));
+    const res = await enviar(DADOS_CRIAR);
+    expect(res.status).toBe(404);
+    expect(res.body.codigo).toBe('FOTO_INVALIDA');
+    expect(fotos.fotoDoUtilizador).toHaveBeenCalledWith('pecas/7/2b1f0c.jpg', 7);
+    expect(pecas.criar).not.toHaveBeenCalled();
+  });
+
+  it('503 SERVICO_INDISPONIVEL sem Supabase configurado, sem gravar nada', async () => {
+    const { enviar, pecas } = montar(undefined, criarFotosSemArmazenamento());
+    const res = await enviar(DADOS_CRIAR);
+    expect(res.status).toBe(503);
+    expect(res.body.codigo).toBe('SERVICO_INDISPONIVEL');
     expect(pecas.criar).not.toHaveBeenCalled();
   });
 
@@ -515,7 +533,7 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
     expect(ligacao.release).toHaveBeenCalled();
   });
 
-  it('todas as colunas: estações como texto do SET, favorita 1/0, foto nova volta a pendente', async () => {
+  it('todas as colunas: estações como texto do SET, favorita 1/0, foto nova fica processada', async () => {
     const ligacao = ligacaoFalsa([POSSE_OK, CATEGORIA_OK, [{ affectedRows: 1 }]]);
     const eliminada = new Date('2026-11-18T12:00:00Z');
     await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, {
@@ -535,7 +553,7 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
       'UPDATE Peca SET nome = ?, idCategoria = ?, corNome = ?, corCodigo = ?, eliminadaData = ?, estacao = ?, ' +
         'favorita = ?, foto = ?, estadoFoto = ? WHERE idPeca = ? AND idUtilizador = ?',
     );
-    expect(params).toEqual(['Casaco', 3, 'preto', '#000000', eliminada, 'outono,inverno', 1, 'pecas/7/9a7e11.jpg', 'pendente', 42, 7]);
+    expect(params).toEqual(['Casaco', 3, 'preto', '#000000', eliminada, 'outono,inverno', 1, 'pecas/7/9a7e11.jpg', 'processada', 42, 7]);
   });
 
   it('WDB-06 com null: volta a pôr a peça no catálogo (eliminadaData = NULL)', async () => {
@@ -595,7 +613,7 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
 describe('PATCH /pieces/{idPeca} (WDB-04, WDB-05, WDB-06)', () => {
   function montar(alterar = async () => CASACO_DETALHE) {
     const pecas = { alterar: vi.fn(alterar) };
-    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosProvisorias() });
+    const app = criarApp({ logger, chaveInterna: CHAVE, pecas, fotos: criarFotosFalsas() });
     const enviar = (caminho, corpo) =>
       request(app).patch(`/api/v1${caminho}`).set('X-Internal-Api-Key', CHAVE).send(corpo);
     return { pecas, enviar };
@@ -605,7 +623,7 @@ describe('PATCH /pieces/{idPeca} (WDB-04, WDB-05, WDB-06)', () => {
     const { enviar, pecas } = montar();
     const res = await enviar('/pieces/42?idUtilizador=7', { nome: 'Casaco de chuva' });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ idPeca: 42, fotoUrl: 'https://fotos.invalid/pecas/7/42.jpg', miniaturaUrl: null });
+    expect(res.body).toMatchObject({ idPeca: 42, fotoUrl: 'https://fotos.test/pecas/7/42.jpg', miniaturaUrl: null });
     expect(pecas.alterar).toHaveBeenCalledWith(7, 42, { nome: 'Casaco de chuva' });
   });
 

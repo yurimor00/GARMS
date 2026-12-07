@@ -7,7 +7,7 @@ import { criarApp, SERVICO } from './app.js';
 import { criarRepositorioCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
 import { criarRepositorioContadores } from './contadores.js';
-import { criarFotosProvisorias } from './fotos.js';
+import { criarFotosSemArmazenamento, criarFotosSupabase } from './fotos.js';
 import { criarRepositorioPecas } from './pecas.js';
 import { criarRepositorioConjuntos } from './conjuntos.js';
 
@@ -22,6 +22,16 @@ logger.info(
   'pool do MySQL criado',
 );
 
+// Regra 6: só a Wardrobe SAPI fala com o bucket. Sem chaves, arranca sem armazenamento (upload = 503).
+let fotos;
+if (config.supabase) {
+  fotos = criarFotosSupabase(config.supabase);
+  logger.info({ bucket: config.supabase.bucket }, 'fotos no Supabase Storage');
+} else {
+  fotos = criarFotosSemArmazenamento();
+  logger.warn('sem SUPABASE_URL/SUPABASE_SERVICE_KEY: as peças ficam sem imagens e o envio de fotos responde 503');
+}
+
 const app = criarApp({
   logger,
   versao,
@@ -30,7 +40,7 @@ const app = criarApp({
   pecas: criarRepositorioPecas(mysql.pool),
   conjuntos: criarRepositorioConjuntos(mysql.pool),
   // Provisório até ao SCRUM-120 (Supabase Storage)
-  fotos: criarFotosProvisorias(),
+  fotos,
   contadores: criarRepositorioContadores(mysql.pool),
   verificacoes: { mysql: () => mysql.verificar() },
 });

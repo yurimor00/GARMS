@@ -19,6 +19,7 @@ npm run verificar:recursos
 - **Projeto:** `garms` (ref `vjfyozifaqqhnkpjffwy`), região `eu-west-3` (Paris), plano gratuito. `SUPABASE_URL=https://vjfyozifaqqhnkpjffwy.supabase.co`.
 - **Base de dados do projeto:** todo o projeto Supabase traz um Postgres. Não o usamos. A BD do GARMS é o MySQL no Azure; do Supabase só usamos o Storage.
 - **Bucket `fotos`:** privado, limite de 5 MB por ficheiro, só `image/jpeg`, `image/png` e `image/webp`. Os limites estão no próprio bucket, além da validação 413/415 na Wardrobe SAPI.
+- **Bucket `fotos-testes`:** igual ao `fotos`, para o docker compose e o CI (`SUPABASE_BUCKET_COMPOSE`, por omissão `fotos-testes`). O MySQL do compose tem números de utilizador diferentes dos do Azure; com um só bucket, as pastas `pecas/{idUtilizador}/` dos testes misturavam-se com as reais, e o `DELETE /photos` dos testes podia apagá-las. O cluster usa o `fotos` (`SUPABASE_BUCKET`).
 - **Pastas:** `pecas/{idUtilizador}/…` e `avatares/…`. A BD guarda só o caminho; as respostas devolvem links assinados e temporários.
 - **Sem policies (RLS):** nenhum utilizador do Supabase (`anon`, `authenticated`) consegue ler ou escrever. Só a chave secreta, que vive apenas na Wardrobe SAPI, passa por cima do RLS.
 - **Chave secreta:** no dashboard, Project Settings → API Keys → *Secret keys* → criar `garms-wardrobe-sapi` (começa por `sb_secret_`) e pô-la em `SUPABASE_SERVICE_KEY`. Se for exposta, apaga-se e cria-se outra no mesmo sítio.

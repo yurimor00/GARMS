@@ -153,3 +153,118 @@
     display: none;
   }
 }
+
+/* Pesquisa e filtros (F7, SCRUM-117). Mobile: painel que abre e fecha; desktop: sempre à vista */
+.filtros {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  margin-bottom: var(--espaco-6);
+}
+
+.pesquisa {
+  display: flex;
+  gap: var(--espaco-2);
+}
+
+.pesquisa input {
+  flex: 1;
+  min-width: 0;
+}
+
+.campoFiltro {
+  min-height: 44px; /* área de toque mínima no mobile */
+  padding: 0 var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+}
+
+.botaoFiltros {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: 999px;
+  background: var(--cor-superficie);
+  font-weight: var(--peso-forte);
+  cursor: pointer;
+}
+
+.botaoFiltros[aria-expanded='true'] {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria-suave);
+}
+
+.painel {
+  display: none;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  padding: var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+}
+
+.painelAberto {
+  display: flex;
+}
+
+.filtro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-1);
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+}
+
+.filtro select {
+  font-weight: var(--peso-normal);
+}
+
+.soFavoritas {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.avisoFiltros {
+  color: var(--cor-texto-secundario);
+  font-size: var(--texto-pequeno);
+}
+
+.ligacao {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cor-primaria);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (min-width: 900px) {
+  .botaoFiltros {
+    display: none;
+  }
+
+  /* No desktop os filtros ficam numa linha, por baixo da pesquisa */
+  .painel {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: flex-end;
+    gap: var(--espaco-4);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .filtro {
+    min-width: 10rem;
+  }
+
+  .pesquisa {
+    max-width: 32rem;
+  }
+}

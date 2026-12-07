@@ -8,6 +8,9 @@ eliminadas, e que os eventos chegam mesmo ao exchange dw.events com o envelope e
 Eventos: o módulo cria uma fila temporária ligada ao dw.events (routing key wardrobe.#) pela API de
 gestão do RabbitMQ, lê dela as mensagens e apaga-a no fim. Cada teste usa um utilizador novo (criado
 pela User SAPI) e procura só os eventos desse utilizador.
+
+Fotos (SCRUM-120): cada peça precisa de uma foto real, enviada pela própria PAPI (POST /photos) para o bucket
+fotos-testes. Sem SUPABASE_URL, os testes que criam peças são saltados (ver conftest.py).
 """
 
 import json
@@ -16,9 +19,20 @@ import uuid
 
 import pytest
 
-from conftest import USER_SAPI_URL, WARDROBE_PAPI_URL, WARDROBE_SAPI_URL, validar_formato_erro
+from conftest import (
+    TAMANHO_MAXIMO_FOTO,
+    USER_SAPI_URL,
+    WARDROBE_PAPI_URL,
+    WARDROBE_SAPI_URL,
+    exigir_supabase,
+    ficheiro,
+    imagem_png,
+    registar_fotos,
+    validar_formato_erro,
+)
 
 PIECES = f"{WARDROBE_PAPI_URL}/pieces"
+PHOTOS = f"{WARDROBE_PAPI_URL}/photos"
 RAIZ = WARDROBE_PAPI_URL.removesuffix("/api/v1")
 CAMPOS_RESUMO = {"idPeca", "nome", "categoria", "estacao", "corNome", "corCodigo", "miniaturaUrl", "favorita"}
 CAMPOS_PECA = CAMPOS_RESUMO | {"fotoUrl", "estadoFoto", "etiquetasMeteo", "dataCriado", "usos"}
@@ -55,9 +69,35 @@ def id_etiqueta(catalogo, codigo):
     return next(e["idEtiquetaMeteorologica"] for e in catalogo["etiquetasMeteo"] if e["codigo"] == codigo)
 
 
+_ligacao = {}  # o wardrobe_papi do módulo, para os ajudantes das fotos
+_fotos_por_utilizador: dict[int, str] = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _ligar_fotos(wardrobe_papi):
+    _ligacao["papi"] = wardrobe_papi
+
+
+def enviar_foto(id_utilizador, conteudo=None, **opcoes):
+    """ADD-01 na PAPI, em nome do X-User-Id; marca o utilizador para limpar as fotos no fim."""
+    exigir_supabase()
+    registar_fotos(id_utilizador)
+    multipart = ficheiro(imagem_png() if conteudo is None else conteudo, **opcoes)
+    return _ligacao["papi"].post(PHOTOS, headers=cabecalhos(id_utilizador), multipart=multipart)
+
+
+def foto_de(id_utilizador):
+    """Uma foto real do utilizador, reaproveitada pelas peças dele (menos envios ao Supabase)."""
+    if id_utilizador not in _fotos_por_utilizador:
+        resposta = enviar_foto(id_utilizador)
+        assert resposta.status == 201, resposta.text()
+        _fotos_por_utilizador[id_utilizador] = resposta.json()["foto"]
+    return _fotos_por_utilizador[id_utilizador]
+
+
 def dados_peca(id_utilizador, catalogo, **outros):
     return {
-        "foto": f"pecas/{id_utilizador}/{uuid.uuid4().hex[:8]}.jpg",
+        "foto": outros.pop("foto", None) or foto_de(id_utilizador),
         "nome": "Casaco impermeável",
         "idCategoria": id_categoria(catalogo, "Casacos"),
         "estacao": ["inverno", "outono"],
@@ -137,6 +177,38 @@ def test_WARDROBEPAPI_sem_x_user_id_422(wardrobe_papi):
     assert corpo["campos"] == [{"campo": "X-User-Id", "erro": "tem de ser um inteiro maior ou igual a 1"}]
 
 
+# --- Fotos (ADD-01) -------------------------------------------------------------------------------
+
+
+def test_ADD01_enviar_foto_201_na_pasta_do_x_user_id(dono):
+    resposta = enviar_foto(dono)
+    assert resposta.status == 201, resposta.text()
+    corpo = resposta.json()
+    assert set(corpo) == {"foto", "url"}
+    assert corpo["foto"].startswith(f"pecas/{dono}/")
+    assert corpo["foto"].endswith(".png")
+
+
+def test_ADD01_ficheiro_grande_413(dono):
+    resposta = enviar_foto(dono, imagem_png() + bytes(TAMANHO_MAXIMO_FOTO))
+    assert resposta.status == 413
+    validar_formato_erro(resposta.json())
+    assert resposta.json()["codigo"] == "FICHEIRO_GRANDE"
+
+
+def test_ADD01_nao_e_imagem_415(dono):
+    resposta = enviar_foto(dono, b"isto e texto, nao uma foto", nome="nota.txt", tipo="text/plain")
+    assert resposta.status == 415
+    validar_formato_erro(resposta.json())
+    assert resposta.json()["codigo"] == "FORMATO_INVALIDO"
+
+
+def test_ADD01_sem_x_user_id_422(wardrobe_papi):
+    resposta = wardrobe_papi.post(PHOTOS, multipart=ficheiro(imagem_png()))
+    assert resposta.status == 422
+    assert resposta.json()["campos"][0]["campo"] == "X-User-Id"
+
+
 # --- Resumos (ACC-04, PER-04) ---------------------------------------------------------------------
 
 
@@ -185,7 +257,8 @@ def test_ADD02_criar_201_com_peca_do_contrato_e_evento_criada(wardrobe_papi, eve
 
 def test_ADD02_foto_de_outro_utilizador_404_e_categoria_inexistente_422(wardrobe_papi, user_sapi, dono, catalogo):
     outro = criar_utilizador(user_sapi)
-    foto = wardrobe_papi.post(PIECES, headers=cabecalhos(dono), data=dados_peca(dono, catalogo, foto=f"pecas/{outro}/x.jpg"))
+    # Foto que existe mesmo no bucket, mas na pasta de outra pessoa (NFR-05)
+    foto = wardrobe_papi.post(PIECES, headers=cabecalhos(dono), data=dados_peca(dono, catalogo, foto=foto_de(outro)))
     assert foto.status == 404
     assert foto.json()["codigo"] == "FOTO_INVALIDA"
 

@@ -9,7 +9,9 @@ Utilizadores: cada módulo cria dois utilizadores novos pela User SAPI (a Peca t
 para Utilizador), por isso os testes não chocam com outros dados. As linhas ficam na BD até existir
 DELETE /users/{id} (SCRUM-99); na CI a BD é apagada no fim (docker compose down -v).
 
-As fotos ainda são provisórias (SCRUM-120): fotoUrl no domínio .invalid e miniaturaUrl = null.
+Fotos (SCRUM-120): reais, no bucket fotos-testes do Supabase. Cada peça precisa de uma foto enviada antes
+(POST /photos); por isso os testes que criam peças só correm com SUPABASE_URL (ver conftest.py). No fim da
+sessão, as fotos destes utilizadores são apagadas (DELETE /photos).
 """
 
 import re
@@ -17,9 +19,19 @@ import uuid
 
 import pytest
 
-from conftest import USER_SAPI_URL, WARDROBE_SAPI_URL, validar_formato_erro
+from conftest import (
+    TAMANHO_MAXIMO_FOTO,
+    USER_SAPI_URL,
+    WARDROBE_SAPI_URL,
+    exigir_supabase,
+    ficheiro,
+    imagem_png,
+    registar_fotos,
+    validar_formato_erro,
+)
 
 PIECES = f"{WARDROBE_SAPI_URL}/pieces"
+PHOTOS = f"{WARDROBE_SAPI_URL}/photos"
 RAIZ = WARDROBE_SAPI_URL.removesuffix("/api/v1")
 UTC_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
 
@@ -73,10 +85,52 @@ def id_etiqueta(catalogo: dict, codigo: str) -> int:
     return next(e["idEtiquetaMeteorologica"] for e in catalogo["etiquetasMeteo"] if e["codigo"] == codigo)
 
 
+# --- Fotos ----------------------------------------------------------------------------------------
+
+_ligacao = {}  # o wardrobe_sapi do módulo, para os ajudantes das fotos
+_fotos_por_utilizador: dict[int, str] = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _ligar_fotos(wardrobe_sapi):
+    _ligacao["sapi"] = wardrobe_sapi
+
+
+def enviar_foto(id_utilizador: int, conteudo: bytes | None = None, **opcoes):
+    """ADD-01 na SAPI: POST /photos?idUtilizador=…; marca o utilizador para limpar as fotos no fim."""
+    exigir_supabase()
+    registar_fotos(id_utilizador)
+    multipart = ficheiro(imagem_png() if conteudo is None else conteudo, **opcoes)
+    return _ligacao["sapi"].post(PHOTOS, params={"idUtilizador": id_utilizador}, multipart=multipart)
+
+
+def foto_nova(id_utilizador: int) -> str:
+    """Caminho de uma foto acabada de enviar (pecas/{id}/{uuid}.png)."""
+    resposta = enviar_foto(id_utilizador)
+    assert resposta.status == 201, resposta.text()
+    return resposta.json()["foto"]
+
+
+def foto_de(id_utilizador: int) -> str:
+    """Uma foto real do utilizador, reaproveitada pelas peças dele (menos envios ao Supabase)."""
+    if id_utilizador not in _fotos_por_utilizador:
+        _fotos_por_utilizador[id_utilizador] = foto_nova(id_utilizador)
+    return _fotos_por_utilizador[id_utilizador]
+
+
+def abrir_link(playwright, url: str):
+    """GET a um link assinado, sem cabeçalhos nenhuns (como o browser): devolve (estado, Content-Type)."""
+    contexto = playwright.request.new_context()
+    resposta = contexto.get(url)
+    resultado = (resposta.status, resposta.headers.get("content-type"))
+    contexto.dispose()
+    return resultado
+
+
 def dados_peca(id_utilizador: int, catalogo: dict, **outros) -> dict:
     return {
         "idUtilizador": id_utilizador,
-        "foto": f"pecas/{id_utilizador}/{uuid.uuid4().hex[:8]}.jpg",
+        "foto": outros.pop("foto", None) or foto_de(id_utilizador),
         "nome": "Casaco impermeável",
         "idCategoria": id_categoria(catalogo, "Casacos"),
         "estacao": ["inverno", "outono"],
@@ -91,6 +145,11 @@ def criar_peca(wardrobe_sapi, id_utilizador: int, catalogo: dict, **outros) -> d
     resposta = wardrobe_sapi.post(PIECES, data=dados_peca(id_utilizador, catalogo, **outros))
     assert resposta.status == 201, resposta.text()
     return resposta.json()
+
+
+def sem_links(peca: dict) -> dict:
+    """A peça sem os links assinados, que trazem a hora em que foram gerados."""
+    return {k: v for k, v in peca.items() if k not in ("fotoUrl", "miniaturaUrl")}
 
 
 def listar(wardrobe_sapi, id_utilizador: int, **filtros):
@@ -132,6 +191,67 @@ def test_WDB02_catalogo_com_os_seeds(catalogo):
 # --- Criar e obter (ADD-02, WDB-03) -------------------------------------------------------------
 
 
+# --- Fotos (ADD-01, PER-08) ---------------------------------------------------------------------
+
+
+def test_ADD01_enviar_foto_201_com_caminho_e_link_assinado(playwright, dono):
+    resposta = enviar_foto(dono, nome="qualquer-nome.jpg")
+    assert resposta.status == 201, resposta.text()
+    corpo = resposta.json()
+    assert set(corpo) == {"foto", "url"}
+    # Nome aleatório na pasta do utilizador; a extensão vem do formato detetado (PNG), não do nome enviado
+    assert re.fullmatch(rf"pecas/{dono}/[0-9a-f-]{{36}}\.png", corpo["foto"]), corpo["foto"]
+    assert "/storage/v1/object/sign/fotos-testes/" in corpo["url"]
+    # O link assinado abre sem chave nenhuma (é o que o browser faz)
+    assert abrir_link(playwright, corpo["url"]) == (200, "image/png")
+
+
+def test_ADD01_ficheiro_grande_413(dono):
+    grande = imagem_png() + bytes(TAMANHO_MAXIMO_FOTO)
+    resposta = enviar_foto(dono, grande)
+    assert resposta.status == 413
+    validar_formato_erro(resposta.json())
+    assert resposta.json()["codigo"] == "FICHEIRO_GRANDE"
+
+
+@pytest.mark.parametrize(
+    "conteudo,nome,tipo",
+    [
+        (b"isto e um ficheiro de texto, nao uma foto", "nota.txt", "text/plain"),
+        # Diz que é PNG (nome e Content-Type), mas os bytes não são: conta o que vem nos primeiros bytes
+        (b"GIF89a" + bytes(64), "falso.png", "image/png"),
+    ],
+)
+def test_ADD01_nao_e_imagem_415(dono, conteudo, nome, tipo):
+    resposta = enviar_foto(dono, conteudo, nome=nome, tipo=tipo)
+    assert resposta.status == 415
+    validar_formato_erro(resposta.json())
+    assert resposta.json()["codigo"] == "FORMATO_INVALIDO"
+
+
+def test_ADD01_sem_ficheiro_415(wardrobe_sapi, dono):
+    resposta = wardrobe_sapi.post(PHOTOS, params={"idUtilizador": dono}, multipart={"nome": "casaco"})
+    assert resposta.status == 415
+    assert resposta.json()["codigo"] == "FORMATO_INVALIDO"
+
+
+def test_ADD01_tipo_invalido_422(wardrobe_sapi, dono):
+    resposta = wardrobe_sapi.post(PHOTOS, params={"idUtilizador": dono, "tipo": "capa"}, multipart=ficheiro(imagem_png()))
+    assert resposta.status == 422
+    assert resposta.json()["campos"] == [{"campo": "tipo", "erro": "um de: peca, avatar"}]
+
+
+def test_PER08_apagar_fotos_204_e_a_foto_deixa_de_servir(wardrobe_sapi, user_sapi, catalogo):
+    id_utilizador = criar_utilizador(user_sapi)
+    foto = foto_nova(id_utilizador)
+    apagar = wardrobe_sapi.delete(PHOTOS, params={"idUtilizador": id_utilizador})
+    assert apagar.status == 204
+    # A foto já não está no bucket: criar uma peça com ela dá 404
+    resposta = wardrobe_sapi.post(PIECES, data=dados_peca(id_utilizador, catalogo, foto=foto))
+    assert resposta.status == 404
+    assert resposta.json()["codigo"] == "FOTO_INVALIDA"
+
+
 def test_ADD02_criar_peca_201_com_peca_registo(wardrobe_sapi, dono, catalogo):
     dados = dados_peca(dono, catalogo)
     resposta = wardrobe_sapi.post(PIECES, data=dados)
@@ -147,20 +267,35 @@ def test_ADD02_criar_peca_201_com_peca_registo(wardrobe_sapi, dono, catalogo):
     assert peca["corCodigo"] == "#1E3A8A"
     assert sorted(e["codigo"] for e in peca["etiquetasMeteo"]) == ["frio", "impermeavel"]
     assert peca["favorita"] is False
-    assert peca["estadoFoto"] == "pendente"
+    # A miniatura foi gerada no POST /photos (decisão «Miniatura gerada no upload»)
+    assert peca["estadoFoto"] == "processada"
     assert peca["eliminadaData"] is None
     assert peca["usos"] == 0
     assert UTC_ISO.match(peca["dataCriado"]), peca["dataCriado"]
-    # Fotos provisórias até ao SCRUM-120
-    assert peca["fotoUrl"].startswith("https://fotos.invalid/")
-    assert peca["miniaturaUrl"] is None
+
+
+def test_ADD02_links_assinados_da_foto_e_da_miniatura_abrem(playwright, wardrobe_sapi, dono, catalogo):
+    peca = criar_peca(wardrobe_sapi, dono, catalogo)
+    assert abrir_link(playwright, peca["fotoUrl"]) == (200, "image/png")
+    assert abrir_link(playwright, peca["miniaturaUrl"]) == (200, "image/webp")
+    # A lista usa a mesma miniatura
+    [resumo] = [p for p in listar(wardrobe_sapi, dono, size=100).json()["items"] if p["idPeca"] == peca["idPeca"]]
+    assert abrir_link(playwright, resumo["miniaturaUrl"]) == (200, "image/webp")
+
+
+def test_ADD02_foto_que_nao_existe_no_bucket_404_FOTO_INVALIDA(wardrobe_sapi, dono, catalogo):
+    # Na pasta certa, mas nunca enviada
+    resposta = wardrobe_sapi.post(PIECES, data=dados_peca(dono, catalogo, foto=f"pecas/{dono}/{uuid.uuid4()}.jpg"))
+    assert resposta.status == 404
+    assert resposta.json()["codigo"] == "FOTO_INVALIDA"
 
 
 def test_WDB03_obter_devolve_o_mesmo_que_o_post(wardrobe_sapi, dono, catalogo):
     criada = criar_peca(wardrobe_sapi, dono, catalogo)
     resposta = wardrobe_sapi.get(f"{PIECES}/{criada['idPeca']}", params={"idUtilizador": dono})
     assert resposta.status == 200
-    assert resposta.json() == criada
+    # Os links assinados mudam a cada pedido (o token tem a hora); o resto tem de ser igual
+    assert sem_links(resposta.json()) == sem_links(criada)
 
 
 def test_ADD02_sem_etiquetas(wardrobe_sapi, dono, catalogo):
@@ -169,7 +304,8 @@ def test_ADD02_sem_etiquetas(wardrobe_sapi, dono, catalogo):
 
 
 def test_ADD02_foto_de_outro_utilizador_404_FOTO_INVALIDA(wardrobe_sapi, dono, outro, catalogo):
-    resposta = wardrobe_sapi.post(PIECES, data=dados_peca(dono, catalogo, foto=f"pecas/{outro}/roubada.jpg"))
+    # A foto existe mesmo no bucket, mas é da pasta de outra pessoa (NFR-05)
+    resposta = wardrobe_sapi.post(PIECES, data=dados_peca(dono, catalogo, foto=foto_de(outro)))
     assert resposta.status == 404
     corpo = resposta.json()
     validar_formato_erro(corpo)
@@ -311,13 +447,24 @@ def test_WDB04_editar_so_os_campos_enviados_e_trocar_etiquetas(wardrobe_sapi, do
     }
 
 
-def test_WDB04_foto_nova_volta_a_pendente(wardrobe_sapi, dono, catalogo):
+def test_WDB04_foto_nova_fica_processada_com_a_miniatura_nova(wardrobe_sapi, dono, catalogo):
     peca = criar_peca(wardrobe_sapi, dono, catalogo)
-    nova = f"pecas/{dono}/nova.jpg"
+    nova = foto_nova(dono)
     resposta = wardrobe_sapi.patch(f"{PIECES}/{peca['idPeca']}", params={"idUtilizador": dono}, data={"foto": nova})
     assert resposta.status == 200
-    assert resposta.json()["foto"] == nova
-    assert resposta.json()["estadoFoto"] == "pendente"
+    alterada = resposta.json()
+    assert alterada["foto"] == nova
+    assert alterada["estadoFoto"] == "processada"
+    assert nova.removesuffix(".png") + "_thumb.webp" in alterada["miniaturaUrl"]
+
+
+def test_WDB04_foto_nova_que_nao_existe_404_sem_alterar(wardrobe_sapi, dono, catalogo):
+    peca = criar_peca(wardrobe_sapi, dono, catalogo)
+    url = f"{PIECES}/{peca['idPeca']}"
+    resposta = wardrobe_sapi.patch(url, params={"idUtilizador": dono}, data={"foto": f"pecas/{dono}/inexistente.jpg"})
+    assert resposta.status == 404
+    assert resposta.json()["codigo"] == "FOTO_INVALIDA"
+    assert wardrobe_sapi.get(url, params={"idUtilizador": dono}).json()["foto"] == peca["foto"]
 
 
 def test_WDB05_marcar_favorita_e_filtrar(wardrobe_sapi, user_sapi, catalogo):
@@ -362,7 +509,7 @@ def test_WDB04_categoria_ou_etiqueta_inexistente_422_sem_alterar_nada(wardrobe_s
     assert etiqueta.json()["campos"] == [{"campo": "etiquetasMeteo", "erro": "etiqueta meteorológica inexistente"}]
 
     # As transações foram desfeitas: o nome e as etiquetas continuam os de antes
-    assert wardrobe_sapi.get(url, params={"idUtilizador": dono}).json() == peca
+    assert sem_links(wardrobe_sapi.get(url, params={"idUtilizador": dono}).json()) == sem_links(peca)
 
 
 def test_WDB04_corpo_vazio_422(wardrobe_sapi, dono, catalogo):

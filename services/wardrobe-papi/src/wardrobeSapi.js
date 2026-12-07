@@ -6,16 +6,28 @@
 // já validou, resposta sem o formato esperado) → 503 SERVICO_INDISPONIVEL, com o detalhe no log.
 // Exceção: o 422 por categoria ou etiqueta INEXISTENTE é um erro do utilizador (a PAPI só valida o
 // formato; a existência é a SAPI que confirma), por isso passa tal como veio.
-import { ErroApi, criarClienteInterno, respostaInesperada, validacao } from '@garms/common';
+// Também passam tal como vêm o 413 FICHEIRO_GRANDE e o 415 FORMATO_INVALIDO do POST /photos.
+import {
+  ErroApi,
+  FORMATOS_IMAGEM,
+  criarClienteInterno,
+  ficheiroGrande,
+  formatoInvalido,
+  respostaInesperada,
+  validacao,
+} from '@garms/common';
 
 const SERVICO = 'wardrobe-sapi';
+// Enviar uma foto (até 5 MB) e esperar que a SAPI a reduza, gere a miniatura e a grave no Supabase demora
+// mais do que um pedido JSON: tempo limite próprio, só para este pedido
+export const TIMEOUT_FOTOS_MS = 15000;
 
 // Campos cujo 422 da SAPI quer dizer «não existe no catálogo» (erro do utilizador, não da PAPI)
 const CAMPOS_DE_REFERENCIA = new Set(['idCategoria', 'etiquetasMeteo']);
 
 const inteiroNaoNegativo = (valor) => Number.isSafeInteger(valor) && valor >= 0;
 const pecaValida = (corpo) => Number.isSafeInteger(corpo?.idPeca) && corpo.idPeca >= 1;
-
+const conjuntoValido = (corpo) => Number.isSafeInteger(corpo?.idConjunto) && corpo.idConjunto >= 1;
 /** 422 da SAPI só com campos de referência → o mesmo 422 para fora; senão é avaria (503). */
 function referenciaInexistente(resposta) {
   const campos = resposta.corpo?.campos;
@@ -38,15 +50,39 @@ function fotoInvalida(resposta) {
   return null;
 }
 
+/** 413 e 415 da SAPI ao POST /photos → os mesmos erros do contrato da PAPI. */
+function imagemRecusada(resposta) {
+  if (resposta.estado === 413 && resposta.corpo?.codigo === 'FICHEIRO_GRANDE') return ficheiroGrande();
+  if (resposta.estado === 415 && resposta.corpo?.codigo === 'FORMATO_INVALIDO') return formatoInvalido();
+  return null;
+}
+
 /**
- * @param {{ url: string, chaveInterna: string, timeoutMs?: number, fetch?: typeof fetch }} opcoes
+ * @param {{ url: string, chaveInterna: string, timeoutMs?: number, timeoutFotosMs?: number, fetch?: typeof fetch }} opcoes
  *   url: WARDROBE_SAPI_URL (ex.: http://wardrobe-sapi:3002/api/v1)
  */
-export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, fetch }) {
+export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeoutFotosMs = TIMEOUT_FOTOS_MS, fetch }) {
   const cliente = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs, fetch });
+  const clienteFotos = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutFotosMs, fetch });
   const caminhoPeca = (idPeca) => `/pieces/${encodeURIComponent(idPeca)}`;
-
+  
   return {
+    /**
+     * ADD-01: POST /photos?tipo=peca → Foto { foto, url }. A imagem já foi lida e validada pela PAPI
+     * (receberImagem); vai outra vez em multipart, no campo «ficheiro», e a SAPI volta a validá-la.
+     * @param {number} idUtilizador
+     * @param {{ bytes: Buffer, formato: 'jpeg' | 'png' | 'webp' }} imagem
+     */
+    async enviarFoto(idUtilizador, { bytes, formato }) {
+      const { tipo, extensao } = FORMATOS_IMAGEM[formato];
+      const formulario = new FormData();
+      formulario.append('ficheiro', new Blob([bytes], { type: tipo }), `foto.${extensao}`);
+      const resposta = await clienteFotos.pedido('POST', '/photos', { consulta: { idUtilizador, tipo: 'peca' }, formulario });
+      const { foto, url: link } = resposta.corpo ?? {};
+      if (resposta.estado === 201 && typeof foto === 'string' && typeof link === 'string') return { foto, url: link };
+      throw imagemRecusada(resposta) ?? respostaInesperada(SERVICO, 'POST /photos', resposta);
+    },
+
     /** GET /stats → { pecas, conjuntos, usos, favoritos: { pecas, conjuntos } } */
     async contadores(idUtilizador) {
       const resposta = await cliente.pedido('GET', '/stats', { consulta: { idUtilizador } });
@@ -104,6 +140,15 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, fetch }
       if (erro) throw erro;
       if (resposta.estado === 404) return null;
       throw respostaInesperada(SERVICO, 'PATCH /pieces/{idPeca}', resposta);
+    },
+
+    /** POST /outfits → Conjunto criado. */
+    async criarConjunto(idUtilizador, dados) {
+      const resposta = await cliente.pedido('POST', '/outfits', { corpo: { ...dados, idUtilizador } });
+      if ((resposta.estado === 201 || resposta.estado === 200) && conjuntoValido(resposta.corpo)) {
+        return resposta.corpo;
+      }
+      throw respostaInesperada(SERVICO, 'POST /outfits', resposta);
     },
   };
 }

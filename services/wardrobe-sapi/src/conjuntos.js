@@ -88,38 +88,6 @@ export function criarRepositorioConjuntos(pool) {
      * OTF-01: lista paginada dos conjuntos do utilizador, mais recentes primeiro (idConjunto DESC).
      * @returns {Promise<{ itens: object[], total: number }>}
      */
-    async listar({ idUtilizador, codigoEstilo, conjuntoFavorito, page, size }) {
-      const condicoes = ['c.idUtilizador = ?'];
-      const params = [idUtilizador];
-
-      if (codigoEstilo !== undefined) {
-        condicoes.push('c.codigoEstilo = ?');
-        params.push(codigoEstilo);
-      }
-      if (conjuntoFavorito !== undefined) {
-        condicoes.push('c.conjuntoFavorito = ?');
-        params.push(conjuntoFavorito ? 1 : 0);
-      }
-
-      const onde = condicoes.join(' AND ');
-      const [[linhas], [[{ total }]]] = await Promise.all([
-        pool.execute(
-          `SELECT ${COLUNAS_CONJUNTO} FROM Conjunto c ` +
-            `WHERE ${onde} ORDER BY c.idConjunto DESC LIMIT ? OFFSET ?`,
-          [...params, String(size), String((page - 1) * size)],
-        ),
-        pool.execute(`SELECT COUNT(*) AS total FROM Conjunto c WHERE ${onde}`, params),
-      ]);
-
-      const idsConjuntos = linhas.map((l) => l.idConjunto);
-      const pecasPorConjunto = await carregarPecasPorConjunto(pool, idsConjuntos);
-
-      const itens = linhas.map((linha) =>
-        lerConjunto(linha, pecasPorConjunto.get(linha.idConjunto) ?? []),
-      );
-      return { itens, total: Number(total) };
-    },
-
     /**
      * OTF-02: detalhe de um conjunto do utilizador (inclui peças eliminadas).
      * @returns {Promise<object | null>} null se não existir ou for de outra pessoa (→ 404)
@@ -160,73 +128,6 @@ export function criarRepositorioConjuntos(pool) {
         ligacao.release();
       }
       return repositorio.obter(idUtilizador, idConjunto);
-    },
-
-    /**
-     * OTF-04 / OTF-06: altera só os campos enviados numa transação. As peças enviadas substituem
-     * as anteriores em ConjuntoPeca.
-     * @returns {Promise<object | null>} o conjunto atualizado, ou null se não for do utilizador (→ 404)
-     */
-    async alterar(idUtilizador, idConjunto, alteracoes) {
-      const colunas = [];
-      const valores = [];
-      const definir = (coluna, valor) => {
-        colunas.push(`${coluna} = ?`);
-        valores.push(valor);
-      };
-
-      if (alteracoes.nome !== undefined) definir('nome', alteracoes.nome);
-      if (alteracoes.codigoEstilo !== undefined) definir('codigoEstilo', alteracoes.codigoEstilo);
-      if (alteracoes.conjuntoFavorito !== undefined) {
-        definir('conjuntoFavorito', alteracoes.conjuntoFavorito ? 1 : 0);
-      }
-
-      const ligacao = await pool.getConnection();
-      try {
-        await ligacao.beginTransaction();
-        const [donos] = await ligacao.execute(
-          'SELECT idConjunto FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ? FOR UPDATE',
-          [idConjunto, idUtilizador],
-        );
-        if (!donos.length) {
-          await ligacao.rollback();
-          return null;
-        }
-
-        if (colunas.length) {
-          await ligacao.execute(
-            `UPDATE Conjunto SET ${colunas.join(', ')} WHERE idConjunto = ? AND idUtilizador = ?`,
-            [...valores, idConjunto, idUtilizador],
-          );
-        }
-
-        if (alteracoes.pecas !== undefined) {
-          await ligacao.execute('DELETE FROM ConjuntoPeca WHERE idConjunto = ?', [idConjunto]);
-          await gravarPecasConjunto(ligacao, idConjunto, alteracoes.pecas);
-        }
-
-        await ligacao.commit();
-      } catch (erro) {
-        await ligacao.rollback().catch(() => {});
-        throw erro;
-      } finally {
-        ligacao.release();
-      }
-
-      return repositorio.obter(idUtilizador, idConjunto);
-    },
-
-    /**
-     * OTF-05: apaga o conjunto do utilizador (ConjuntoPeca sai por CASCADE; RegistoUso e Evento
-     * ficam com idConjunto = NULL).
-     * @returns {Promise<boolean>} false se não existir ou for de outra pessoa (→ 404)
-     */
-    async eliminar(idUtilizador, idConjunto) {
-      const [resultado] = await pool.execute(
-        'DELETE FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ?',
-        [idConjunto, idUtilizador],
-      );
-      return resultado.affectedRows > 0;
     },
   };
 

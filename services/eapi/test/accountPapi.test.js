@@ -9,7 +9,8 @@ const CONTA = { authSub: 'auth0|teste1', nome: 'Teste Um', email: 'teste1@garms.
 let servidor;
 
 // Arranca uma "Account PAPI" que responde o que o teste quiser e guarda o último pedido
-async function papiFalsa(responder) {
+// timeoutMs de 2 s por omissão: o primeiro pedido arranca o fetch a frio e, com o npm test todo em paralelo, passava dos 500 ms
+async function papiFalsa(responder, timeoutMs = 2000) {
   const recebido = {};
   const app = express();
   app.use(express.json());
@@ -24,7 +25,7 @@ async function papiFalsa(responder) {
     servidor = app.listen(0, '127.0.0.1', resolve);
   });
   const url = `http://127.0.0.1:${servidor.address().port}/api/v1`;
-  return { recebido, cliente: criarClienteAccountPapi({ url, chaveInterna: 'chave-de-teste', timeoutMs: 500 }) };
+  return { recebido, cliente: criarClienteAccountPapi({ url, chaveInterna: 'chave-de-teste', timeoutMs }) };
 }
 
 afterEach(
@@ -77,7 +78,7 @@ describe('Account PAPI: resolverConta (POST /accounts)', () => {
   });
 
   it('PAPI que não responde a tempo: 503', async () => {
-    const { cliente } = await papiFalsa(() => {}); // nunca responde
+    const { cliente } = await papiFalsa(() => {}, 500); // nunca responde
     await expect(cliente.resolverConta(CONTA)).rejects.toMatchObject({ estado: 503 });
   });
 

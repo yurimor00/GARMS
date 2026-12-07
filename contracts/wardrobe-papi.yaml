@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe PAPI (Process API)
-  version: 1.0.2
+  version: 1.0.3
   description: |-
     Process API das peças, fotos e conjuntos, com as regras de posse (cada um só vê e altera o que é seu) e as validações do catálogo.
 
@@ -368,7 +368,7 @@ paths:
       description: |-
         **Usado por:** EAPI (ADD-01).
 
-        Valida formato e tamanho. **Chama:** Wardrobe SAPI POST /photos?tipo=peca.
+        Valida o tamanho (até 5 MB) e o formato pelos primeiros bytes (JPEG, PNG ou WebP). **Chama:** Wardrobe SAPI POST /photos?tipo=peca.
       tags:
       - Peças
       requestBody:
@@ -396,7 +396,7 @@ paths:
                 codigo: FICHEIRO_GRANDE
                 mensagem: Ficheiro maior que 5 MB
         '415':
-          description: Formato não suportado
+          description: Formato não suportado, ou pedido sem ficheiro no campo «ficheiro»
           content:
             application/json:
               schema:

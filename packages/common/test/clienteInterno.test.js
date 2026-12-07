@@ -3,6 +3,7 @@ import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
 import { criarClienteInterno, respostaInesperada } from '../src/clienteInterno.js';
 import { comCorrelationId } from '../src/contexto.js';
+import { receberImagem } from '../src/imagens.js';
 
 let servidor;
 
@@ -19,7 +20,8 @@ async function servicoFalso(responder, opcoes = {}) {
     servidor = app.listen(0, '127.0.0.1', resolve);
   });
   const url = `http://127.0.0.1:${servidor.address().port}/api/v1/`;
-  const cliente = criarClienteInterno({ servico: 'user-sapi', url, chaveInterna: 'chave-de-teste', timeoutMs: 300, ...opcoes });
+  // 2 s por omissão: o primeiro pedido do ficheiro arranca o fetch a frio e pode passar dos 300 ms
+  const cliente = criarClienteInterno({ servico: 'user-sapi', url, chaveInterna: 'chave-de-teste', timeoutMs: 2000, ...opcoes });
   return { cliente, recebidos };
 }
 
@@ -97,7 +99,7 @@ describe('criarClienteInterno', () => {
   });
 
   it('serviço que não responde a tempo: 503 SERVICO_INDISPONIVEL com a causa', async () => {
-    const { cliente } = await servicoFalso(() => {}); // nunca responde
+    const { cliente } = await servicoFalso(() => {}, { timeoutMs: 300 }); // nunca responde
     await expect(cliente.pedido('GET', '/users')).rejects.toMatchObject({
       estado: 503,
       codigo: 'SERVICO_INDISPONIVEL',
@@ -113,6 +115,54 @@ describe('criarClienteInterno', () => {
   it('recusa ser criado sem URL ou sem chave (falha no arranque, não no primeiro pedido)', () => {
     expect(() => criarClienteInterno({ servico: 'user-sapi', chaveInterna: 'x' })).toThrow(/URL/);
     expect(() => criarClienteInterno({ servico: 'user-sapi', url: 'http://x' })).toThrow(/INTERNAL_API_KEY/);
+  });
+});
+
+describe('criarClienteInterno: ficheiros (ADD-01)', () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24, 1)]);
+
+  /** Serviço falso que lê a imagem como a SAPI (receberImagem) e devolve o que recebeu. */
+  const lerImagem = (req, res) =>
+    receberImagem()(req, res, (erro) =>
+      erro
+        ? res.status(erro.estado).json({ codigo: erro.codigo })
+        : res.status(201).json({ formato: req.imagem.formato, tamanho: req.imagem.bytes.length }),
+    );
+
+  function formularioComPng() {
+    const formulario = new FormData();
+    formulario.append('ficheiro', new Blob([PNG], { type: 'image/png' }), 'foto.png');
+    return formulario;
+  }
+
+  it('formulario: envia multipart/form-data com o boundary posto pelo fetch (PAPI → SAPI)', async () => {
+    const { cliente, recebidos } = await servicoFalso(lerImagem);
+    const resposta = await cliente.pedido('POST', '/photos', { formulario: formularioComPng(), consulta: { idUtilizador: 7 } });
+
+    expect(resposta).toMatchObject({ estado: 201, corpo: { formato: 'png', tamanho: PNG.length } });
+    expect(recebidos[0].url).toBe('/api/v1/photos?idUtilizador=7');
+    expect(recebidos[0].cabecalhos['content-type']).toMatch(/^multipart\/form-data; boundary=/);
+    expect(recebidos[0].cabecalhos['x-internal-api-key']).toBe('chave-de-teste');
+  });
+
+  it('bruto: reencaminha os bytes tal como vieram, com o Content-Type original (EAPI → PAPI)', async () => {
+    // O que a EAPI recebe do browser: o multipart já montado, que ela não abre
+    const montado = new Response(formularioComPng());
+    const tipo = montado.headers.get('content-type');
+    const dados = new Uint8Array(await montado.arrayBuffer());
+
+    const { cliente, recebidos } = await servicoFalso(lerImagem);
+    const resposta = await cliente.pedido('POST', '/photos', { bruto: { dados, tipo }, idUtilizador: 7 });
+
+    expect(resposta).toMatchObject({ estado: 201, corpo: { formato: 'png' } });
+    expect(recebidos[0].cabecalhos['content-type']).toBe(tipo);
+    expect(recebidos[0].cabecalhos['x-user-id']).toBe('7');
+  });
+
+  it('recusa mais de um formato de corpo no mesmo pedido', async () => {
+    const { cliente, recebidos } = await servicoFalso((req, res) => res.json({}));
+    await expect(cliente.pedido('POST', '/photos', { corpo: {}, formulario: new FormData() })).rejects.toThrow(/só um de corpo/);
+    expect(recebidos).toHaveLength(0);
   });
 });
 

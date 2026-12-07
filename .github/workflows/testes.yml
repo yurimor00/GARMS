@@ -1,6 +1,6 @@
 # Testes em cada pull request para a main (e em cada merge).
 # - unitarios: ESLint e Vitest com cobertura, em todos os workspaces (packages/*, services/* e frontend).
-# - api: levanta Redis, RabbitMQ, EAPI, Account PAPI, Wardrobe PAPI, User SAPI, Wardrobe SAPI e MySQL com
+# - api: levanta Redis, RabbitMQ, EAPI, Account PAPI, Wardrobe PAPI, User SAPI, Wardrobe SAPI, Weather SAPI e MySQL com
 #        o mesmo docker-compose do ambiente local e corre os testes pytest (tests/api) contra esses serviços
 #        (integração com o MySQL e o RabbitMQ reais; os eventos são lidos pela API de gestão do RabbitMQ).
 # Os relatórios (cobertura e pytest-html) ficam como artefactos da execução: evidência para o relatório.
@@ -86,8 +86,13 @@ jobs:
 
       # O MySQL corre as migrações e os seeds no primeiro arranque (~40 s); a User SAPI só fica
       # "healthy" depois de o /health conseguir o SELECT 1, e a Account PAPI espera por ela.
-      - name: Levantar Redis, RabbitMQ, EAPI, Account PAPI, Wardrobe PAPI, User SAPI, Wardrobe SAPI e MySQL
-        run: $COMPOSE up -d --build --wait --wait-timeout 240 redis rabbitmq rabbitmq-init eapi account-papi wardrobe-papi user-sapi wardrobe-sapi mysql
+      - name: Levantar Redis, RabbitMQ, EAPI, Account PAPI, Wardrobe PAPI, User SAPI, Wardrobe SAPI, Weather SAPI e MySQL
+        run: $COMPOSE up -d --build --wait --wait-timeout 240 redis rabbitmq rabbitmq-init eapi account-papi wardrobe-papi user-sapi wardrobe-sapi weather-sapi mysql
+        # Fotos reais (SCRUM-120, decisão «CI com Supabase real») no bucket fotos-testes, o do compose por omissão
+        # (decisão «Bucket de testes separado»). As variáveis do ambiente passam por cima do ci.env no compose.
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
       - uses: actions/setup-python@v5
         with:
@@ -112,6 +117,7 @@ jobs:
           USER_SAPI_URL: http://localhost:3001/api/v1
           WARDROBE_SAPI_URL: http://localhost:3002/api/v1
           WARDROBE_PAPI_URL: http://localhost:3006/api/v1
+          WEATHER_SAPI_URL: http://localhost:3003/api/v1
           RABBITMQ_MGMT_URL: http://localhost:15672
           ACCOUNT_PAPI_URL: http://localhost:3004/api/v1
           # Token real de um utilizador de teste (GARMS Testes). Sem estes secrets no repositório,
@@ -122,6 +128,8 @@ jobs:
           AUTH0_TEST_CLIENT_SECRET: ${{ secrets.AUTH0_TEST_CLIENT_SECRET }}
           TEST_USER1_EMAIL: teste1@garms.pt
           TEST_USER1_PASSWORD: ${{ secrets.TEST_USER1_PASSWORD }}
+          # Só para os testes saberem se há Supabase (sem ele, os testes das fotos são saltados). A chave não vai
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
 
       - name: Logs dos containers (se falhar)
         if: failure()

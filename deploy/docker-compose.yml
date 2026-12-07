@@ -2,7 +2,7 @@
 # Correr a partir da raiz do repositório:
 #   docker compose --env-file .env -f deploy/docker-compose.yml up -d
 # Tem o MySQL, o RabbitMQ, o Redis, a EAPI, a Account PAPI, a Wardrobe PAPI, a User SAPI, a Wardrobe SAPI,
-# o Cloudflare Tunnel e um nginx de teste;
+# a Weather SAPI, o Cloudflare Tunnel e um nginx de teste;
 # os outros serviços e o frontend entram aqui depois.
 # Depois de mudar o código de um serviço: acrescentar --build ao "up -d".
 
@@ -161,10 +161,13 @@ services:
       MYSQL_DB_PRINCIPAL: dw_principal
       # Certificado autoassinado do MySQL local: encripta mas não verifica (no Azure fica true)
       MYSQL_SSL_VERIFICAR: "false"
-      # Fotos no Supabase Storage (SCRUM-120). Opcionais aqui: o CI não tem estes segredos.
+      # Fotos no Supabase Storage (SCRUM-120). Opcionais: sem chaves, a SAPI arranca sem imagens (upload = 503).
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
-      SUPABASE_BUCKET: ${SUPABASE_BUCKET:-fotos}
+      # Bucket próprio do compose (decisão «Bucket de testes separado»): o MySQL daqui tem outros números de
+      # utilizador que o do Azure, por isso as pastas pecas/{idUtilizador}/ não podem ser as mesmas do cluster.
+      # Não usa o SUPABASE_BUCKET do .env (esse é o do cluster, fotos).
+      SUPABASE_BUCKET: ${SUPABASE_BUCKET_COMPOSE:-fotos-testes}
     ports:
       - "127.0.0.1:${WARDROBE_SAPI_PORT:-3002}:3002"
     # /health (com SELECT 1) em vez do /health/live da imagem: "healthy" só quando já fala com a BD
@@ -177,6 +180,41 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+
+  # Weather SAPI (porta 3003): previsão e pesquisa de cidades (Open-Meteo), cache no Redis, publica
+  # weather.updated e consome user.location.updated. Sem BD. Serviço interno: só a EAPI, o Recommendation
+  # Service e a Planner PAPI a chamam, com X-Internal-Api-Key. A porta só fica em 127.0.0.1 para os testes no PC.
+  # Aqui não há CronJob: o POST /jobs/refresh-forecasts chama-se à mão (ou pelo pytest).
+  weather-sapi:
+    build:
+      context: ..
+      dockerfile: services/weather-sapi/Dockerfile
+    image: garms-weather-sapi:local
+    container_name: garms-weather-sapi
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Falta REDIS_PASSWORD no .env}@redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?Falta RABBITMQ_USER no .env}:${RABBITMQ_PASSWORD:?Falta RABBITMQ_PASSWORD no .env}@rabbitmq:5672/garms
+      # Opcionais: vazios = os endereços públicos do Open-Meteo
+      OPEN_METEO_FORECAST_URL: ${OPEN_METEO_FORECAST_URL:-}
+      OPEN_METEO_GEOCODING_URL: ${OPEN_METEO_GEOCODING_URL:-}
+    ports:
+      - "127.0.0.1:${WEATHER_SAPI_PORT:-3003}:3003"
+    # O /health não verifica o Redis nem o RabbitMQ (decisão «Meteorologia sem cache se o Redis falhar»); o
+    # depends_on só garante a ordem de arranque: a fila weather-sapi.events já criada antes de a consumir.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3003/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
 
   mysql:
     image: mysql:8.4

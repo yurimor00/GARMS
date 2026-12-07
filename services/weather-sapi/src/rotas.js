@@ -1,0 +1,59 @@
+// Rotas da Weather SAPI (contracts/weather-sapi.yaml 2.0.0). Só validam o pedido e chamam o serviço.
+// POST /alerts (webhook de alertas, weather.alert) fica para o SCRUM-103.
+import { Router } from 'express';
+import { ErroApi, validacao } from '@garms/common';
+import { coordenadasValidas } from './locais.js';
+
+const semLocalizacao = (mensagem = 'Sem localização.') => new ErroApi(422, 'SEM_LOCALIZACAO', mensagem);
+
+/** "37.74" → 37.74; vazio → undefined; texto que não é número → NaN */
+function numero(valor) {
+  if (valor === undefined || valor === '') return undefined;
+  return typeof valor === 'string' && valor.trim() !== '' ? Number(valor) : Number.NaN;
+}
+
+/**
+ * @param {ReturnType<typeof import('./meteorologia.js').criarServicoMeteorologia>} meteorologia
+ */
+export function rotasMeteorologia(meteorologia) {
+  const router = Router();
+
+  // SUG-03 (via EAPI), SUG-01/02 (Recommendation Service), HIS-01 (Planner PAPI)
+  router.get('/forecast', async (req, res) => {
+    const latitude = numero(req.query.latitude);
+    const longitude = numero(req.query.longitude);
+    const cidade = typeof req.query.cidade === 'string' ? req.query.cidade.trim() : '';
+
+    if (latitude !== undefined || longitude !== undefined) {
+      if (latitude === undefined || longitude === undefined) throw semLocalizacao('Faltam a latitude ou a longitude.');
+      const campos = [];
+      if (!coordenadasValidas(latitude, 0)) campos.push({ campo: 'latitude', erro: 'tem de ser um número entre -90 e 90' });
+      if (!coordenadasValidas(0, longitude)) campos.push({ campo: 'longitude', erro: 'tem de ser um número entre -180 e 180' });
+      if (campos.length) throw validacao(campos);
+      return res.json(await meteorologia.previsao(latitude, longitude));
+    }
+
+    if (cidade) {
+      // A primeira cidade do geocoding (a mais relevante para o Open-Meteo)
+      const [encontrada] = await meteorologia.procurarCidades(cidade);
+      if (!encontrada) throw semLocalizacao('Cidade não encontrada.');
+      return res.json(await meteorologia.previsao(encontrada.latitude, encontrada.longitude));
+    }
+
+    throw semLocalizacao();
+  });
+
+  // SUG-04 (via EAPI): ecrã «Choose city»
+  router.get('/geocoding', async (req, res) => {
+    const texto = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (texto.length < 2) throw new ErroApi(422, 'PESQUISA_CURTA', 'Pesquisa com menos de 2 letras.');
+    res.json(await meteorologia.procurarCidades(texto));
+  });
+
+  // CronJob do Kubernetes, de 30 em 30 min (deploy/k8s/weather-sapi.yaml)
+  router.post('/jobs/refresh-forecasts', async (req, res) => {
+    res.status(202).json(await meteorologia.atualizarSeguidos());
+  });
+
+  return router;
+}

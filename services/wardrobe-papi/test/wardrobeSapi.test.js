@@ -172,3 +172,44 @@ describe('cliente da Wardrobe SAPI: alterarPeca (PATCH /pieces/{idPeca})', () =>
     await expect(montar({ estado: 500 }).sapi.alterarPeca(7, 42, { nome: 'x' })).rejects.toMatchObject(servicoIndisponivel);
   });
 });
+
+describe('cliente da Wardrobe SAPI: enviarFoto (POST /photos, ADD-01)', () => {
+  const BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const FOTO = { foto: 'pecas/7/abc.png', url: 'https://supabase/assinado' };
+
+  it('envia a imagem em multipart (campo «ficheiro», tipo do formato) com tipo=peca e o idUtilizador', async () => {
+    const { sapi, fetch } = montar({ estado: 201, corpo: { ...FOTO, extra: 1 } });
+    expect(await sapi.enviarFoto(7, { bytes: BYTES, formato: 'png' })).toEqual(FOTO);
+
+    const [url, opcoes] = fetch.mock.calls[0];
+    const destino = new URL(url);
+    expect(opcoes.method).toBe('POST');
+    expect(destino.pathname).toBe('/api/v1/photos');
+    expect(Object.fromEntries(destino.searchParams)).toEqual({ idUtilizador: '7', tipo: 'peca' });
+    expect(opcoes.headers['X-Internal-Api-Key']).toBe('chave');
+    // O Content-Type (com o boundary) é o fetch que o põe, a partir do FormData
+    expect(opcoes.headers['Content-Type']).toBeUndefined();
+    const ficheiro = opcoes.body.get('ficheiro');
+    expect(ficheiro).toMatchObject({ type: 'image/png', name: 'foto.png' });
+    expect(Buffer.from(await ficheiro.arrayBuffer())).toEqual(BYTES);
+  });
+
+  it.each([
+    ['413 FICHEIRO_GRANDE', { estado: 413, corpo: { codigo: 'FICHEIRO_GRANDE' } }, { estado: 413, codigo: 'FICHEIRO_GRANDE' }],
+    ['415 FORMATO_INVALIDO', { estado: 415, corpo: { codigo: 'FORMATO_INVALIDO' } }, { estado: 415, codigo: 'FORMATO_INVALIDO' }],
+    ['422 (a PAPI enviou mal)', { estado: 422, corpo: { codigo: 'VALIDACAO', campos: [{ campo: 'tipo' }] } }, servicoIndisponivel],
+    ['413 sem o código do contrato (proxy)', { estado: 413, corpo: null }, servicoIndisponivel],
+    ['503 (Supabase em baixo)', { estado: 503, corpo: { codigo: 'SERVICO_INDISPONIVEL' } }, servicoIndisponivel],
+    ['201 sem url', { estado: 201, corpo: { foto: 'pecas/7/abc.png' } }, servicoIndisponivel],
+  ])('%s', async (_caso, resposta, erro) => {
+    await expect(montar(resposta).sapi.enviarFoto(7, { bytes: BYTES, formato: 'jpeg' })).rejects.toMatchObject(erro);
+  });
+
+  it('tem um tempo limite próprio, maior que o dos pedidos JSON (503 se a SAPI não responder a tempo)', async () => {
+    const lento = vi.fn((url, { signal }) => new Promise((_, rejeitar) => signal.addEventListener('abort', () => rejeitar(signal.reason))));
+    const sapi = criarClienteWardrobeSapi({ url: URL_SAPI, chaveInterna: 'chave', timeoutMs: 1, timeoutFotosMs: 30, fetch: lento });
+    const erro = await sapi.enviarFoto(7, { bytes: BYTES, formato: 'jpeg' }).catch((e) => e);
+    expect(erro).toMatchObject(servicoIndisponivel);
+    expect(erro.causa).toMatch(/sem resposta em 30 ms/);
+  });
+});

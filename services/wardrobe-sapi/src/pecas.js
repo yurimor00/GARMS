@@ -176,8 +176,8 @@ export function criarRepositorioPecas(pool) {
 
     /**
      * ADD-02: grava a Peca e as suas etiquetas numa só transação (ou fica tudo, ou nada) e devolve a
-     * peça como ficou na BD. A foto já foi confirmada pela rota. estadoFoto fica 'pendente' (DEFAULT):
-     * a miniatura é do SCRUM-120.
+     * peça como ficou na BD. A foto já foi confirmada pela rota. estadoFoto = 'processada': a miniatura
+     * foi gerada no POST /photos (decisão «Miniatura gerada no upload»), ao contrário do DEFAULT 'pendente'.
      */
     async criar({ idUtilizador, foto, nome, idCategoria, estacao, corNome, corCodigo, etiquetasMeteo }) {
       const ligacao = await pool.getConnection();
@@ -188,8 +188,8 @@ export function criarRepositorioPecas(pool) {
         // Com a categoria confirmada, a única chave estrangeira que pode falhar aqui é a do utilizador
         const [resultado] = await executarComReferencia(
           ligacao,
-          'INSERT INTO Peca (idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao) ' +
-            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO Peca (idUtilizador, idCategoria, nome, foto, estadoFoto, corNome, corCodigo, estacao) ' +
+            "VALUES (?, ?, ?, ?, 'processada', ?, ?, ?)",
           // O SET do MySQL recebe as estações como texto separado por vírgulas
           [idUtilizador, idCategoria, nome, foto, corNome, corCodigo, estacao.join(',')],
           UTILIZADOR_INEXISTENTE,
@@ -209,8 +209,8 @@ export function criarRepositorioPecas(pool) {
 
     /**
      * WDB-04 (editar), WDB-05 (favorita), WDB-06 (eliminadaData): altera só os campos enviados, numa
-     * transação. As etiquetas enviadas substituem as anteriores. Uma foto nova volta a pôr
-     * estadoFoto = 'pendente' (a miniatura tem de ser gerada outra vez, SCRUM-120).
+     * transação. As etiquetas enviadas substituem as anteriores. Uma foto nova vem do POST /photos, que já
+     * gerou a miniatura: estadoFoto = 'processada' (pode ser uma peça antiga que ainda estava 'pendente').
      * @returns {Promise<object | null>} a peça como ficou, ou null se não for do utilizador (→ 404)
      */
     async alterar(idUtilizador, idPeca, alteracoes) {
@@ -228,7 +228,7 @@ export function criarRepositorioPecas(pool) {
       if (alteracoes.favorita !== undefined) definir('favorita', alteracoes.favorita ? 1 : 0);
       if (alteracoes.foto !== undefined) {
         definir('foto', alteracoes.foto);
-        definir('estadoFoto', 'pendente');
+        definir('estadoFoto', 'processada');
       }
 
       const ligacao = await pool.getConnection();

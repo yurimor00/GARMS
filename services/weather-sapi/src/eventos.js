@@ -18,6 +18,11 @@ export function criarTratamentoEventos({ meteorologia, logger }) {
       return;
     }
     const { latitude, longitude } = envelope.data ?? {};
+    if (latitude == null && longitude == null && envelope.data) {
+      // Cidade escolhida sem coordenadas (SUG-05 aceita-a): não há sítio para seguir, e não é um erro
+      logger.debug({ eventId: envelope.eventId }, 'user.location.updated sem coordenadas: nada a seguir');
+      return;
+    }
     if (!coordenadasValidas(latitude, longitude)) {
       // Nunca vai funcionar: não adianta repetir. Fica o aviso (sem as coordenadas, que são dado pessoal).
       logger.warn({ eventId: envelope.eventId }, 'user.location.updated sem coordenadas válidas: ignorado');

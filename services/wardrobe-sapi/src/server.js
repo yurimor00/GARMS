@@ -7,6 +7,7 @@ import { criarApp, SERVICO } from './app.js';
 import { criarRepositorioCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
 import { criarRepositorioContadores } from './contadores.js';
+import { criarRepositorioExportacao } from './exportacao.js';
 import { criarFotosSemArmazenamento, criarFotosSupabase } from './fotos.js';
 import { criarRepositorioPecas } from './pecas.js';
 import { criarRepositorioConjuntos } from './conjuntos.js';
@@ -42,6 +43,7 @@ const app = criarApp({
   // Provisório até ao SCRUM-120 (Supabase Storage)
   fotos,
   contadores: criarRepositorioContadores(mysql.pool),
+  exportacao: criarRepositorioExportacao(mysql.pool),
   verificacoes: { mysql: () => mysql.verificar() },
 });
 

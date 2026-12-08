@@ -106,3 +106,39 @@ describe('GET /api/v1/me', () => {
     expect(res.body.codigo).toBe('ERRO_INTERNO');
   });
 });
+
+describe('GET /api/v1/me/export (PER-07)', () => {
+  const PREFERENCIAS = { estilos: ['casual'], priorizarFavorito: true, localizacaoAtiva: false, cidade: 'Ponta Delgada' };
+  const GUARDA_ROUPA = { pecas: [{ idPeca: 42 }], conjuntos: [{ idConjunto: 9 }], historico: [], eventos: [] };
+
+  function montarExportacao({ conta = CONTA, preferencias = PREFERENCIAS, exportar } = {}) {
+    const accountPapi = { obterConta: vi.fn(async () => conta), obterPreferencias: vi.fn(async () => preferencias) };
+    const wardrobePapi = { exportar: exportar ?? vi.fn(async () => GUARDA_ROUPA) };
+    return { accountPapi, wardrobePapi, ...montar({ accountPapi, wardrobePapi }) };
+  }
+
+  it('200: conta, preferências e guarda-roupa do utilizador autenticado, como ficheiro a descarregar', async () => {
+    const { app, accountPapi, wardrobePapi } = montarExportacao();
+    const res = await request(app).get('/api/v1/me/export');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ conta: CONTA, preferencias: PREFERENCIAS, ...GUARDA_ROUPA });
+    expect(res.headers['content-disposition']).toBe('attachment; filename="digital-wardrobe-7.json"');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(accountPapi.obterConta).toHaveBeenCalledWith(7);
+    expect(accountPapi.obterPreferencias).toHaveBeenCalledWith(7);
+    expect(wardrobePapi.exportar).toHaveBeenCalledWith(7);
+  });
+
+  it('Wardrobe PAPI indisponível: 503 (não se entrega uma exportação incompleta)', async () => {
+    const { app } = montarExportacao({ exportar: falha(servicoIndisponivel()) });
+    const res = await request(app).get('/api/v1/me/export');
+    expect(res.status).toBe(503);
+  });
+
+  it('a conta já não existe: limpa a cache do sub e responde 401', async () => {
+    const { app, cache } = montarExportacao({ conta: null });
+    const res = await request(app).get('/api/v1/me/export');
+    expect(res.status).toBe(401);
+    expect(cache.apagar).toHaveBeenCalledWith('auth0|teste1');
+  });
+});

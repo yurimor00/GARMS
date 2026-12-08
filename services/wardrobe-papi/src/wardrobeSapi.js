@@ -21,6 +21,8 @@ const SERVICO = 'wardrobe-sapi';
 // Enviar uma foto (até 5 MB) e esperar que a SAPI a reduza, gere a miniatura e a grave no Supabase demora
 // mais do que um pedido JSON: tempo limite próprio, só para este pedido
 export const TIMEOUT_FOTOS_MS = 15000;
+// A exportação (PER-07) lê tudo do utilizador e assina os links de todas as fotos: também demora mais
+export const TIMEOUT_EXPORTACAO_MS = 15000;
 
 // Campos cujo 422 da SAPI quer dizer «não existe no catálogo» (erro do utilizador, não da PAPI)
 const CAMPOS_DE_REFERENCIA = new Set(['idCategoria', 'etiquetasMeteo']);
@@ -64,6 +66,13 @@ function imagemRecusada(resposta) {
 export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeoutFotosMs = TIMEOUT_FOTOS_MS, fetch }) {
   const cliente = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs, fetch });
   const clienteFotos = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutFotosMs, fetch });
+  const clienteExportacao = criarClienteInterno({
+    servico: SERVICO,
+    url,
+    chaveInterna,
+    timeoutMs: TIMEOUT_EXPORTACAO_MS,
+    fetch,
+  });
   const caminhoPeca = (idPeca) => `/pieces/${encodeURIComponent(idPeca)}`;
   const caminhoConjunto = (idConjunto) => `/outfits/${encodeURIComponent(idConjunto)}`;
   
@@ -82,6 +91,18 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
       const { foto, url: link } = resposta.corpo ?? {};
       if (resposta.estado === 201 && typeof foto === 'string' && typeof link === 'string') return { foto, url: link };
       throw imagemRecusada(resposta) ?? respostaInesperada(SERVICO, 'POST /photos', resposta);
+    },
+
+    /**
+     * PER-07: GET /export → ExportacaoGuardaRoupa { pecas, conjuntos, historico, eventos } (tal como vem).
+     * @param {number} idUtilizador
+     */
+    async exportar(idUtilizador) {
+      const resposta = await clienteExportacao.pedido('GET', '/export', { consulta: { idUtilizador } });
+      const c = resposta.corpo;
+      const valido = resposta.estado === 200 && [c?.pecas, c?.conjuntos, c?.historico, c?.eventos].every(Array.isArray);
+      if (!valido) throw respostaInesperada(SERVICO, 'GET /export', resposta);
+      return { pecas: c.pecas, conjuntos: c.conjuntos, historico: c.historico, eventos: c.eventos };
     },
 
     /** GET /stats → { pecas, conjuntos, usos, favoritos: { pecas, conjuntos } } */

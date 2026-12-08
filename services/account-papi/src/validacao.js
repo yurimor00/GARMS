@@ -5,7 +5,7 @@
 // Os dados do POST /accounts vêm do token, já tratados pela EAPI; valida-se na mesma porque a Account
 // PAPI não confia em quem a chama para cumprir o contrato (e a User SAPI recusaria com um 422 que
 // aqui seria lido como avaria).
-import { validacao } from '@garms/common';
+import { CABECALHO_ID_UTILIZADOR, validacao } from '@garms/common';
 
 // Formato simples x@y.z: o email vem do Auth0, que já o validou; isto só trava lixo óbvio.
 const FORMATO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -52,10 +52,9 @@ export function validarIdUtilizador(valor) {
 
 // --- SCRUM-124: rotas /me ------------------------------------------------------------------------
 
-const CABECALHO_ID_UTILIZADOR = 'X-User-Id';
 const ESTILOS = ['casual', 'minimalista', 'classico', 'elegante', 'desportivo', 'streetwear', 'boho'];
 // Regra de negócio do PER-05 (US: «escolher até 3 estilos»). A User SAPI repete-a só como guarda da BD.
-export const MAX_ESTILOS = 3;
+const MAX_ESTILOS = 3;
 
 const objeto = (corpo) => (corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? corpo : {});
 

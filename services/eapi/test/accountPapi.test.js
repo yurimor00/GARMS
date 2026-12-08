@@ -207,6 +207,20 @@ describe('Account PAPI: rotas /me (SCRUM-124)', () => {
     });
   });
 
+  it('422 do X-User-Id (bug nosso) ou num GET (o contrato público não o prevê): 503, nunca 422', async () => {
+    const doCabecalho = {
+      codigo: 'VALIDACAO',
+      mensagem: 'Há campos inválidos.',
+      campos: [{ campo: 'X-User-Id', erro: 'tem de ser um inteiro maior ou igual a 1' }],
+    };
+    const a = await papiFalsa((res) => res.status(422).json(doCabecalho));
+    await expect(a.cliente.alterarConta(7, { nome: 'X' })).rejects.toMatchObject({ estado: 503 });
+    await new Promise((r) => servidor.close(r));
+    servidor = undefined;
+    const b = await papiFalsa((res) => res.status(422).json(ERRO_VALIDACAO));
+    await expect(b.cliente.obterPreferencias(7)).rejects.toMatchObject({ estado: 503 });
+  });
+
   it.each([
     ['503 (a User SAPI falhou)', (res) => res.status(503).json({ codigo: 'SERVICO_INDISPONIVEL', mensagem: 'x' })],
     ['401 (chave interna errada)', (res) => res.status(401).json({ codigo: 'NAO_AUTORIZADO', mensagem: 'x' })],

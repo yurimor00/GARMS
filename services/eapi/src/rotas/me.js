@@ -32,8 +32,8 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
     return naoAutenticado('A sua conta já não existe. Inicie sessão outra vez.');
   }
 
-  /** Resultado da Account PAPI, ou 401 (com a cache limpa) se a conta já não existir. */
-  async function ouSemConta(req, resultado) {
+  /** Exige que a conta exista: devolve o resultado da Account PAPI, ou lança 401 (com a cache limpa) se for null. */
+  async function exigirConta(req, resultado) {
     if (resultado === null) throw await contaJaNaoExiste(req);
     return resultado;
   }
@@ -43,14 +43,14 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
     // As duas chamadas ao mesmo tempo: o /me demora o que demorar a mais lenta, não a soma
     const [conta, contadores] = await Promise.all([
       accountPapi.obterConta(idUtilizador),
-      opcionalOuNull(() => wardrobePapi.obterContadores(idUtilizador), req.log, 'GET /me sem contadores'),
+      opcionalOuNull(() => wardrobePapi.obterContadores(idUtilizador), req.log, 'GET /me sem contadores: Wardrobe PAPI indisponível'),
     ]);
-    res.json({ ...(await ouSemConta(req, conta)), contadores });
+    res.json({ ...(await exigirConta(req, conta)), contadores });
   });
 
   // PER-01: muda o nome. A validação é da Account PAPI; o 422 dela chega à app tal como veio.
   router.patch('/me', async (req, res) => {
-    res.json(await ouSemConta(req, await accountPapi.alterarConta(req.idUtilizador, req.body ?? {})));
+    res.json(await exigirConta(req, await accountPapi.alterarConta(req.idUtilizador, req.body ?? {})));
   });
 
   // PER-04: PreferenciasVista. Só os campos do contrato público: as coordenadas exatas (latitude e
@@ -62,30 +62,30 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
       opcionalOuNull(
         () => wardrobePapi.obterResumoFavoritos(idUtilizador),
         req.log,
-        'GET /me/preferences sem favoritos',
+        'GET /me/preferences sem favoritos: Wardrobe PAPI indisponível',
       ),
     ]);
-    const p = await ouSemConta(req, preferencias);
+    const guardadas = await exigirConta(req, preferencias);
     res.json({
-      estilos: p.estilos,
-      priorizarFavorito: p.priorizarFavorito,
-      evitarRepeticao: p.evitarRepeticao,
-      aprenderComUso: p.aprenderComUso,
-      localizacaoAtiva: p.localizacaoAtiva,
-      cidade: p.cidade,
-      notificacoesAtivas: p.notificacoesAtivas,
+      estilos: guardadas.estilos,
+      priorizarFavorito: guardadas.priorizarFavorito,
+      evitarRepeticao: guardadas.evitarRepeticao,
+      aprenderComUso: guardadas.aprenderComUso,
+      localizacaoAtiva: guardadas.localizacaoAtiva,
+      cidade: guardadas.cidade,
+      notificacoesAtivas: guardadas.notificacoesAtivas,
       favoritos,
     });
   });
 
   // PER-05: estilos (máx. 3, regra da Account PAPI) e as três opções.
   router.put('/me/preferences', async (req, res) => {
-    res.json(await ouSemConta(req, await accountPapi.guardarPreferencias(req.idUtilizador, req.body ?? {})));
+    res.json(await exigirConta(req, await accountPapi.guardarPreferencias(req.idUtilizador, req.body ?? {})));
   });
 
   // PER-06: liga ou desliga os avisos meteorológicos (weather:alert só vai a quem os tem ligados).
   router.put('/me/notifications', async (req, res) => {
-    res.json(await ouSemConta(req, await accountPapi.alterarNotificacoes(req.idUtilizador, req.body ?? {})));
+    res.json(await exigirConta(req, await accountPapi.alterarNotificacoes(req.idUtilizador, req.body ?? {})));
   });
 
   return router;
@@ -100,7 +100,7 @@ async function opcionalOuNull(pedir, log, mensagem) {
     return await pedir();
   } catch (erro) {
     if (erro.estado !== 503) throw erro;
-    log?.warn({ causa: erro.causa }, `${mensagem}: Wardrobe PAPI indisponível`);
+    log?.warn({ causa: erro.causa }, mensagem);
     return null;
   }
 }

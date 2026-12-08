@@ -3,7 +3,7 @@
 // exemplo, apagada enquanto a EAPI ainda tinha o sub → idUtilizador no Redis).
 import { naoEncontrado } from '@garms/common';
 
-export const EVENTO_PREFERENCIAS = 'user.preferences.updated';
+const EVENTO_PREFERENCIAS = 'user.preferences.updated';
 
 /**
  * @param {{

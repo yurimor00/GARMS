@@ -268,9 +268,12 @@ def test_PER01_PER05_PER06_eapi_escritas_e_repor(eapi, token_teste1):
         assert estilo.status == 200, estilo.text()
         assert estilo.json() == ESTILO
 
-        invalido = eapi.put("/api/v1/me/preferences", headers=_auth(token_teste1), data={**ESTILO, "estilos": ["a"] * 4})
+        # 4 estilos válidos: só a regra do máximo de 3 os recusa (prova a regra pelo caminho público)
+        quatro = ["casual", "boho", "classico", "elegante"]
+        invalido = eapi.put("/api/v1/me/preferences", headers=_auth(token_teste1), data={**ESTILO, "estilos": quatro})
         assert invalido.status == 422, invalido.text()
         validar_formato_erro(invalido.json())
+        assert [c["campo"] for c in invalido.json()["campos"]] == ["estilos"]
 
         notif = eapi.put("/api/v1/me/notifications", headers=_auth(token_teste1), data={"notificacoesAtivas": True})
         assert notif.status == 200 and notif.json() == {"notificacoesAtivas": True}, notif.text()

@@ -173,6 +173,11 @@ describe('PUT /api/v1/me/preferences (PER-05)', () => {
     const { app } = montar({ accountPapi: { guardarPreferencias: vi.fn(async () => null) } });
     expect((await request(app).put('/api/v1/me/preferences').send(ESTILO)).status).toBe(401);
   });
+
+  it('503 se a Account PAPI falhar', async () => {
+    const { app } = montar({ accountPapi: { guardarPreferencias: falha(servicoIndisponivel()) } });
+    expect((await request(app).put('/api/v1/me/preferences').send(ESTILO)).status).toBe(503);
+  });
 });
 
 describe('PUT /api/v1/me/notifications (PER-06)', () => {
@@ -182,6 +187,16 @@ describe('PUT /api/v1/me/notifications (PER-06)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ notificacoesAtivas: true });
     expect(accountPapi.alterarNotificacoes).toHaveBeenCalledWith(7, { notificacoesAtivas: true });
+  });
+
+  it('422 da Account PAPI (valor que não é booleano) passa para a app', async () => {
+    const erro = new ErroApi(422, 'VALIDACAO', 'Há campos inválidos.', [
+      { campo: 'notificacoesAtivas', erro: 'tem de ser true ou false' },
+    ]);
+    const { app } = montar({ accountPapi: { alterarNotificacoes: falha(erro) } });
+    const res = await request(app).put('/api/v1/me/notifications').send({ notificacoesAtivas: 'sim' });
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'notificacoesAtivas', erro: 'tem de ser true ou false' }]);
   });
 
   it('a conta já não existe: 401', async () => {

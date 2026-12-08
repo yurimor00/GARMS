@@ -2,7 +2,7 @@
 // e as rotas /me do SCRUM-124 (PER-01, PER-04, PER-05, PER-06), sempre com o X-User-Id do utilizador autenticado.
 // O transporte (chave interna, correlationId, tempo limite, 503 se não responder) é o criarClienteInterno
 // do @garms/common, igual em todos os serviços; aqui fica só o que cada estado HTTP da Account PAPI quer dizer.
-import { ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
+import { CABECALHO_ID_UTILIZADOR, ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
 
 const SERVICO = 'account-papi';
 
@@ -83,7 +83,9 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
    * Pedido a uma rota /me em nome do utilizador (X-User-Id):
    * - 200 com um corpo válido → o corpo;
    * - 404 → null (a conta já não existe; quem decide o que fazer é a rota);
-   * - 422 no formato Erro → passa para a app (é um erro de quem usa a app: nome vazio, 4 estilos, ...);
+   * - 422 no formato Erro sobre o corpo → passa para a app (é um erro de quem usa a app: nome vazio,
+   *   4 estilos, ...). Só nas rotas com corpo, e nunca o 422 do X-User-Id: esse é um bug nosso (a EAPI
+   *   é que o envia) e o contrato público nem o prevê;
    * - tudo o resto (401 da chave, 503 da User SAPI, corpo estranho) → 503.
    */
   async function pedidoMe(metodo, caminho, idUtilizador, corpoValido, corpo) {
@@ -92,9 +94,8 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
     const { estado, corpo: recebido } = resposta;
     if (estado === 200 && corpoValido(recebido)) return recebido;
     if (estado === 404) return null;
-    if (estado === 422 && ehObjeto(recebido) && typeof recebido.codigo === 'string' && typeof recebido.mensagem === 'string') {
-      const campos = Array.isArray(recebido.campos) ? recebido.campos : undefined;
-      throw new ErroApi(422, recebido.codigo, recebido.mensagem, campos);
+    if (corpo !== undefined && estado === 422 && erroDeValidacaoDoCorpo(recebido)) {
+      throw new ErroApi(422, recebido.codigo, recebido.mensagem, recebido.campos);
     }
     throw indisponivel(respostaInesperada(SERVICO, operacao, resposta));
   }
@@ -104,6 +105,17 @@ const ehObjeto = (valor) => typeof valor === 'object' && valor !== null && !Arra
 const contaValida = (corpo) => Number.isInteger(corpo?.idUtilizador);
 const preferenciasValidas = (corpo) => Array.isArray(corpo?.estilos);
 const notificacoesValidas = (corpo) => typeof corpo?.notificacoesAtivas === 'boolean';
+
+/** 422 no formato Erro, com campos, nenhum deles o X-User-Id. */
+function erroDeValidacaoDoCorpo(corpo) {
+  return (
+    ehObjeto(corpo) &&
+    typeof corpo.codigo === 'string' &&
+    typeof corpo.mensagem === 'string' &&
+    Array.isArray(corpo.campos) &&
+    corpo.campos.every((c) => c?.campo !== CABECALHO_ID_UTILIZADOR)
+  );
+}
 
 /** Se a Account PAPI não responder, o 503 do cliente interno sai com a mensagem da conta. */
 async function comMensagemDaConta(pedido) {

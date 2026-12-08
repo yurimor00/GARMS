@@ -6,14 +6,15 @@ import { createClient } from 'redis';
 import { criarLogger, criarLigacaoRabbit } from '@garms/common';
 import { criarClienteAccountPapi } from './accountPapi.js';
 import { criarApp, SERVICO } from './app.js';
-import { validarToken } from './auth.js';
+import { criarVerificadorToken, validarToken } from './auth.js';
 import { criarCacheCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
 import { rotasCatalogo } from './rotas/catalogo.js';
 import { rotasMe } from './rotas/me.js';
 import { rotasMeteorologia } from './rotas/meteorologia.js';
 import { rotasPecas } from './rotas/pecas.js';
-import { criarCacheUtilizadores, resolverUtilizador } from './utilizador.js';
+import { criarTempoReal } from './tempoReal.js';
+import { criarCacheUtilizadores, idUtilizadorDoToken, resolverUtilizador } from './utilizador.js';
 import { criarClienteWardrobePapi } from './wardrobePapi.js';
 import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
 import { rotasConjuntos } from './rotas/conjuntos.js';
@@ -43,7 +44,7 @@ redis.on('ready', () => {
 });
 redis.connect().catch(() => {}); // as falhas já são registadas no evento "error"
 
-// RabbitMQ: a EAPI vai consumir recommendation.ready e weather.alert (WebSocket)
+// RabbitMQ: a EAPI consome weather.alert para o WebSocket (mais abaixo); recommendation.ready fica para o SCRUM-127
 const rabbit = criarLigacaoRabbit({ url: config.rabbitmqUrl, logger, nomeLigacao: SERVICO });
 
 // Clientes das PAPIs e cache sub → idUtilizador, partilhados pela autenticação e pelas rotas
@@ -94,6 +95,17 @@ const servidor = app.listen(config.porta, () => {
   logger.info({ porta: config.porta, versao }, 'EAPI a escutar');
 });
 
+// SUG-06: WebSocket /ws (Socket.IO) no mesmo servidor HTTP. O token valida-se no handshake com as mesmas regras
+// do REST, e cada réplica recebe todos os weather.alert numa fila temporária só sua.
+const tempoReal = criarTempoReal({
+  servidorHttp: servidor,
+  verificarToken: criarVerificadorToken({ dominio: config.auth0Dominio, audience: config.auth0Audience }),
+  resolverId: (payload) => idUtilizadorDoToken({ cache, accountPapi, log: logger }, payload),
+  accountPapi,
+  logger,
+});
+rabbit.consumir('eapi.ws', (envelope) => tempoReal.tratarAlerta(envelope), { temporaria: ['weather.alert'] });
+
 // Encerramento limpo (SIGTERM do Kubernetes/Docker): deixa de aceitar pedidos, acaba os que estão
 // a meio e fecha as ligações. Se demorar mais de 10 s, sai à força.
 let aEncerrar = false;
@@ -103,6 +115,7 @@ async function encerrar(sinal) {
   logger.info({ sinal }, 'a encerrar');
   setTimeout(() => process.exit(1), 10000).unref();
 
+  tempoReal.io.disconnectSockets(true); // a app volta a ligar sozinha, a outra réplica
   servidor.close();
   await Promise.allSettled([redis.isOpen ? redis.quit() : Promise.resolve(), rabbit.fechar()]);
   logger.info('encerrada');

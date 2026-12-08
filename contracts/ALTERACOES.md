@@ -206,6 +206,17 @@ Decisões «Weather SAPI traduz o alerta do Tomorrow.io», «Falhas e detalhes d
 - **`weather-sapi.yaml`, sai «regista-o no fornecedor de alertas»** do `user.location.updated`: o plano gratuito do Tomorrow.io só tem um local, fixo por configuração.
 - **Só na implementação:** se o Redis falhar, a Weather SAPI publica o alerta na mesma (um aviso repetido é melhor do que um perdido). Se a Weather SAPI falhar depois do 202 da EAPI, o alerta perde-se e fica um `error` no log (limitação declarada).
 
+### Ecrã Hoje (SCRUM-128): openapi.yaml 2.0.8
+
+Decisão «Today sem Recommendation Service».
+
+- **`GET /today` responde 200 quando o Recommendation Service falha ou não existe, com `sugestao: null`:** sai o 503 próprio («Recommendation Service indisponível»). Fica o 503 `SERVICO_INDISPONIVEL` reutilizável, que vem da autenticação.
+  - **Porquê:** a regra 7 diz que a falha de um serviço não derruba o resto. É o mesmo padrão de `meteorologia = null` no próprio `/today` e de `contadores = null` no `/me` (2.0.3). O grupo decidiu deixar o Recommendation Service fora da entrega, por isso `sugestao` é sempre `null`.
+- **`GET /today`, o tempo vem diretamente da Weather SAPI**, e não através do Recommendation Service. A linha «Fluxo» foi reescrita.
+  - **Porquê:** assim o tempo e a sugestão falham de forma independente. É uma leitura sem regras de negócio, por isso a regra 2 deixa a EAPI ir diretamente à SAPI, como no `GET /weather`.
+- **`GET /today`, 422 igual ao do `GET /weather`:** `SEM_LOCALIZACAO` (sem parâmetros e nada guardado, ou cidade não encontrada) e `VALIDACAO` (coordenadas fora do intervalo). A localização resolve-se pela mesma ordem: parâmetros → coordenadas guardadas → cidade guardada.
+- **Só na implementação:** `proximosEventos` é sempre `[]`, porque a Planner PAPI não existe. Uma falha da Weather SAPI (sem resposta em 10 s ou 503 `METEO_INDISPONIVEL`) dá `meteorologia: null`; um 422 passa para a app.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

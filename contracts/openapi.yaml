@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.7
+  version: 2.0.8
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -934,9 +934,9 @@ paths:
       operationId: getToday
       summary: Abrir o ecrã Hoje
       description: |-
-        **SUG-01** · Tempo, sugestão do dia com os motivos e (desktop) os próximos eventos. Sem latitude/longitude nem cidade, usa a localização guardada. Se só a meteorologia falhar, responde 200 com meteorologia = null (ecrã «Weather unavailable»).
+        **SUG-01** · Tempo, sugestão do dia com os motivos e (desktop) os próximos eventos. Sem latitude/longitude nem cidade, usa a localização guardada (como o `GET /weather`). Cada parte falha sozinha (regra 7): se a meteorologia falhar, responde 200 com meteorologia = null (ecrã «Weather unavailable»); se o Recommendation Service falhar ou não existir, responde 200 com sugestao = null; sem Planner PAPI, proximosEventos = [].
 
-        **Fluxo:** EAPI agrega: Account PAPI (localização guardada) + Recommendation Service (→ Weather SAPI, Wardrobe SAPI) + Planner PAPI (próximos eventos).
+        **Fluxo:** EAPI agrega: Account PAPI (localização guardada) + Weather SAPI (meteorologia, leitura direta) + Recommendation Service (sugestão) + Planner PAPI (próximos eventos).
 
         **Rastreabilidade:** US15 · UC-18, UC-19 · FR-07, FR-08
       tags:
@@ -974,23 +974,25 @@ paths:
         '401':
           $ref: '#/components/responses/NaoAutenticado'
         '422':
-          description: Sem localização (nem no pedido nem guardada)
+          description: Sem localização (sem parâmetros e nada guardado, ou cidade não encontrada) ou coordenadas fora do intervalo
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-              example:
-                codigo: SEM_LOCALIZACAO
-                mensagem: Sem localização (nem no pedido nem guardada)
+              examples:
+                semLocalizacao:
+                  value:
+                    codigo: SEM_LOCALIZACAO
+                    mensagem: Sem localização
+                coordenadasInvalidas:
+                  value:
+                    codigo: VALIDACAO
+                    mensagem: Há campos inválidos.
+                    campos:
+                    - campo: latitude
+                      erro: tem de ser um número entre -90 e 90
         '503':
-          description: Recommendation Service indisponível
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Erro'
-              example:
-                codigo: SERVICO_INDISPONIVEL
-                mensagem: Recommendation Service indisponível
+          $ref: '#/components/responses/ServicoIndisponivel'
   /today/shuffle:
     post:
       operationId: shuffleSuggestion

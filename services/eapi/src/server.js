@@ -12,6 +12,7 @@ import { lerConfig } from './config.js';
 import { rotasCatalogo } from './rotas/catalogo.js';
 import { rotasMe } from './rotas/me.js';
 import { rotasMeteorologia } from './rotas/meteorologia.js';
+import { rotasHoje } from './rotas/hoje.js';
 import { rotasPecas } from './rotas/pecas.js';
 import { criarTempoReal } from './tempoReal.js';
 import { criarCacheUtilizadores, idUtilizadorDoToken, resolverUtilizador } from './utilizador.js';
@@ -79,6 +80,7 @@ const app = criarApp({
     rotasPecas({ wardrobePapi }),
     rotasConjuntos({ wardrobePapi }),
     rotasMeteorologia({ weatherSapi, accountPapi, cache }),
+    rotasHoje({ weatherSapi, accountPapi, cache }),
   ],
   versao,
   trustProxy: config.trustProxy,

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.6
+  version: 2.0.7
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -1199,7 +1199,7 @@ paths:
       operationId: receiveWeatherAlert
       summary: Receber um alerta meteorológico (webhook)
       description: |-
-        **SUG-07** · Chamado pelo fornecedor de alertas, nunca pela app. A EAPI valida a assinatura, responde 202 logo e reencaminha para a Weather SAPI, que ignora alertas repetidos e publica o evento. A app recebe weather:alert por WebSocket (SUG-06).
+        **SUG-07** · Chamado pelo fornecedor de alertas (Tomorrow.io), nunca pela app. Não usa o token do Auth0: a EAPI confirma a assinatura `X-Signature`, responde 202 logo e reencaminha o corpo tal como veio para a Weather SAPI, que o traduz, ignora alertas repetidos e publica o evento. Se a Weather SAPI falhar depois do 202, o alerta perde-se (fica um erro no log). A app recebe weather:alert por WebSocket (SUG-06).
 
         **Fluxo:** Fornecedor de alertas → EAPI → Weather SAPI.
 
@@ -1218,16 +1218,25 @@ paths:
               $ref: '#/components/schemas/AlertaWebhook'
       responses:
         '202':
-          description: Alerta aceite para processamento
+          description: Alerta aceite para processamento (sem corpo)
         '401':
-          description: Assinatura inválida
+          description: Assinatura em falta, errada ou com o timestamp a mais de 5 minutos do relógio da EAPI
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
               example:
                 codigo: ASSINATURA_INVALIDA
-                mensagem: Assinatura inválida
+                mensagem: Assinatura inválida.
+        '503':
+          description: Webhook não configurado (falta o segredo partilhado com o fornecedor)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: WEBHOOK_INDISPONIVEL
+                mensagem: Webhook de alertas não configurado.
   /wear-logs:
     get:
       operationId: listWearLogs
@@ -1558,7 +1567,7 @@ components:
       type: apiKey
       in: header
       name: X-Signature
-      description: Assinatura HMAC do corpo, com o segredo partilhado com o fornecedor de alertas.
+      description: '`t={timestamp em segundos},sig={HMAC-SHA256(segredo, timestamp) em hex}`, com o segredo partilhado com o fornecedor de alertas. Como no Tomorrow.io, só o timestamp é assinado (não o corpo); a EAPI recusa timestamps a mais de 5 minutos e compara em tempo constante.'
   schemas:
     ResumoFavoritos:
       type: object
@@ -2554,24 +2563,72 @@ components:
     AlertaWebhook:
       type: object
       properties:
-        alertId:
-          type: string
-          example: tmrw-alert-98765
-        eventType:
-          type: string
-          example: ALERT_START
         data:
           type: object
+          properties:
+            alert:
+              type: object
+              properties:
+                id:
+                  type: string
+                  example: garms-simulador-chuva-forte
+                  description: Igual em todas as fases do mesmo alerta; passa a `alertId`
+                name:
+                  type: string
+                  example: Chuva forte
+              required:
+              - id
+            locations:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: garms-ponta-delgada
+                    description: Id do local monitorizado no Tomorrow.io; a Weather SAPI converte-o em `locationKey` (TOMORROW_LOCAIS)
+                required:
+                - id
+            notification:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                  - PRIOR
+                  - START
+                  - END
+                  - PUBLISH
+                  example: START
+                  description: Fase do alerta
+                title:
+                  type: string
+                  example: Chuva forte
+                description:
+                  type: string
+                  example: Chuva forte prevista em Ponta Delgada.
+              required:
+              - type
+            event:
+              type: object
+              properties:
+                startTime:
+                  type: string
+                  format: date-time
+                  example: '2026-12-09T10:00:00Z'
+                endTime:
+                  type: string
+                  format: date-time
+                  example: '2026-12-09T14:00:00Z'
+          required:
+          - alert
+          - locations
+          - notification
           additionalProperties: true
-          example:
-            location: 37.74,-25.67
-            type: heavy_rain
-            severity: moderate
       required:
-      - alertId
-      - eventType
       - data
-      description: Formato do fornecedor de alertas; a EAPI não o interpreta, só o reencaminha
+      description: Corpo do webhook do Tomorrow.io (só os campos que o GARMS usa). A EAPI não o interpreta, só o reencaminha; quem o valida e traduz é a Weather SAPI
   responses:
     NaoAutenticado:
       description: Sem token, ou token expirado ou inválido (assinatura, emissor ou audience)

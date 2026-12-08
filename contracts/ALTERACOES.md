@@ -188,6 +188,24 @@ Decisão «Localização guardada no Try again e cidade com coordenadas».
 - **Só na implementação (sem mudar o `openapi.yaml`):** a EAPI reencaminha o multipart do `PUT /me/avatar` tal como veio (como no `POST /photos` das peças); um 404 da Account PAPI dá 401 `NAO_AUTENTICADO`, com o `sub` apagado do Redis. A foto anterior fica no bucket até a conta ser eliminada (o `DELETE /photos` apaga a pasta toda).
 - **Configuração:** a Account PAPI passa a usar `WARDROBE_SAPI_URL` (opcional: sem ela, `PUT /me/avatar` responde 503 e as contas vêm sem foto). No Kubernetes já chega pelo ConfigMap `garms-config`; no `docker-compose.yml` falta acrescentá-la ao serviço `account-papi`.
 
+### Alertas meteorológicos (SCRUM-103): openapi.yaml 2.0.7, weather-sapi.yaml 2.0.1
+
+Decisões «Weather SAPI traduz o alerta do Tomorrow.io», «Falhas e detalhes dos alertas» e «alertId estável e chave de repetidos separada».
+
+- **`openapi.yaml`, assinatura do webhook corrigida:** `X-Signature: t={timestamp},sig={HMAC-SHA256(segredo, timestamp)}`. A EAPI recusa timestamps a mais de 5 minutos e compara em tempo constante.
+  - **Porquê:** o contrato dizia «HMAC do corpo», mas o Tomorrow.io (o fornecedor escolhido) só assina o timestamp.
+- **`openapi.yaml`, `AlertaWebhook` passa a ser o corpo do Tomorrow.io** (`data.alert`, `data.locations`, `data.notification`, `data.event`). A EAPI continua a não o interpretar: só o reencaminha.
+  - **Porquê:** o corpo real não traz `alertId` nem `eventType`, como dizia o contrato da Fase 2.
+- **`openapi.yaml`, novo 503 `WEBHOOK_INDISPONIVEL`:** sem `WEATHER_ALERT_WEBHOOK_SECRET` configurado. Distingue «mal configurado» de «assinatura errada» (401).
+- **`weather-sapi.yaml`, `AlertaRegistar` passa a receber o corpo do Tomorrow.io em bruto:** a Weather SAPI é o adaptador dos fornecedores de meteorologia e faz a tradução. Sai o `severity` obrigatório (o Tomorrow.io não o manda), e saem o `locationKey`, o `startsAt` e o `endsAt` do pedido.
+  - O id do local do Tomorrow.io passa a `locationKey` pela configuração `TOMORROW_LOCAIS` (ex.: `garms-ponta-delgada=37.74,-25.67`).
+  - O `alertId` é o `alert.id` do Tomorrow.io, igual em todas as fases (PRIOR, START, END, PUBLISH), para a app ligar o fim ao início do mesmo alerta. A chave de repetidos (24 h no Redis) é `alert.id` + início (ou fim) + fase + local, e não sai da Weather SAPI.
+- **`weather-sapi.yaml`, novo estado `local_desconhecido` no `AlertaAceite`:** alerta de um local que não está em `TOMORROW_LOCAIS`; responde 202 (o fornecedor não repete) e fica um `warn` no log.
+- **`weather-sapi.yaml`, novo 503 `SERVICO_INDISPONIVEL` no `POST /alerts`:** o RabbitMQ não aceitou o evento. O alerta não fica marcado como recebido.
+- **`weather-sapi.yaml`, evento `weather.alert` descrito:** `idUtilizador: null` e `data: { alertId, locationKey, fase, titulo, descricao, inicio, fim }`.
+- **`weather-sapi.yaml`, sai «regista-o no fornecedor de alertas»** do `user.location.updated`: o plano gratuito do Tomorrow.io só tem um local, fixo por configuração.
+- **Só na implementação:** se o Redis falhar, a Weather SAPI publica o alerta na mesma (um aviso repetido é melhor do que um perdido). Se a Weather SAPI falhar depois do 202 da EAPI, o alerta perde-se e fica um `error` no log (limitação declarada).
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

@@ -18,7 +18,7 @@ import uuid
 import pytest
 from playwright.sync_api import Playwright
 
-from conftest import WEATHER_SAPI_URL, validar_formato_erro
+from conftest import WEATHER_SAPI_URL, saltar_se_meteo_indisponivel, validar_formato_erro
 
 FORECAST = f"{WEATHER_SAPI_URL}/forecast"
 GEOCODING = f"{WEATHER_SAPI_URL}/geocoding"
@@ -95,19 +95,23 @@ def test_WEATHERSAPI_sem_chave_interna_401(playwright: Playwright, chave_interna
 
 def test_SUG03_previsao_por_coordenadas_200(weather_sapi):
     resposta = weather_sapi.get(FORECAST, params=PONTA_DELGADA)
+    saltar_se_meteo_indisponivel(resposta)
     assert resposta.status == 200, resposta.text()
     validar_meteorologia(resposta.json())
 
 
 def test_SUG03_segundo_pedido_vem_da_cache_igual(weather_sapi):
     # Mesmo local arredondado a 2 casas (37.74,-25.68): a mesma previsão, com o mesmo atualizadoEm
-    primeira = weather_sapi.get(FORECAST, params=PONTA_DELGADA).json()
+    resposta = weather_sapi.get(FORECAST, params=PONTA_DELGADA)
+    saltar_se_meteo_indisponivel(resposta)
+    primeira = resposta.json()
     segunda = weather_sapi.get(FORECAST, params={"latitude": 37.7449, "longitude": -25.6801}).json()
     assert segunda == primeira
 
 
 def test_SUG03_previsao_por_cidade_200(weather_sapi):
     resposta = weather_sapi.get(FORECAST, params={"cidade": "Ponta Delgada"})
+    saltar_se_meteo_indisponivel(resposta)
     assert resposta.status == 200, resposta.text()
     validar_meteorologia(resposta.json())
 
@@ -119,6 +123,7 @@ def test_SUG03_previsao_por_cidade_200(weather_sapi):
 )
 def test_SUG03_sem_localizacao_422(weather_sapi, params):
     resposta = weather_sapi.get(FORECAST, params=params)
+    saltar_se_meteo_indisponivel(resposta)  # a cidade inexistente passa pelo geocoding do Open-Meteo
     assert resposta.status == 422, resposta.text()
     corpo = resposta.json()
     validar_formato_erro(corpo)
@@ -148,6 +153,7 @@ def test_SUG03_coordenadas_invalidas_422_validacao(weather_sapi, params, campos)
 
 def test_SUG04_procurar_cidades_200(weather_sapi):
     resposta = weather_sapi.get(GEOCODING, params={"q": "Ponta Delgada"})
+    saltar_se_meteo_indisponivel(resposta)
     assert resposta.status == 200, resposta.text()
     cidades = resposta.json()
     assert 1 <= len(cidades) <= 10
@@ -158,6 +164,7 @@ def test_SUG04_procurar_cidades_200(weather_sapi):
 
 def test_SUG04_sem_resultados_lista_vazia(weather_sapi):
     resposta = weather_sapi.get(GEOCODING, params={"q": "Xyzzyqwvbnmlk"})
+    saltar_se_meteo_indisponivel(resposta)
     assert resposta.status == 200
     assert resposta.json() == []
 
@@ -179,6 +186,7 @@ def test_SUG03_refresh_forecasts_202_e_weather_updated(weather_sapi, rabbit_gest
     latitude, longitude = round(random.uniform(-50, 60), 2), round(random.uniform(-170, 170), 2)
     location_key = f"{latitude:.2f},{longitude:.2f}"
     previsao = weather_sapi.get(FORECAST, params={"latitude": latitude, "longitude": longitude})
+    saltar_se_meteo_indisponivel(previsao)
     assert previsao.status == 200, previsao.text()
 
     resposta = weather_sapi.post(REFRESH, headers={"X-Correlation-Id": f"pytest-refresh-{uuid.uuid4().hex[:8]}"})

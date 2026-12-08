@@ -15,7 +15,7 @@ import uuid
 
 import pytest
 
-from conftest import ACCOUNT_PAPI_URL, validar_formato_erro
+from conftest import ACCOUNT_PAPI_URL, saltar_se_meteo_indisponivel, validar_formato_erro
 from test_conta_preferencias import Eventos, como
 
 LOCALIZACAO = f"{ACCOUNT_PAPI_URL}/me/location"
@@ -118,6 +118,7 @@ def test_SUG03_SUG04_SUG05_sem_token_401(eapi, caminho):
 
 def test_SUG04_eapi_procurar_cidades(eapi, token_teste1):
     resposta = eapi.get("/api/v1/locations", headers=_auth(token_teste1), params={"q": "Ponta Delgada"})
+    saltar_se_meteo_indisponivel(resposta)
     assert resposta.status == 200, resposta.text()
     cidades = resposta.json()
     assert cidades, "o geocoding do Open-Meteo conhece Ponta Delgada"
@@ -132,6 +133,7 @@ def test_SUG04_eapi_pesquisa_curta_422(eapi, token_teste1):
 
 def test_SUG03_eapi_previsao_por_coordenadas(eapi, token_teste1):
     resposta = eapi.get("/api/v1/weather", headers=_auth(token_teste1), params={"latitude": 37.74, "longitude": -25.67})
+    saltar_se_meteo_indisponivel(resposta)
     assert resposta.status == 200, resposta.text()
     assert set(resposta.json()) == CAMPOS_METEOROLOGIA
 
@@ -150,6 +152,7 @@ def test_SUG05_SUG03_eapi_guardar_cidade_e_try_again_usa_a_guardada(eapi, token_
     assert (vista["localizacaoAtiva"], vista["cidade"]) == (False, "Ponta Delgada")
 
     previsao = eapi.get("/api/v1/weather", headers=_auth(token_teste1))
+    saltar_se_meteo_indisponivel(previsao)
     assert previsao.status == 200, previsao.text()
     assert set(previsao.json()) == CAMPOS_METEOROLOGIA
 

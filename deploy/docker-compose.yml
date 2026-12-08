@@ -62,6 +62,9 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
       # Dentro do compose a User SAPI é o serviço "user-sapi" (o USER_SAPI_URL do .env é para o npm run dev)
       USER_SAPI_URL: http://user-sapi:3001/api/v1
+      # PER-02 (SCRUM-116): a foto de perfil vai para o bucket pela Wardrobe SAPI. Sem depends_on: sem ela,
+      # só o PUT /me/avatar falha (503) e o GET /me mostra a conta sem foto
+      WARDROBE_SAPI_URL: http://wardrobe-sapi:3002/api/v1
       # SCRUM-124: publica user.preferences.updated no exchange dw.events
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?Falta RABBITMQ_USER no .env}:${RABBITMQ_PASSWORD:?Falta RABBITMQ_PASSWORD no .env}@rabbitmq:5672/garms
     ports:

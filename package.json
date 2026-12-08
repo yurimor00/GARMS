@@ -19,5 +19,8 @@
     "dev:frontend": "npm run dev -w @garms/frontend",
     "verificar:recursos": "node scripts/verificar-recursos.mjs",
     "simular:alerta": "node scripts/simular-alerta.mjs"
+  },
+  "allowScripts": {
+    "browser-tabs-lock@1.3.0": true
   }
 }

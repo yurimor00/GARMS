@@ -73,7 +73,7 @@ describe('App', () => {
     ['/pieces/new', 'Adicionar peça'],
     ['/pieces/42', 'Casaco impermeável'],
     ['/outfits', 'Conjuntos'],
-    ['/outfits/9', 'Conjuntos'],
+    ['/outfits/9', 'Ida à faculdade'],
     ['/profile', 'Perfil'],
     ['/nao-existe', 'Página não encontrada'],
   ])('a rota %s abre «%s»', async (caminho, titulo) => {

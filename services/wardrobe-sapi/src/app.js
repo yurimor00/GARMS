@@ -14,6 +14,7 @@ import { rotasContadores } from './rotas/contadores.js';
 import { rotasExportacao } from './rotas/exportacao.js';
 import { rotasFotos } from './rotas/fotos.js';
 import { rotasPecas } from './rotas/pecas.js';
+import { rotasConjuntos } from './rotas/conjuntos.js';
 
 export const SERVICO = 'wardrobe-sapi';
 
@@ -36,6 +37,7 @@ export function criarApp({
   catalogo,
   pecas,
   fotos,
+  conjuntos,
   contadores,
   exportacao,
   versao,
@@ -60,6 +62,7 @@ export function criarApp({
   app.use('/api/v1', rotasFotos(fotos));
   app.use('/api/v1', rotasCatalogo(catalogo));
   app.use('/api/v1', rotasPecas(pecas, fotos));
+  app.use('/api/v1', rotasConjuntos(conjuntos, fotos));
   app.use('/api/v1', rotasContadores(contadores));
   app.use('/api/v1', rotasExportacao(exportacao, fotos));
 

@@ -1,6 +1,6 @@
-// Cliente da Weather SAPI (contracts/weather-sapi.yaml 2.0.0): GET /forecast (SUG-03) e GET /geocoding
-// (SUG-04). São leituras diretas da EAPI a uma SAPI (regra 2: sem regras de negócio). Não leva X-User-Id:
-// a previsão é de um sítio, não de uma pessoa.
+// Cliente da Weather SAPI (contracts/weather-sapi.yaml 2.0.1): GET /forecast (SUG-03) e GET /geocoding
+// (SUG-04) são leituras diretas da EAPI a uma SAPI (regra 2: sem regras de negócio). POST /alerts (SUG-07)
+// reencaminha o webhook de alertas. Não leva X-User-Id: a previsão e os alertas são de um sítio, não de uma pessoa.
 //
 // Os 422 do contrato (SEM_LOCALIZACAO, PESQUISA_CURTA, VALIDACAO) são erros de quem usa a app e passam
 // tal como vêm. Tudo o resto (503 do Open-Meteo, 401 da chave, sem resposta, corpo estranho) é
@@ -75,6 +75,17 @@ export function criarClienteWeatherSapi({ url, chaveInterna, timeoutMs, fetch })
     async procurarCidades(q) {
       const lista = await ler('/geocoding', { q }, (corpo) => Array.isArray(corpo) && corpo.every(cidadeValida));
       return lista.map(({ cidade, pais, latitude, longitude }) => ({ cidade, pais, latitude, longitude }));
+    },
+
+    /**
+     * SUG-07: reencaminha o corpo do webhook do fornecedor de alertas tal como veio (a Weather SAPI traduz).
+     * @param {{ dados: Uint8Array, tipo: string }} bruto
+     * @returns {Promise<object>} AlertaAceite; lança se a Weather SAPI não responder 202
+     */
+    async registarAlerta(bruto) {
+      const resposta = await cliente.pedido('POST', '/alerts', { bruto });
+      if (resposta.estado === 202) return resposta.corpo;
+      throw respostaInesperada(SERVICO, 'POST /alerts', resposta);
     },
   };
 }

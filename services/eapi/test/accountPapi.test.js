@@ -193,6 +193,21 @@ describe('Account PAPI: rotas /me (SCRUM-124)', () => {
     });
   });
 
+  it('SUG-05 guardarLocalizacao: PUT /me/location só com os quatro campos; devolve a Localizacao', async () => {
+    const LOCAL = { localizacaoAtiva: false, cidade: 'Ponta Delgada', latitude: 37.74, longitude: -25.67 };
+    const { cliente, recebido } = await papiFalsa((res) => res.json(LOCAL));
+    expect(await cliente.guardarLocalizacao(7, { ...LOCAL, notificacoesAtivas: true })).toEqual(LOCAL);
+    expect(recebido).toMatchObject({ metodo: 'PUT', caminho: '/api/v1/me/location', corpo: LOCAL });
+    expect(recebido.cabecalhos['x-user-id']).toBe('7');
+  });
+
+  it('SUG-05: resposta sem localizacaoAtiva booleano dá 503', async () => {
+    const { cliente } = await papiFalsa((res) => res.json({ cidade: 'Lisboa' }));
+    await expect(cliente.guardarLocalizacao(7, { localizacaoAtiva: false, cidade: 'Lisboa' })).rejects.toMatchObject({
+      estado: 503,
+    });
+  });
+
   it('404 (a conta já não existe): null, para a rota limpar a cache e responder 401', async () => {
     const { cliente } = await papiFalsa((res) => res.status(404).json({ codigo: 'NAO_ENCONTRADO', mensagem: 'x' }));
     expect(await cliente.obterPreferencias(7)).toBeNull();

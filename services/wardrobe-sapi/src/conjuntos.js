@@ -131,6 +131,60 @@ export function criarRepositorioConjuntos(pool) {
     },
 
     /**
+     * OTF-04: altera campos do conjunto e, se `pecas` vier, substitui ConjuntoPeca.
+     * @returns {Promise<object | null>} null se não existir ou for de outra pessoa (→ 404)
+     */
+    async alterar(idUtilizador, idConjunto, alteracoes) {
+      const ligacao = await pool.getConnection();
+      try {
+        await ligacao.beginTransaction();
+
+        const [existentes] = await ligacao.execute(
+          'SELECT idConjunto FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ?',
+          [idConjunto, idUtilizador],
+        );
+        if (!existentes.length) {
+          await ligacao.rollback();
+          return null;
+        }
+
+        const sets = [];
+        const params = [];
+
+        if (alteracoes.nome !== undefined) {
+          sets.push('nome = ?');
+          params.push(alteracoes.nome);
+        }
+        if (alteracoes.codigoEstilo !== undefined) {
+          sets.push('codigoEstilo = ?');
+          params.push(alteracoes.codigoEstilo);
+        }
+
+        if (sets.length) {
+          await ligacao.execute(
+            `UPDATE Conjunto SET ${sets.join(', ')} WHERE idConjunto = ? AND idUtilizador = ?`,
+            [...params, idConjunto, idUtilizador],
+          );
+        }
+
+        if (alteracoes.pecas !== undefined) {
+          await ligacao.execute('DELETE FROM ConjuntoPeca WHERE idConjunto = ?', [idConjunto]);
+          await gravarPecasConjunto(ligacao, idConjunto, alteracoes.pecas);
+        }
+
+        await ligacao.commit();
+      } catch (erro) {
+        await ligacao.rollback().catch(() => {});
+        throw erro;
+      } finally {
+        ligacao.release();
+      }
+
+      return repositorio.obter(idUtilizador, idConjunto);
+    },
+    
+
+    /**
      * OTF-05: elimina um conjunto do utilizador (RegistoUso/Evento ficam com idConjunto = NULL).
      * @returns {Promise<boolean>} false se não existir ou for de outra pessoa (→ 404)
      */

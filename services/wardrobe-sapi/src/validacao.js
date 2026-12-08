@@ -312,3 +312,35 @@ export function validarIdConjunto(params) {
   if (campos.length) throw validacao(campos);
   return idConjunto;
 }
+
+/** PATCH /outfits/{idConjunto} (ConjuntoAlterar): só os campos enviados, pelo menos um. */
+export function validarConjuntoAlterar(corpo) {
+  const dados = objetoDoCorpo(corpo);
+  const campos = [];
+  const alteracoes = {};
+
+  if (dados.nome !== undefined) {
+    alteracoes.nome = textoDoCorpo(dados.nome, 'nome', 45, campos);
+  }
+
+  if (dados.codigoEstilo !== undefined) {
+    if (dados.codigoEstilo === null) {
+      alteracoes.codigoEstilo = null;
+    } else if (typeof dados.codigoEstilo === 'string' && ESTILOS.includes(dados.codigoEstilo)) {
+      alteracoes.codigoEstilo = dados.codigoEstilo;
+    } else {
+      campos.push({ campo: 'codigoEstilo', erro: `tem de ser um de: ${ESTILOS.join(', ')}` });
+    }
+  }
+
+  if (dados.pecas !== undefined) {
+    alteracoes.pecas = validarListaPecasConjunto(dados.pecas, campos);
+  }
+
+  if (!campos.length && !Object.keys(alteracoes).length) {
+    campos.push({ campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' });
+  }
+
+  if (campos.length) throw validacao(campos);
+  return alteracoes;
+}

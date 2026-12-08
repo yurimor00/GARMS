@@ -82,7 +82,7 @@ foreach ($v in 'AUTH0_DOMAIN','TEST_USER1_EMAIL','TEST_USER1_PASSWORD') {
 .venv/Scripts/python -m pytest e2e                      # relatório em tests/reports/e2e.html
 .venv/Scripts/python -m pytest e2e --headed --slowmo 300 # para ver o browser
 .venv/Scripts/python -m pytest e2e --device "Pixel 7"    # layout de telemóvel (mobile-first)
-$env:APP_URL="https://dev.garms.pt"                      # outro endereço (tem de estar autorizado no Auth0)
+$env:APP_URL="https://garms.pt"                          # a app no cluster (o endereço tem de estar autorizado no Auth0)
 ```
 
 - **Login:** é feito pela página do Auth0 com o utilizador de teste 1, uma vez por execução. O estado (`storageState`) fica em `tests/e2e/.auth/`, fora do Git. Sem as credenciais, só correm os testes da página inicial (`test_inicio.py`).

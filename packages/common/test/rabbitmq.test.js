@@ -355,3 +355,60 @@ describe('criarLigacaoRabbit: consumir', () => {
     vi.useRealTimers();
   });
 });
+
+describe('criarLigacaoRabbit: consumir com fila temporária (EAPI)', () => {
+  function ligacaoComCanal() {
+    const ligacao = ligacaoFalsa();
+    const canal = new EventEmitter();
+    canal.assertQueue = vi.fn(async (fila) => ({ queue: fila }));
+    canal.bindQueue = vi.fn(async () => {});
+    canal.prefetch = vi.fn(async () => {});
+    canal.consume = vi.fn(async (_fila, callback) => {
+      canal.entregar = callback;
+    });
+    canal.ack = vi.fn();
+    canal.nack = vi.fn();
+    ligacao.createChannel = vi.fn(async () => canal);
+    return { ligacao, canal };
+  }
+  const mensagem = (conteudo) => ({ content: Buffer.from(JSON.stringify(conteudo)), properties: { messageId: 'm-1' } });
+
+  beforeEach(() => amqpFalso.connect.mockReset());
+
+  it('cria uma fila exclusiva com sufixo aleatório, liga-a às routing keys e consome-a', async () => {
+    const { ligacao, canal } = ligacaoComCanal();
+    amqpFalso.connect.mockResolvedValue(ligacao);
+    const rabbit = criarLigacaoRabbit(opcoes);
+    rabbit.consumir('eapi.ws', vi.fn(async () => {}), { temporaria: ['weather.alert'] });
+
+    await vi.waitFor(() => expect(canal.consume).toHaveBeenCalled());
+    const [fila, opcoesFila] = canal.assertQueue.mock.calls[0];
+    expect(fila).toMatch(/^eapi\.ws\.[0-9a-f]{8}$/);
+    expect(opcoesFila).toMatchObject({ exclusive: true, durable: false, autoDelete: true });
+    expect(canal.bindQueue).toHaveBeenCalledWith(fila, 'dw.events', 'weather.alert');
+    expect(canal.consume).toHaveBeenCalledWith(fila, expect.any(Function));
+    await rabbit.fechar();
+  });
+
+  it('se o tratamento falhar, descarta (nack sem nova entrega)', async () => {
+    const { ligacao, canal } = ligacaoComCanal();
+    amqpFalso.connect.mockResolvedValue(ligacao);
+    const rabbit = criarLigacaoRabbit(opcoes);
+    rabbit.consumir('eapi.ws', async () => {
+      throw new Error('falhou');
+    }, { temporaria: ['weather.alert'] });
+    await vi.waitFor(() => expect(canal.entregar).toBeDefined());
+    const m = mensagem({ eventId: 'e-1', type: 'weather.alert' });
+    canal.entregar(m);
+    await vi.waitFor(() => expect(canal.nack).toHaveBeenCalledWith(m, false, false));
+    await rabbit.fechar();
+  });
+
+  it('temporaria vazia ou que não é lista: erro logo', () => {
+    amqpFalso.connect.mockResolvedValue(ligacaoFalsa());
+    const rabbit = criarLigacaoRabbit(opcoes);
+    expect(() => rabbit.consumir('x', vi.fn(), { temporaria: [] })).toThrow(/routing keys/);
+    expect(() => rabbit.consumir('x', vi.fn(), { temporaria: 'weather.alert' })).toThrow(/routing keys/);
+    return rabbit.fechar();
+  });
+});

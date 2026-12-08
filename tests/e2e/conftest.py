@@ -21,11 +21,9 @@ o padrão do `npm run dev`). Os testes que só fazem sentido num dos modos usam 
 import os
 import re
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext, Page, expect
+from playwright.sync_api import Browser, BrowserContext, Error, Page, Playwright, expect
 
 APP_URL = os.environ.get("APP_URL", "http://localhost:5173").rstrip("/")
 AUTH0_DOMAIN = os.environ.get("AUTH0_DOMAIN", "login.garms.pt")
@@ -45,13 +43,23 @@ expect.set_options(timeout=15_000)
 
 
 @pytest.fixture(scope="session", autouse=True)
-def app_a_correr() -> None:
-    """Falha logo, com uma mensagem clara, se a app não estiver a correr em APP_URL."""
+def app_a_correr(playwright: Playwright) -> None:
+    """Falha logo, com uma mensagem clara, se a app não estiver a correr em APP_URL.
+
+    O pedido é feito pelo Playwright e não pelo urllib: a Cloudflare responde 403 ao urllib, por isso com o
+    urllib os testes não corriam contra https://garms.pt.
+    """
+    contexto = playwright.request.new_context()
     try:
-        urlopen(APP_URL, timeout=5).close()
-    except (URLError, OSError) as erro:
+        resposta = contexto.get(APP_URL, timeout=10_000)
+        problema = None if resposta.ok else f"HTTP {resposta.status}"
+    except Error as erro:
+        problema = str(erro).splitlines()[0]
+    finally:
+        contexto.dispose()
+    if problema:
         pytest.exit(
-            f"A app não responde em {APP_URL} ({erro}). Levantar o frontend com `npm run dev:frontend` "
+            f"A app não responde em {APP_URL} ({problema}). Levantar o frontend com `npm run dev:frontend` "
             "(ou definir APP_URL) antes de correr os testes E2E.",
             returncode=1,
         )

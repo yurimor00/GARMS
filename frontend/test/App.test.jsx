@@ -57,7 +57,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Olá, Sara' })).toBeTruthy();
     const textos = [...document.querySelectorAll('strong')].map((s) => s.textContent);
     expect(textos).toEqual(['—', '—', '—']);
-    expect(screen.getByText(/peças/)).toBeTruthy();
+    expect(screen.getAllByText(/peças/).length).toBeGreaterThan(0);
   });
 
   it('navegar para o guarda-roupa marca o destino como ativo', async () => {

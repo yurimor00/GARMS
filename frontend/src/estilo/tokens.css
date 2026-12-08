@@ -23,6 +23,7 @@
   --cor-ceu: #dce9f2;
   --cor-manteiga: #f6ebc8;
   --cor-terracota: #d97b58; /* destaque (ex.: botão «+» do guarda-roupa); com branco por cima dá 3:1, só para ícones */
+  --cor-terracota-suave: #fbe9e1; /* Figma accent/terracotta-soft (fundo do ícone «Localização desligada» no Hoje) */
 
   /* Tipografia */
   --fonte: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

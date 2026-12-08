@@ -5,29 +5,12 @@ import { useState } from 'react';
 import { useApi } from '../../api/ContextoApi.jsx';
 import { ErroApi } from '../../api/cliente.js';
 import { Botao, Cartao } from '../../componentes';
+import { obterPosicao } from './partilhado.js';
 import estilos from './Perfil.module.css';
 
 const MAX_CIDADE = 45;
 const MENSAGEM_ERRO = 'Não foi possível guardar a localização. Tenta de novo.';
 const MENSAGEM_SEM_GPS = 'Não foi possível obter a tua localização. Escreve a tua cidade.';
-
-/** Arredonda a 2 casas decimais (cerca de 1 km): o contrato e o NFR-05 não guardam mais do que isso. */
-const arredondar = (valor) => Math.round(valor * 100) / 100;
-
-/** Pede a posição ao browser; rejeita se não houver GPS ou se a pessoa recusar. */
-function obterPosicao() {
-  return new Promise((resolve, reject) => {
-    if (!globalThis.navigator?.geolocation) {
-      reject(new Error('sem GPS'));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve({ latitude: arredondar(coords.latitude), longitude: arredondar(coords.longitude) }),
-      reject,
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
-    );
-  });
-}
 
 /** @param {{ preferencias: object }} props  preferencias = PreferenciasVista (localizacaoAtiva, cidade) */
 export function LocalizacaoPerfil({ preferencias }) {

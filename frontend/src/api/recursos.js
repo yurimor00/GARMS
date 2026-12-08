@@ -57,5 +57,9 @@ export function criarApiReal(pedir) {
       aceitar: (idSugestao) => pedir('POST', `/suggestions/${idSugestao}/accept`), // SUG-08 («Vestir isto»)
       tentarMeteorologia: () => pedir('GET', '/weather'), // SUG-03 («Tentar de novo»)
     },
+
+    meteorologia: {
+      procurarCidades: (q) => pedir('GET', '/locations', { query: { q } }), // SUG-04 («Escolher cidade») → Cidade[]
+    },
   };
 }

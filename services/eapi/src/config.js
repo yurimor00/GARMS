@@ -49,6 +49,9 @@ export function lerConfig(env = process.env) {
     wardrobeSapiUrl: env.WARDROBE_SAPI_URL,
     weatherSapiUrl: env.WEATHER_SAPI_URL,
     chaveInterna: env.INTERNAL_API_KEY,
+    // SUG-07: segredo do webhook de alertas do Tomorrow.io. Opcional: sem ele o webhook responde
+    // 503 WEBHOOK_INDISPONIVEL e o resto da EAPI funciona (decisão «Segredos externos opcionais»)
+    segredoWebhookAlertas: env.WEATHER_ALERT_WEBHOOK_SECRET || undefined,
     // Atrás do Traefik (e do Cloudflare) o IP do cliente vem em X-Forwarded-For.
     // Só confiar nesse cabeçalho quando há mesmo um proxy à frente (no cluster), senão pode ser falsificado.
     trustProxy: env.TRUST_PROXY ? inteiro(env.TRUST_PROXY, 0, 'TRUST_PROXY', 0, 10) : false,

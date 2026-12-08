@@ -123,3 +123,51 @@ export function validarNotificacoes(corpo) {
   if (campos.length) throw validacao(campos);
   return { notificacoesAtivas };
 }
+
+// --- SCRUM-126: localização (SUG-05) -------------------------------------------------------------
+
+const arredondar2 = (n) => Math.round(n * 100) / 100;
+
+/** Coordenada entre -limite e limite, arredondada a 2 casas (NFR-05); null se não vier. */
+function coordenada(valor, campo, limite, campos) {
+  if (valor === undefined || valor === null) return null;
+  if (typeof valor !== 'number' || !Number.isFinite(valor) || Math.abs(valor) > limite) {
+    campos.push({ campo, erro: `tem de ser um número entre -${limite} e ${limite}` });
+    return undefined;
+  }
+  return arredondar2(valor);
+}
+
+/**
+ * PUT /me/location (Localizacao). Decisão «Localização guardada no Try again e cidade com coordenadas»:
+ * - localizacaoAtiva = true (GPS): latitude e longitude obrigatórias; cidade opcional;
+ * - localizacaoAtiva = false (cidade escolhida): cidade obrigatória; coordenadas opcionais (as do
+ *   GET /locations), para a Weather SAPI poder seguir o local;
+ * - latitude e longitude vão sempre juntas.
+ * É um PUT: devolve os quatro campos, com null no que não veio (não fica um GPS antigo com uma cidade nova).
+ */
+export function validarLocalizacao(corpo) {
+  const dados = objeto(corpo);
+  const campos = [];
+
+  const localizacaoAtiva = booleano(dados.localizacaoAtiva, 'localizacaoAtiva', campos);
+  const cidade =
+    dados.cidade === undefined || dados.cidade === null ? null : textoObrigatorio(dados.cidade, 'cidade', 45, campos);
+  const latitude = coordenada(dados.latitude, 'latitude', 90, campos);
+  const longitude = coordenada(dados.longitude, 'longitude', 180, campos);
+
+  if (latitude !== undefined && longitude !== undefined) {
+    if (localizacaoAtiva === true && latitude === null && longitude === null) {
+      campos.push({ campo: 'latitude', erro: 'obrigatória com localizacaoAtiva = true' });
+      campos.push({ campo: 'longitude', erro: 'obrigatória com localizacaoAtiva = true' });
+    } else if ((latitude === null) !== (longitude === null)) {
+      campos.push({ campo: latitude === null ? 'latitude' : 'longitude', erro: 'latitude e longitude vão juntas' });
+    }
+  }
+  if (localizacaoAtiva === false && cidade === null) {
+    campos.push({ campo: 'cidade', erro: 'obrigatória com localizacaoAtiva = false' });
+  }
+
+  if (campos.length) throw validacao(campos);
+  return { localizacaoAtiva, cidade, latitude, longitude };
+}

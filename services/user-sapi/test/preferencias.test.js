@@ -1,0 +1,170 @@
+// SCRUM-124: testes unitários do acesso às tabelas PreferenciaUtilizador e EstiloUtilizador,
+// com um pool do MySQL falso. Os testes contra o MySQL real ficam no pytest (tests/api).
+import { describe, expect, it, vi } from 'vitest';
+import { criarRepositorioPreferencias } from '../src/preferencias.js';
+
+// Linha tal como o mysql2 a devolve: TINYINT(1) chega como 0/1 e DECIMAL como texto
+const LINHA_BD = {
+  localizacaoAtiva: 0,
+  cidade: 'Ponta Delgada',
+  latitude: '37.740000',
+  longitude: '-25.670000',
+  notificacoesAtivas: 1,
+  priorizarFavorito: 1,
+  evitarRepeticao: 0,
+  aprenderComUso: 1,
+};
+
+// O mesmo, já no formato PreferenciasUtilizador do contrato
+const PREFERENCIAS = {
+  estilos: ['casual', 'boho'],
+  priorizarFavorito: true,
+  evitarRepeticao: false,
+  aprenderComUso: true,
+  localizacaoAtiva: false,
+  cidade: 'Ponta Delgada',
+  latitude: 37.74,
+  longitude: -25.67,
+  notificacoesAtivas: true,
+};
+
+/** Pool ou ligação falsos: cada execute devolve a resposta seguinte da lista (ou lança, se for um Error). */
+function execFalso(respostas) {
+  const fila = [...respostas];
+  return vi.fn(async () => {
+    const r = fila.shift();
+    if (r instanceof Error) throw r;
+    return r;
+  });
+}
+
+function ligacaoFalsa(respostas) {
+  return {
+    beginTransaction: vi.fn(async () => {}),
+    commit: vi.fn(async () => {}),
+    rollback: vi.fn(async () => {}),
+    release: vi.fn(),
+    execute: execFalso(respostas),
+  };
+}
+
+describe('User SAPI: repositório de preferências', () => {
+  it('PER-04 obter: junta as duas tabelas e converte 0/1 em booleanos e DECIMAL em números', async () => {
+    const pool = { execute: execFalso([[[LINHA_BD]], [[{ estilo: 'casual' }, { estilo: 'boho' }]]]) };
+    const repo = criarRepositorioPreferencias(pool);
+
+    expect(await repo.obter(7)).toEqual(PREFERENCIAS);
+
+    const [sqlPref, paramsPref] = pool.execute.mock.calls[0];
+    expect(sqlPref).toMatch(/^SELECT localizacaoAtiva, cidade, latitude, longitude, notificacoesAtivas, priorizarFavorito, evitarRepeticao, aprenderComUso FROM PreferenciaUtilizador WHERE idUtilizador = \?$/);
+    expect(paramsPref).toEqual([7]);
+    const [sqlEstilos, paramsEstilos] = pool.execute.mock.calls[1];
+    expect(sqlEstilos).toBe('SELECT estilo FROM EstiloUtilizador WHERE idUtilizador = ? ORDER BY idEstiloUtilizador');
+    expect(paramsEstilos).toEqual([7]);
+  });
+
+  it('obter: cidade e coordenadas a null ficam null; sem estilos dá lista vazia', async () => {
+    const linha = { ...LINHA_BD, cidade: null, latitude: null, longitude: null };
+    const pool = { execute: execFalso([[[linha]], [[]]]) };
+    const prefs = await criarRepositorioPreferencias(pool).obter(7);
+    expect(prefs).toMatchObject({ estilos: [], cidade: null, latitude: null, longitude: null });
+  });
+
+  it('obter devolve null quando o utilizador não existe (e não chega a ler os estilos)', async () => {
+    const pool = { execute: execFalso([[[]]]) };
+    expect(await criarRepositorioPreferencias(pool).obter(999)).toBeNull();
+    expect(pool.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('PER-05 substituirEstilos: numa transação, bloqueia a linha, atualiza as opções e troca os estilos', async () => {
+    const ligacao = ligacaoFalsa([
+      [[{ idPreferenciaUtilizador: 3 }]], // SELECT ... FOR UPDATE
+      [{ affectedRows: 1 }], // UPDATE
+      [{ affectedRows: 2 }], // DELETE
+      [{ affectedRows: 2 }], // INSERT
+    ]);
+    const pool = { getConnection: vi.fn(async () => ligacao) };
+    const dados = { estilos: ['casual', 'boho'], priorizarFavorito: true, evitarRepeticao: false, aprenderComUso: true };
+
+    expect(await criarRepositorioPreferencias(pool).substituirEstilos(7, dados)).toEqual(dados);
+
+    const chamadas = ligacao.execute.mock.calls;
+    expect(chamadas[0]).toEqual([
+      'SELECT idPreferenciaUtilizador FROM PreferenciaUtilizador WHERE idUtilizador = ? FOR UPDATE',
+      [7],
+    ]);
+    expect(chamadas[1]).toEqual([
+      'UPDATE PreferenciaUtilizador SET priorizarFavorito = ?, evitarRepeticao = ?, aprenderComUso = ? WHERE idUtilizador = ?',
+      [1, 0, 1, 7],
+    ]);
+    expect(chamadas[2]).toEqual(['DELETE FROM EstiloUtilizador WHERE idUtilizador = ?', [7]]);
+    expect(chamadas[3]).toEqual([
+      'INSERT INTO EstiloUtilizador (idUtilizador, estilo) VALUES (?, ?), (?, ?)',
+      [7, 'casual', 7, 'boho'],
+    ]);
+    expect(ligacao.beginTransaction).toHaveBeenCalled();
+    expect(ligacao.commit).toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+
+  it('substituirEstilos com lista vazia apaga os estilos e não faz INSERT', async () => {
+    const ligacao = ligacaoFalsa([[[{ idPreferenciaUtilizador: 3 }]], [{}], [{}]]);
+    const pool = { getConnection: vi.fn(async () => ligacao) };
+    const dados = { estilos: [], priorizarFavorito: false, evitarRepeticao: false, aprenderComUso: false };
+
+    expect(await criarRepositorioPreferencias(pool).substituirEstilos(7, dados)).toEqual(dados);
+    expect(ligacao.execute).toHaveBeenCalledTimes(3);
+    expect(ligacao.commit).toHaveBeenCalled();
+  });
+
+  it('substituirEstilos devolve null quando o utilizador não existe, sem escrever nada', async () => {
+    const ligacao = ligacaoFalsa([[[]]]);
+    const pool = { getConnection: vi.fn(async () => ligacao) };
+    const dados = { estilos: ['casual'], priorizarFavorito: true, evitarRepeticao: true, aprenderComUso: true };
+
+    expect(await criarRepositorioPreferencias(pool).substituirEstilos(999, dados)).toBeNull();
+    expect(ligacao.execute).toHaveBeenCalledTimes(1);
+    expect(ligacao.commit).not.toHaveBeenCalled();
+    expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+
+  it('substituirEstilos faz rollback e volta a lançar se a BD falhar a meio (nunca fica sem estilos)', async () => {
+    const falha = new Error('ligação perdida');
+    const ligacao = ligacaoFalsa([[[{ idPreferenciaUtilizador: 3 }]], [{}], [{}], falha]);
+    const pool = { getConnection: vi.fn(async () => ligacao) };
+    const dados = { estilos: ['casual'], priorizarFavorito: true, evitarRepeticao: true, aprenderComUso: true };
+
+    await expect(criarRepositorioPreferencias(pool).substituirEstilos(7, dados)).rejects.toBe(falha);
+    expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.commit).not.toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+
+  it('PER-06 / SUG-05 alterar: só os campos enviados, booleanos como 0/1, e devolve as preferências completas', async () => {
+    const pool = {
+      execute: execFalso([[{ affectedRows: 1 }], [[LINHA_BD]], [[{ estilo: 'casual' }, { estilo: 'boho' }]]]),
+    };
+    const resultado = await criarRepositorioPreferencias(pool).alterar(7, { notificacoesAtivas: true, cidade: null });
+
+    expect(resultado).toEqual(PREFERENCIAS);
+    expect(pool.execute.mock.calls[0]).toEqual([
+      // Colunas pela ordem fixa da lista do repositório, não pela ordem do pedido
+      'UPDATE PreferenciaUtilizador SET cidade = ?, notificacoesAtivas = ? WHERE idUtilizador = ?',
+      [null, 1, 7],
+    ]);
+  });
+
+  it('alterar devolve null quando o utilizador não existe', async () => {
+    const pool = { execute: execFalso([[{ affectedRows: 0 }], [[]]]) };
+    expect(await criarRepositorioPreferencias(pool).alterar(999, { notificacoesAtivas: false })).toBeNull();
+  });
+
+  it('alterar ignora nomes de coluna fora da lista (nunca entram no texto do SQL)', async () => {
+    const pool = { execute: execFalso([[{}], [[LINHA_BD]], [[]]]) };
+    await criarRepositorioPreferencias(pool).alterar(7, { notificacoesAtivas: false, 'idUtilizador = 1; --': 1 });
+    expect(pool.execute.mock.calls[0][0]).toBe(
+      'UPDATE PreferenciaUtilizador SET notificacoesAtivas = ? WHERE idUtilizador = ?',
+    );
+  });
+});

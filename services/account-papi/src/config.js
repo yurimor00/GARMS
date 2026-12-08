@@ -1,11 +1,12 @@
 // Configuração da Account PAPI, toda a partir de variáveis de ambiente (.env local, Secrets no Kubernetes).
 // Falha logo no arranque se faltar alguma obrigatória, em vez de rebentar no primeiro pedido.
 // Não tem MySQL: a conta vive na BD da User SAPI, e a Account PAPI só lhe faz pedidos.
+// Liga-se ao RabbitMQ para publicar user.preferences.updated (SCRUM-124).
 
 const NIVEIS_LOG = ['error', 'warn', 'info', 'debug'];
 
 export function lerConfig(env = process.env) {
-  const emFalta = ['INTERNAL_API_KEY', 'USER_SAPI_URL'].filter((nome) => !env[nome]);
+  const emFalta = ['INTERNAL_API_KEY', 'USER_SAPI_URL', 'RABBITMQ_URL'].filter((nome) => !env[nome]);
   if (emFalta.length) {
     throw new Error(`Faltam variáveis de ambiente: ${emFalta.join(', ')} (ver .env.example)`);
   }
@@ -25,10 +26,16 @@ export function lerConfig(env = process.env) {
     throw new Error(`USER_SAPI_URL inválido: "${env.USER_SAPI_URL}" (ex.: http://user-sapi:3001/api/v1)`);
   }
 
+  if (!/^amqps?:\/\/\S+$/.test(env.RABBITMQ_URL)) {
+    // Sem mostrar o valor: o URL leva a password do RabbitMQ
+    throw new Error('RABBITMQ_URL inválido (ex.: amqp://garms:<password>@rabbitmq:5672/garms)');
+  }
+
   return {
     porta,
     nivelLog,
     chaveInterna: env.INTERNAL_API_KEY,
     userSapiUrl: env.USER_SAPI_URL,
+    rabbitmqUrl: env.RABBITMQ_URL,
   };
 }

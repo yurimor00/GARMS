@@ -59,10 +59,12 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
       # Dentro do compose a User SAPI é o serviço "user-sapi" (o USER_SAPI_URL do .env é para o npm run dev)
       USER_SAPI_URL: http://user-sapi:3001/api/v1
+      # SCRUM-124: publica user.preferences.updated no exchange dw.events
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?Falta RABBITMQ_USER no .env}:${RABBITMQ_PASSWORD:?Falta RABBITMQ_PASSWORD no .env}@rabbitmq:5672/garms
     ports:
       - "127.0.0.1:${ACCOUNT_PAPI_PORT:-3004}:3004"
-    # O /health não verifica a User SAPI (cada serviço verifica só o que é seu); o depends_on só
-    # garante a ordem de arranque, para os primeiros pedidos não darem 503.
+    # O /health não verifica a User SAPI nem o RabbitMQ (cada serviço verifica só o que é seu); o
+    # depends_on só garante a ordem de arranque: a User SAPI pronta e o exchange dw.events já criado.
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3004/health || exit 1"]
       interval: 10s
@@ -72,6 +74,8 @@ services:
     depends_on:
       user-sapi:
         condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
 
   # Wardrobe PAPI (porta 3006): regras das peças e dos favoritos; publica os eventos wardrobe.* no
   # RabbitMQ. Serviço interno: só a EAPI a chama (com X-Internal-Api-Key e X-User-Id). Não tem BD: fala

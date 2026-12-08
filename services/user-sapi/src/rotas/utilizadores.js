@@ -3,7 +3,7 @@
 // quem decide o que é um «primeiro login» é a Account PAPI.
 import express from 'express';
 import { naoEncontrado } from '@garms/common';
-import { validarAuthSub, validarIdUtilizador, validarUtilizadorCriar } from '../validacao.js';
+import { validarAuthSub, validarIdUtilizador, validarUtilizadorAlterar, validarUtilizadorCriar } from '../validacao.js';
 
 /**
  * @param {ReturnType<typeof import('../utilizadores.js').criarRepositorioUtilizadores>} utilizadores
@@ -27,6 +27,14 @@ export function rotasUtilizadores(utilizadores) {
   // ACC-04, PER-07, PER-08. 200 | 404 | 422
   router.get('/users/:idUtilizador', async (req, res) => {
     const utilizador = await utilizadores.obterPorId(validarIdUtilizador(req.params.idUtilizador));
+    if (!utilizador) throw naoEncontrado();
+    res.json(utilizador);
+  });
+
+  // PER-01 (nome), PER-02 (fotoPerfil). 200 | 404 | 422
+  router.patch('/users/:idUtilizador', async (req, res) => {
+    const id = validarIdUtilizador(req.params.idUtilizador);
+    const utilizador = await utilizadores.alterar(id, validarUtilizadorAlterar(req.body));
     if (!utilizador) throw naoEncontrado();
     res.json(utilizador);
   });

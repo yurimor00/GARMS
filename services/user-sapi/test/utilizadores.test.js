@@ -113,4 +113,29 @@ describe('User SAPI: repositório de utilizadores', () => {
     expect(ligacao.rollback).toHaveBeenCalledOnce();
     expect(ligacao.release).toHaveBeenCalledOnce();
   });
+
+  it('PER-01 / PER-02 alterar: só os campos enviados, parametrizado, e devolve o utilizador atualizado', async () => {
+    const pool = { execute: vi.fn().mockResolvedValueOnce([{ affectedRows: 1 }]).mockResolvedValueOnce([[SARA]]) };
+    const repo = criarRepositorioUtilizadores(pool);
+
+    expect(await repo.alterar(7, { nome: 'Sara F.', fotoPerfil: null })).toEqual(SARA);
+    expect(pool.execute.mock.calls[0]).toEqual([
+      'UPDATE Utilizador SET nome = ?, fotoPerfil = ? WHERE idUtilizador = ?',
+      ['Sara F.', null, 7],
+    ]);
+    expect(pool.execute.mock.calls[1][0]).toBe(
+      'SELECT idUtilizador, authSub, nome, email, fotoPerfil, dataCriado FROM Utilizador WHERE idUtilizador = ?',
+    );
+  });
+
+  it('alterar devolve null quando o utilizador não existe', async () => {
+    const pool = { execute: vi.fn().mockResolvedValueOnce([{ affectedRows: 0 }]).mockResolvedValueOnce([[]]) };
+    expect(await criarRepositorioUtilizadores(pool).alterar(999, { nome: 'X' })).toBeNull();
+  });
+
+  it('alterar ignora campos fora da lista (email e authSub não se alteram aqui)', async () => {
+    const pool = { execute: vi.fn().mockResolvedValueOnce([{}]).mockResolvedValueOnce([[SARA]]) };
+    await criarRepositorioUtilizadores(pool).alterar(7, { nome: 'Sara', email: 'outro@x.pt', authSub: 'x' });
+    expect(pool.execute.mock.calls[0][0]).toBe('UPDATE Utilizador SET nome = ? WHERE idUtilizador = ?');
+  });
 });

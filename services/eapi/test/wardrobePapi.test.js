@@ -55,6 +55,24 @@ describe('Wardrobe PAPI: obterContadores (GET /summary)', () => {
 
 const PECA = { idPeca: 42, nome: 'Casaco', favorita: false, usos: 5 };
 
+describe('Wardrobe PAPI: obterResumoFavoritos (GET /favourites/summary, PER-04)', () => {
+  it('200: devolve só pecas e conjuntos e envia o X-User-Id', async () => {
+    const { cliente, pedidos } = clienteCom(200, { pecas: 6, conjuntos: 2, extra: 'x' });
+    expect(await cliente.obterResumoFavoritos(7)).toEqual({ pecas: 6, conjuntos: 2 });
+    expect(pedidos[0]).toMatchObject({ metodo: 'GET', url: 'http://wardrobe-papi:3006/api/v1/favourites/summary' });
+    expect(pedidos[0].cabecalhos['X-User-Id']).toBe('7');
+  });
+
+  it.each([
+    ['500', 500, { codigo: 'ERRO_INTERNO', mensagem: 'x' }],
+    ['200 sem conjuntos', 200, { pecas: 3 }],
+    ['200 com um número negativo', 200, { pecas: -1, conjuntos: 0 }],
+  ])('%s: 503', async (_, estado, corpo) => {
+    const { cliente } = clienteCom(estado, corpo);
+    await expect(cliente.obterResumoFavoritos(7)).rejects.toMatchObject({ estado: 503 });
+  });
+});
+
 describe('Wardrobe PAPI: peças', () => {
   it('tempo limite de 5 s nas peças (a página espera por elas)', () => {
     expect(TIMEOUT_PECAS_MS).toBe(5000);

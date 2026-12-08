@@ -10,6 +10,9 @@ import { ErroApi } from '@garms/common';
 // Campos de UtilizadorRegisto (contracts/user-sapi.yaml), iguais às colunas da BD
 const COLUNAS = 'idUtilizador, authSub, nome, email, fotoPerfil, dataCriado';
 
+// Colunas que o PATCH /users/{id} pode alterar. Só nomes desta lista entram no texto do SQL.
+const COLUNAS_ALTERAVEIS = ['nome', 'fotoPerfil'];
+
 // ER_DUP_ENTRY: violação de um índice UNIQUE
 const MYSQL_CHAVE_DUPLICADA = 1062;
 
@@ -29,6 +32,23 @@ export function criarRepositorioUtilizadores(pool) {
 
     /** ACC-04, PER-07, PER-08. Devolve o utilizador ou null. */
     async obterPorId(idUtilizador) {
+      const [linhas] = await pool.execute(`SELECT ${COLUNAS} FROM Utilizador WHERE idUtilizador = ?`, [idUtilizador]);
+      return linhas[0] ?? null;
+    },
+
+    /**
+     * PER-01 (nome) e PER-02 (fotoPerfil): altera só os campos enviados. O email e o authSub vêm do
+     * Auth0 e não se alteram aqui. Devolve o utilizador atualizado ou null se não existir.
+     */
+    async alterar(idUtilizador, campos) {
+      const colunas = COLUNAS_ALTERAVEIS.filter((c) => Object.hasOwn(campos, c));
+      if (colunas.length) {
+        await pool.execute(
+          `UPDATE Utilizador SET ${colunas.map((c) => `${c} = ?`).join(', ')} WHERE idUtilizador = ?`,
+          [...colunas.map((c) => campos[c]), idUtilizador],
+        );
+      }
+      // Lê de volta em vez de confiar no affectedRows: um UPDATE com os mesmos valores não muda linhas
       const [linhas] = await pool.execute(`SELECT ${COLUNAS} FROM Utilizador WHERE idUtilizador = ?`, [idUtilizador]);
       return linhas[0] ?? null;
     },

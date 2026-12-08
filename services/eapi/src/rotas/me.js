@@ -1,56 +1,106 @@
-// GET /api/v1/me (ACC-01, ACC-04): o primeiro pedido da app depois do login. Contrato: contracts/openapi.yaml, getMe.
+// Rotas /me da EAPI (contracts/openapi.yaml):
+// - GET /me (ACC-01, ACC-04): o primeiro pedido da app depois do login;
+// - SCRUM-124: PATCH /me (PER-01), GET/PUT /me/preferences (PER-04, PER-05), PUT /me/notifications (PER-06).
 //
 // Quando a rota corre, a autenticação já validou o token e resolveu o idUtilizador (criando a conta no
-// primeiro login, ACC-01). Aqui só se AGREGA, em paralelo:
-//   - Account PAPI GET /accounts/{id}  → a conta (obrigatória: sem ela não há /me)
-//   - Wardrobe PAPI GET /summary       → os contadores (opcionais: regra 7, uma falha não derruba o resto)
+// primeiro login, ACC-01). As escritas seguem para a Account PAPI (regra 2); as leituras de página AGREGAM,
+// em paralelo, uma parte obrigatória (Account PAPI) e uma opcional (Wardrobe PAPI: regra 7, uma falha
+// não derruba o resto):
+//   - GET /me              = Account PAPI GET /accounts/{id}  + Wardrobe PAPI GET /summary
+//   - GET /me/preferences  = Account PAPI GET /me/preferences + Wardrobe PAPI GET /favourites/summary
 import express from 'express';
 import { naoAutenticado } from '@garms/common';
 
 /**
  * @param {{
- *   accountPapi: { obterConta: (idUtilizador: number) => Promise<object | null> },
- *   wardrobePapi: { obterContadores: (idUtilizador: number) => Promise<object> },
+ *   accountPapi: ReturnType<typeof import('../accountPapi.js').criarClienteAccountPapi>,
+ *   wardrobePapi: ReturnType<typeof import('../wardrobePapi.js').criarClienteWardrobePapi>,
  *   cache: { apagar: (sub: string) => Promise<void> },
  * }} dependencias
  */
 export function rotasMe({ accountPapi, wardrobePapi, cache }) {
   const router = express.Router();
 
+  /**
+   * A Account PAPI disse 404: o Redis ainda tinha sub → idUtilizador, mas a conta já não existe (ex.: foi
+   * eliminada com um token ainda em uso). Esquece-se a correspondência e a app volta ao login. Não se
+   * recria a conta (o utilizador acabou de a apagar).
+   */
+  async function contaJaNaoExiste(req) {
+    await cache.apagar(req.auth.payload.sub);
+    req.log?.warn(`${req.method} ${req.path}: a conta já não existe; cache limpa`);
+    return naoAutenticado('A sua conta já não existe. Inicie sessão outra vez.');
+  }
+
+  /** Exige que a conta exista: devolve o resultado da Account PAPI, ou lança 401 (com a cache limpa) se for null. */
+  async function exigirConta(req, resultado) {
+    if (resultado === null) throw await contaJaNaoExiste(req);
+    return resultado;
+  }
+
   router.get('/me', async (req, res) => {
     const { idUtilizador } = req;
-
     // As duas chamadas ao mesmo tempo: o /me demora o que demorar a mais lenta, não a soma
     const [conta, contadores] = await Promise.all([
       accountPapi.obterConta(idUtilizador),
-      contadoresOuNull(wardrobePapi, idUtilizador, req.log),
+      opcionalOuNull(() => wardrobePapi.obterContadores(idUtilizador), req.log, 'GET /me sem contadores: Wardrobe PAPI indisponível'),
     ]);
+    res.json({ ...(await exigirConta(req, conta)), contadores });
+  });
 
-    if (!conta) {
-      // O Redis ainda tinha sub → idUtilizador, mas a conta já não existe (ex.: foi eliminada com um
-      // token ainda em uso). A sessão aponta para uma conta que não existe: esquece-se a correspondência
-      // e a app volta ao login. Não se recria a conta (o utilizador acabou de a apagar).
-      await cache.apagar(req.auth.payload.sub);
-      req.log?.warn('GET /me: a conta já não existe; cache limpa');
-      throw naoAutenticado('A sua conta já não existe. Inicie sessão outra vez.');
-    }
+  // PER-01: muda o nome. A validação é da Account PAPI; o 422 dela chega à app tal como veio.
+  router.patch('/me', async (req, res) => {
+    res.json(await exigirConta(req, await accountPapi.alterarConta(req.idUtilizador, req.body ?? {})));
+  });
 
-    res.json({ ...conta, contadores });
+  // PER-04: PreferenciasVista. Só os campos do contrato público: as coordenadas exatas (latitude e
+  // longitude) ficam entre serviços e nunca saem para a app (NFR-05).
+  router.get('/me/preferences', async (req, res) => {
+    const { idUtilizador } = req;
+    const [preferencias, favoritos] = await Promise.all([
+      accountPapi.obterPreferencias(idUtilizador),
+      opcionalOuNull(
+        () => wardrobePapi.obterResumoFavoritos(idUtilizador),
+        req.log,
+        'GET /me/preferences sem favoritos: Wardrobe PAPI indisponível',
+      ),
+    ]);
+    const guardadas = await exigirConta(req, preferencias);
+    res.json({
+      estilos: guardadas.estilos,
+      priorizarFavorito: guardadas.priorizarFavorito,
+      evitarRepeticao: guardadas.evitarRepeticao,
+      aprenderComUso: guardadas.aprenderComUso,
+      localizacaoAtiva: guardadas.localizacaoAtiva,
+      cidade: guardadas.cidade,
+      notificacoesAtivas: guardadas.notificacoesAtivas,
+      favoritos,
+    });
+  });
+
+  // PER-05: estilos (máx. 3, regra da Account PAPI) e as três opções.
+  router.put('/me/preferences', async (req, res) => {
+    res.json(await exigirConta(req, await accountPapi.guardarPreferencias(req.idUtilizador, req.body ?? {})));
+  });
+
+  // PER-06: liga ou desliga os avisos meteorológicos (weather:alert só vai a quem os tem ligados).
+  router.put('/me/notifications', async (req, res) => {
+    res.json(await exigirConta(req, await accountPapi.alterarNotificacoes(req.idUtilizador, req.body ?? {})));
   });
 
   return router;
 }
 
 /**
- * Contadores, ou null se a Wardrobe PAPI não responder (503). Fica um aviso no log com a causa.
- * Outros erros (bugs, ex.: idUtilizador inválido) não se escondem: seguem para o 500.
+ * Parte opcional de uma página: o valor, ou null se o serviço não responder (503). Fica um aviso no log
+ * com a causa. Outros erros (bugs, ex.: idUtilizador inválido) não se escondem: seguem para o 500.
  */
-async function contadoresOuNull(wardrobePapi, idUtilizador, log) {
+async function opcionalOuNull(pedir, log, mensagem) {
   try {
-    return await wardrobePapi.obterContadores(idUtilizador);
+    return await pedir();
   } catch (erro) {
     if (erro.estado !== 503) throw erro;
-    log?.warn({ causa: erro.causa }, 'GET /me sem contadores: Wardrobe PAPI indisponível');
+    log?.warn({ causa: erro.causa }, mensagem);
     return null;
   }
 }

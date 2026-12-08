@@ -1,7 +1,8 @@
-// Cliente da Account PAPI (contracts/account-papi.yaml 2.0.1): POST /accounts (ACC-01) e GET /accounts/{id} (ACC-04).
+// Cliente da Account PAPI (contracts/account-papi.yaml 2.0.1): POST /accounts (ACC-01), GET /accounts/{id} (ACC-04)
+// e as rotas /me do SCRUM-124 (PER-01, PER-04, PER-05, PER-06), sempre com o X-User-Id do utilizador autenticado.
 // O transporte (chave interna, correlationId, tempo limite, 503 se não responder) é o criarClienteInterno
 // do @garms/common, igual em todos os serviços; aqui fica só o que cada estado HTTP da Account PAPI quer dizer.
-import { ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
+import { CABECALHO_ID_UTILIZADOR, ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
 
 const SERVICO = 'account-papi';
 
@@ -54,7 +55,66 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
       // 422 (id inválido: bug nosso), 503 (a User SAPI falhou) ou resposta estranha
       throw indisponivel(respostaInesperada(SERVICO, operacao, resposta));
     },
+
+    /** PER-01: PATCH /me só com o nome → Conta, ou null se a conta já não existir. */
+    async alterarConta(idUtilizador, { nome }) {
+      return pedidoMe('PATCH', '/me', idUtilizador, contaValida, { nome });
+    },
+
+    /** PER-04: GET /me/preferences → PreferenciasUtilizador (com as coordenadas), ou null. */
+    async obterPreferencias(idUtilizador) {
+      return pedidoMe('GET', '/me/preferences', idUtilizador, preferenciasValidas);
+    },
+
+    /** PER-05: PUT /me/preferences só com os quatro campos → PreferenciasEstilo, ou null. */
+    async guardarPreferencias(idUtilizador, { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso }) {
+      const corpo = { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso };
+      return pedidoMe('PUT', '/me/preferences', idUtilizador, preferenciasValidas, corpo);
+    },
+
+    /** PER-06: PUT /me/notifications → { notificacoesAtivas }, ou null. */
+    async alterarNotificacoes(idUtilizador, { notificacoesAtivas }) {
+      const corpo = await pedidoMe('PUT', '/me/notifications', idUtilizador, notificacoesValidas, { notificacoesAtivas });
+      return corpo && { notificacoesAtivas: corpo.notificacoesAtivas };
+    },
   };
+
+  /**
+   * Pedido a uma rota /me em nome do utilizador (X-User-Id):
+   * - 200 com um corpo válido → o corpo;
+   * - 404 → null (a conta já não existe; quem decide o que fazer é a rota);
+   * - 422 no formato Erro sobre o corpo → passa para a app (é um erro de quem usa a app: nome vazio,
+   *   4 estilos, ...). Só nas rotas com corpo, e nunca o 422 do X-User-Id: esse é um bug nosso (a EAPI
+   *   é que o envia) e o contrato público nem o prevê;
+   * - tudo o resto (401 da chave, 503 da User SAPI, corpo estranho) → 503.
+   */
+  async function pedidoMe(metodo, caminho, idUtilizador, corpoValido, corpo) {
+    const operacao = `${metodo} ${caminho}`;
+    const resposta = await comMensagemDaConta(cliente.pedido(metodo, caminho, { idUtilizador, corpo }));
+    const { estado, corpo: recebido } = resposta;
+    if (estado === 200 && corpoValido(recebido)) return recebido;
+    if (estado === 404) return null;
+    if (corpo !== undefined && estado === 422 && erroDeValidacaoDoCorpo(recebido)) {
+      throw new ErroApi(422, recebido.codigo, recebido.mensagem, recebido.campos);
+    }
+    throw indisponivel(respostaInesperada(SERVICO, operacao, resposta));
+  }
+}
+
+const ehObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+const contaValida = (corpo) => Number.isInteger(corpo?.idUtilizador);
+const preferenciasValidas = (corpo) => Array.isArray(corpo?.estilos);
+const notificacoesValidas = (corpo) => typeof corpo?.notificacoesAtivas === 'boolean';
+
+/** 422 no formato Erro, com campos, nenhum deles o X-User-Id. */
+function erroDeValidacaoDoCorpo(corpo) {
+  return (
+    ehObjeto(corpo) &&
+    typeof corpo.codigo === 'string' &&
+    typeof corpo.mensagem === 'string' &&
+    Array.isArray(corpo.campos) &&
+    corpo.campos.every((c) => c?.campo !== CABECALHO_ID_UTILIZADOR)
+  );
 }
 
 /** Se a Account PAPI não responder, o 503 do cliente interno sai com a mensagem da conta. */

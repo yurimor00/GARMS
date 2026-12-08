@@ -61,6 +61,28 @@ export function contaDoToken(payload) {
 }
 
 /**
+ * sub do token → idUtilizador (Redis ou POST /accounts). Usado pelo middleware e pelo handshake do /ws.
+ * @param {{ cache: ReturnType<typeof criarCacheUtilizadores>,
+ *           accountPapi: { resolverConta: (conta: object) => Promise<number> }, log?: import('pino').Logger }} dependencias
+ * @param {object} payload payload do access token já validado
+ * @returns {Promise<number>} lança 401 se o token não tiver os dados da conta, ou o erro da Account PAPI
+ */
+export async function idUtilizadorDoToken({ cache, accountPapi, log }, payload) {
+  const idUtilizador = payload?.sub ? await cache.obter(payload.sub) : null;
+  if (idUtilizador) return idUtilizador;
+
+  const conta = contaDoToken(payload ?? {});
+  if (!conta) {
+    // A Action post-login não acrescentou o email: problema de configuração do Auth0
+    log?.error('token sem sub ou sem a claim https://garms/email (ver a Action post-login)');
+    throw naoAutenticado('A sessão não tem os dados da conta. Inicie sessão outra vez.');
+  }
+  const novo = await accountPapi.resolverConta(conta);
+  await cache.guardar(conta.authSub, novo);
+  return novo;
+}
+
+/**
  * Middleware: corre depois de validarToken (precisa de req.auth.payload).
  * @param {{ cache: ReturnType<typeof criarCacheUtilizadores>,
  *           accountPapi: { resolverConta: (conta: object) => Promise<number> } }} dependencias
@@ -68,19 +90,7 @@ export function contaDoToken(payload) {
 export function resolverUtilizador({ cache, accountPapi }) {
   return async (req, res, next) => {
     try {
-      const payload = req.auth?.payload ?? {};
-      let idUtilizador = payload.sub ? await cache.obter(payload.sub) : null;
-
-      if (!idUtilizador) {
-        const conta = contaDoToken(payload);
-        if (!conta) {
-          // A Action post-login não acrescentou o email: problema de configuração do Auth0
-          req.log?.error('token sem sub ou sem a claim https://garms/email (ver a Action post-login)');
-          throw naoAutenticado('A sessão não tem os dados da conta. Inicie sessão outra vez.');
-        }
-        idUtilizador = await accountPapi.resolverConta(conta);
-        await cache.guardar(conta.authSub, idUtilizador);
-      }
+      const idUtilizador = await idUtilizadorDoToken({ cache, accountPapi, log: req.log }, req.auth?.payload ?? {});
 
       req.idUtilizador = idUtilizador;
       // O id interno não é um dado pessoal direto; ajuda a seguir os pedidos de uma conta nos logs

@@ -1,7 +1,12 @@
 // Rotas /me da Account PAPI (contracts/account-papi.yaml), SCRUM-124. O utilizador vem sempre do
 // X-User-Id (req.idUtilizador, regra 3), nunca do corpo. Validam, chamam as regras e respondem.
 import express from 'express';
-import { exigirIdUtilizador, validarContaAlterar, validarPreferenciasEstilo } from '../validacao.js';
+import {
+  exigirIdUtilizador,
+  validarContaAlterar,
+  validarNotificacoes,
+  validarPreferenciasEstilo,
+} from '../validacao.js';
 
 /**
  * @param {{
@@ -25,9 +30,15 @@ export function rotasMe({ contas, preferencias }) {
     res.json(await preferencias.obter(req.idUtilizador));
   });
 
-  // PER-05: estilos (máx. 3) e as três opções. 200 | 404 | 422 | 503
+  // PER-05: estilos (máx. 3) e as três opções; publica user.preferences.updated. 200 | 404 | 422 | 503
   router.put('/me/preferences', async (req, res) => {
     res.json(await preferencias.guardarEstilos(req.idUtilizador, validarPreferenciasEstilo(req.body)));
+  });
+
+  // PER-06: liga ou desliga os avisos meteorológicos. 200 | 404 | 422 | 503
+  router.put('/me/notifications', async (req, res) => {
+    const { notificacoesAtivas } = validarNotificacoes(req.body);
+    res.json(await preferencias.alterarNotificacoes(req.idUtilizador, notificacoesAtivas));
   });
 
   return router;

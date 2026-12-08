@@ -172,3 +172,25 @@ describe('User SAPI: substituirEstilos (PUT /users/{idUtilizador}/preferences, P
     await expect(cliente.substituirEstilos(7, ESTILO)).rejects.toMatchObject(ERRO_503);
   });
 });
+
+describe('User SAPI: alterarPreferencias (PATCH /users/{idUtilizador}/preferences, PER-06)', () => {
+  it('200: devolve as PreferenciasUtilizador e envia só os campos dados', async () => {
+    const { cliente, pedidos } = clienteCom(200, PREFERENCIAS);
+    expect(await cliente.alterarPreferencias(7, { notificacoesAtivas: true })).toEqual(PREFERENCIAS);
+    expect(pedidos[0]).toMatchObject({
+      metodo: 'PATCH',
+      url: 'http://user-sapi:3001/api/v1/users/7/preferences',
+      corpo: { notificacoesAtivas: true },
+    });
+  });
+
+  it('404: null', async () => {
+    const { cliente } = clienteCom(404, { codigo: 'NAO_ENCONTRADO', mensagem: 'x' });
+    expect(await cliente.alterarPreferencias(7, { notificacoesAtivas: true })).toBeNull();
+  });
+
+  it('500: 503', async () => {
+    const { cliente } = clienteCom(500, { codigo: 'ERRO_INTERNO', mensagem: 'x' });
+    await expect(cliente.alterarPreferencias(7, { notificacoesAtivas: true })).rejects.toMatchObject(ERRO_503);
+  });
+});

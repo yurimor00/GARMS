@@ -84,5 +84,13 @@ export function criarClienteUserSapi({ url, chaveInterna, timeoutMs, fetch }) {
       });
       return preferenciasOuNull('PUT /users/{idUtilizador}/preferences', resposta);
     },
+
+    /** PER-06 (e SUG-05): PATCH /users/{idUtilizador}/preferences → PreferenciasUtilizador ou null. */
+    async alterarPreferencias(idUtilizador, campos) {
+      const resposta = await cliente.pedido('PATCH', `${caminhoUtilizador(idUtilizador)}/preferences`, {
+        corpo: campos,
+      });
+      return preferenciasOuNull('PATCH /users/{idUtilizador}/preferences', resposta);
+    },
   };
 }

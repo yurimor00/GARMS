@@ -116,3 +116,11 @@ export function validarPreferenciasEstilo(corpo) {
   if (campos.length) throw validacao(campos);
   return { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso };
 }
+
+/** PUT /me/notifications (Notificacoes): notificacoesAtivas obrigatório, booleano. */
+export function validarNotificacoes(corpo) {
+  const campos = [];
+  const notificacoesAtivas = booleano(objeto(corpo).notificacoesAtivas, 'notificacoesAtivas', campos);
+  if (campos.length) throw validacao(campos);
+  return { notificacoesAtivas };
+}

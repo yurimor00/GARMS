@@ -38,7 +38,11 @@ describe('Account PAPI: app', () => {
 });
 
 describe('Account PAPI: config', () => {
-  const base = { INTERNAL_API_KEY: 'chave', USER_SAPI_URL: 'http://user-sapi:3001/api/v1' };
+  const base = {
+    INTERNAL_API_KEY: 'chave',
+    USER_SAPI_URL: 'http://user-sapi:3001/api/v1',
+    RABBITMQ_URL: 'amqp://garms:pw@rabbitmq:5672/garms',
+  };
 
   it('valores por omissão: porta 3004 e logs em info', () => {
     expect(lerConfig(base)).toEqual({
@@ -46,11 +50,12 @@ describe('Account PAPI: config', () => {
       nivelLog: 'info',
       chaveInterna: 'chave',
       userSapiUrl: 'http://user-sapi:3001/api/v1',
+      rabbitmqUrl: 'amqp://garms:pw@rabbitmq:5672/garms',
     });
   });
 
-  it('falha no arranque se faltar a chave interna ou o endereço da User SAPI', () => {
-    expect(() => lerConfig({})).toThrow(/INTERNAL_API_KEY, USER_SAPI_URL/);
+  it('falha no arranque se faltar a chave interna, o endereço da User SAPI ou o do RabbitMQ (SCRUM-124)', () => {
+    expect(() => lerConfig({})).toThrow(/INTERNAL_API_KEY, USER_SAPI_URL, RABBITMQ_URL/);
   });
 
   it.each([
@@ -58,6 +63,7 @@ describe('Account PAPI: config', () => {
     [{ PORT: 'tcp://10.0.0.1:3004' }, /PORT inválido/],
     [{ LOG_LEVEL: 'verbose' }, /LOG_LEVEL inválido/],
     [{ USER_SAPI_URL: 'user-sapi:3001' }, /USER_SAPI_URL inválido/],
+    [{ RABBITMQ_URL: 'http://rabbitmq:5672' }, /RABBITMQ_URL inválido/],
   ])('recusa valores inválidos: %o', (extra, mensagem) => {
     expect(() => lerConfig({ ...base, ...extra })).toThrow(mensagem);
   });

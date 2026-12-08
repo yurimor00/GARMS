@@ -1,7 +1,7 @@
 // SCRUM-124: rotas /me da Account PAPI pela app inteira (supertest), com uma User SAPI falsa em memória.
 // O utilizador vem sempre do X-User-Id (regra 3), nunca do corpo do pedido.
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { criarLogger, servicoIndisponivel } from '@garms/common';
 import { criarApp } from '../src/app.js';
 import { preferenciasPorOmissao, userSapiFalsa, utilizador } from './utils.js';
@@ -11,13 +11,17 @@ const CHAVE = 'chave-de-teste';
 const ESTILO = { estilos: ['casual', 'boho'], priorizarFavorito: true, evitarRepeticao: false, aprenderComUso: true };
 
 /** App com a Sara (id 7) na User SAPI falsa. `idUtilizador` = valor do X-User-Id (null = não enviar). */
-function montar({ userSapi = userSapiFalsa([utilizador(7, 'auth0|sara')]), idUtilizador = '7' } = {}) {
-  const app = criarApp({ logger, chaveInterna: CHAVE, userSapi });
+function montar({
+  userSapi = userSapiFalsa([utilizador(7, 'auth0|sara')]),
+  idUtilizador = '7',
+  eventos = { publicarSemFalhar: vi.fn(async () => ({ eventId: 'e1' })) },
+} = {}) {
+  const app = criarApp({ logger, chaveInterna: CHAVE, userSapi, eventos });
   const pedir = (metodo, caminho) => {
     const r = request(app)[metodo](`/api/v1${caminho}`).set('X-Internal-Api-Key', CHAVE);
     return idUtilizador === null ? r : r.set('X-User-Id', idUtilizador);
   };
-  return { userSapi, pedir, app };
+  return { userSapi, eventos, pedir, app };
 }
 
 /** User SAPI cujos métodos falham todos com 503 (como o cliente real quando ela não responde). */
@@ -143,6 +147,66 @@ describe('PUT /me/preferences (PER-05)', () => {
 
   it('503 se a User SAPI estiver em baixo', async () => {
     const res = await montar({ userSapi: userSapiEmBaixo() }).pedir('put', '/me/preferences').send(ESTILO);
+    expect(res.status).toBe(503);
+  });
+});
+
+describe('PUT /me/preferences: evento user.preferences.updated (SCRUM-124, regra 5)', () => {
+  it('publica o evento com o idUtilizador e as preferências guardadas', async () => {
+    const { pedir, eventos } = montar();
+    await pedir('put', '/me/preferences').send(ESTILO);
+    expect(eventos.publicarSemFalhar).toHaveBeenCalledOnce();
+    expect(eventos.publicarSemFalhar).toHaveBeenCalledWith('user.preferences.updated', { idUtilizador: 7, data: ESTILO });
+  });
+
+  it('se o RabbitMQ falhar (publicarSemFalhar devolve null), as preferências ficam guardadas e responde 200', async () => {
+    const eventos = { publicarSemFalhar: vi.fn(async () => null) };
+    const { pedir } = montar({ eventos });
+    expect((await pedir('put', '/me/preferences').send(ESTILO)).status).toBe(200);
+    expect((await pedir('get', '/me/preferences')).body).toMatchObject(ESTILO);
+  });
+
+  it('não publica nada se o pedido for inválido, se a conta não existir ou se a User SAPI falhar', async () => {
+    for (const opcoes of [{}, { idUtilizador: '999' }, { userSapi: userSapiEmBaixo() }]) {
+      const { pedir, eventos } = montar(opcoes);
+      const corpo = Object.keys(opcoes).length ? ESTILO : { estilos: 'x' };
+      await pedir('put', '/me/preferences').send(corpo);
+      expect(eventos.publicarSemFalhar).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('PUT /me/notifications (PER-06)', () => {
+  it('200 com { notificacoesAtivas }; só esse campo segue para a User SAPI e fica guardado', async () => {
+    const { pedir, userSapi, eventos } = montar();
+    const res = await pedir('put', '/me/notifications').send({ notificacoesAtivas: true, cidade: 'Lisboa' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ notificacoesAtivas: true });
+    expect(userSapi.chamadas).toEqual([['alterarPreferencias', 7, { notificacoesAtivas: true }]]);
+    expect((await pedir('get', '/me/preferences')).body.notificacoesAtivas).toBe(true);
+    // As notificações não fazem parte da cópia de preferências do Recommendation Service
+    expect(eventos.publicarSemFalhar).not.toHaveBeenCalled();
+  });
+
+  it('422 sem notificacoesAtivas ou com um valor que não é booleano', async () => {
+    const { pedir, userSapi } = montar();
+    for (const corpo of [{}, { notificacoesAtivas: 'sim' }, { notificacoesAtivas: 1 }, { notificacoesAtivas: null }]) {
+      const res = await pedir('put', '/me/notifications').send(corpo);
+      expect(res.status, JSON.stringify(corpo)).toBe(422);
+      expect(res.body.campos.map((c) => c.campo)).toEqual(['notificacoesAtivas']);
+    }
+    expect(userSapi.chamadas).toEqual([]);
+  });
+
+  it('404 se a conta já não existir', async () => {
+    const res = await montar({ idUtilizador: '999' }).pedir('put', '/me/notifications').send({ notificacoesAtivas: false });
+    expect(res.status).toBe(404);
+  });
+
+  it('503 se a User SAPI estiver em baixo', async () => {
+    const res = await montar({ userSapi: userSapiEmBaixo() })
+      .pedir('put', '/me/notifications')
+      .send({ notificacoesAtivas: false });
     expect(res.status).toBe(503);
   });
 });

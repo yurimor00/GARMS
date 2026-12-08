@@ -7,6 +7,7 @@ import {
   validarConjuntoCriar,
   validarIdConjunto,
   validarIdUtilizador,
+  validarConjuntoAlterar
 } from '../validacao.js';
 
 async function anexarMiniaturas(pecas, fotos) {
@@ -43,6 +44,16 @@ export function rotasConjuntos(conjuntos, fotos) {
     const dados = validarConjuntoCriar(req.body);
     const conjunto = await conjuntos.criar(dados);
     res.status(201).json(await paraConjuntoRegisto(conjunto, fotos));
+  });
+
+  // OTF-04: altera conjunto do utilizador. 200 | 404 | 422
+  router.patch('/outfits/:idConjunto', async (req, res) => {
+    const idConjunto = validarIdConjunto(req.params);
+    const idUtilizador = validarIdUtilizador(req.query);
+    const alteracoes = validarConjuntoAlterar(req.body);
+    const conjunto = await conjuntos.alterar(idUtilizador, idConjunto, alteracoes);
+    if (!conjunto) throw naoEncontrado();
+    res.status(200).json(await paraConjuntoRegisto(conjunto, fotos));
   });
 
   // OTF-05: elimina conjunto do utilizador. 204 | 404 | 422

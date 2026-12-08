@@ -1,5 +1,6 @@
 // Consulta de um conjunto (rota /outfits/:idConjunto), SCRUM-75: obtém os dados
 // via api.conjuntos.obter(idConjunto) e apresenta o conjunto e as respetivas peças.
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApi } from '../../api/ContextoApi.jsx';
 import { usePedido } from '../../api/usePedido.js';
@@ -12,10 +13,40 @@ export function DetalheConjunto() {
   const navegar = useNavigate();
   const { idConjunto } = useParams();
 
+  const [aConfirmarEliminacao, setAConfirmarEliminacao] = useState(false);
+  const [aEliminar, setAEliminar] = useState(false);
+  const [erroEliminacao, setErroEliminacao] = useState(null);
+
   const { dados: conjunto, erro, aCarregar, recarregar } = usePedido(
     () => api.conjuntos.obter(idConjunto),
     [idConjunto],
   );
+
+  function pedirConfirmacao() {
+    if (aEliminar) return;
+    setErroEliminacao(null);
+    setAConfirmarEliminacao(true);
+  }
+
+  function cancelarEliminacao() {
+    if (aEliminar) return;
+    setAConfirmarEliminacao(false);
+    setErroEliminacao(null);
+  }
+
+  async function confirmarEliminacao() {
+    if (!conjunto || aEliminar) return;
+    setErroEliminacao(null);
+    setAEliminar(true);
+
+    try {
+      await api.conjuntos.eliminar(conjunto.idConjunto);
+      navegar('/outfits', { replace: true });
+    } catch (err) {
+      setErroEliminacao(err?.message || 'Não foi possível eliminar o conjunto.');
+      setAEliminar(false);
+    }
+  }
 
   if (aCarregar && !conjunto) return <ACarregar />;
   if (erro && !conjunto) {
@@ -54,11 +85,55 @@ export function DetalheConjunto() {
               api.conjuntos.marcarFavorito(conjunto.idConjunto, proximoFavorito)
             }
           />
+          <Link to={`/outfits/${conjunto.idConjunto}/edit`}>
+            <Botao type="button" disabled={aEliminar}>
+              Editar
+            </Botao>
+          </Link>
+          {!aConfirmarEliminacao && (
+            <Botao
+              type="button"
+              disabled={aEliminar}
+              onClick={pedirConfirmacao}
+            >
+              Eliminar
+            </Botao>
+          )}
           <Link to="/outfits/new" className={estilos.linkNovo}>
             <Botao type="button">Novo Conjunto</Botao>
           </Link>
         </div>
       </header>
+
+      {aConfirmarEliminacao && (
+        <div role="region" aria-label="Confirmar eliminação" className={estilos.confirmacaoEliminacao}>
+          <p className={estilos.textoConfirmacao}>
+            Tens a certeza de que queres eliminar «{conjunto.nome}»?
+          </p>
+          <div className={estilos.acoesConfirmacao}>
+            <Botao
+              type="button"
+              disabled={aEliminar}
+              onClick={cancelarEliminacao}
+            >
+              Cancelar
+            </Botao>
+            <Botao
+              type="button"
+              disabled={aEliminar}
+              onClick={confirmarEliminacao}
+            >
+              {aEliminar ? 'A eliminar…' : 'Confirmar eliminação'}
+            </Botao>
+          </div>
+        </div>
+      )}
+
+      {erroEliminacao && (
+        <p role="alert" className={estilos.erroEliminacao}>
+          {erroEliminacao}
+        </p>
+      )}
 
       <section aria-label="Peças do conjunto" className={estilos.secaoPecas}>
         <h2 className={estilos.subtitulo}>Peças incluídas</h2>

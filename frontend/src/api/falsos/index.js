@@ -8,9 +8,11 @@
 //   vazio      sem peças, sem conjuntos e sem sugestão
 //   erro       todos os pedidos falham (503 SERVICO_INDISPONIVEL)
 //   sem-meteo  o ecrã Hoje sem meteorologia (meteorologia = null; «Tentar de novo» falha)
+//   sem-localizacao  o ecrã Hoje sem localização guardada (/today dá 422 SEM_LOCALIZACAO até se escolher uma)
 import { ErroApi } from '../cliente.js';
 import {
   CATALOGO,
+  CIDADES,
   METEOROLOGIA,
   PROXIMOS_EVENTOS,
   SUGESTOES,
@@ -21,7 +23,7 @@ import {
   preferenciasIniciais,
 } from './dados.js';
 
-export const CENARIOS = ['vazio', 'erro', 'sem-meteo'];
+export const CENARIOS = ['vazio', 'erro', 'sem-meteo', 'sem-localizacao'];
 
 const TIPOS_IMAGEM = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGEM = 5 * 1024 * 1024;
@@ -43,7 +45,10 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
   const vazio = cenario === 'vazio';
   const estado = {
     conta: contaInicial(nome, email),
-    preferencias: preferenciasIniciais(),
+    preferencias: {
+      ...preferenciasIniciais(),
+      ...(cenario === 'sem-localizacao' ? { localizacaoAtiva: false, cidade: null } : {}),
+    },
     pecas: vazio ? [] : pecasIniciais(),
     conjuntos: vazio ? [] : conjuntosIniciais(),
     fotos: new Set(),
@@ -357,11 +362,16 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
 
     hoje: {
       obter: () =>
-        responder(() => ({
+        responder(() => {
+          if (!estado.preferencias.localizacaoAtiva && !estado.preferencias.cidade) {
+            throw new ErroApi(422, 'SEM_LOCALIZACAO', 'Sem localização. Escolha uma cidade.');
+          }
+          return {
           meteorologia: cenario === 'sem-meteo' ? null : METEOROLOGIA,
           sugestao: estado.sugestao ?? novaSugestao(),
           proximosEventos: PROXIMOS_EVENTOS,
-        })),
+          };
+        }),
       trocar: () =>
         responder(() => {
           if (estado.sugestao) estado.sugestao.estado = 'trocada';
@@ -383,6 +393,16 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
         responder(() => {
           if (cenario === 'sem-meteo') throw new ErroApi(503, 'METEO_INDISPONIVEL', 'Serviço meteorológico indisponível');
           return METEOROLOGIA;
+        }),
+    },
+
+    meteorologia: {
+      procurarCidades: (q) =>
+        responder(() => {
+          const texto = String(q ?? '').trim();
+          if (texto.length < 2) throw new ErroApi(422, 'PESQUISA_CURTA', 'Escreve pelo menos 2 letras.');
+          const procura = texto.toLocaleLowerCase('pt-PT');
+          return CIDADES.filter((c) => c.cidade.toLocaleLowerCase('pt-PT').includes(procura));
         }),
     },
   };

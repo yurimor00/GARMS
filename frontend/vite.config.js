@@ -24,15 +24,20 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_DADOS_FALSOS': JSON.stringify(dadosFalsos),
     },
     build: {
-      // O bloco principal (React, router, Auth0) tem ~520 kB, mas ~155 kB com gzip, que é o que viaja
-      chunkSizeWarningLimit: 600,
+      // O bloco principal (React, router, Auth0, socket.io-client) tem ~630 kB, mas ~190 kB com gzip, que é o
+      // que viaja
+      chunkSizeWarningLimit: 700,
     },
     server: {
       // A porta tem de ser esta: é a que está autorizada no Auth0 (callback e logout)
       port: 5173,
       strictPort: true,
-      // Mesmo endereço que em produção (o Traefik encaminha /api para a EAPI): sem CORS
-      proxy: { '/api': env.EAPI_URL_DEV ?? 'http://localhost:3000' },
+      // Mesmo endereço que em produção (o Traefik encaminha /api e /ws para a EAPI): sem CORS.
+      // /ws: WebSocket dos alertas meteorológicos (SUG-06, SCRUM-103)
+      proxy: {
+        '/api': env.EAPI_URL_DEV ?? 'http://localhost:3000',
+        '/ws': { target: env.EAPI_URL_DEV ?? 'http://localhost:3000', ws: true },
+      },
     },
     test: {
       environment: 'jsdom',

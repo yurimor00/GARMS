@@ -8,6 +8,8 @@
 //   npm run simular:alerta -- --assinatura-invalida      # deve dar 401 ASSINATURA_INVALIDA
 //   npm run simular:alerta -- --url http://localhost:3000/api/v1/webhooks/weather-alerts
 //   npm run simular:alerta -- --mostrar                  # só mostra o corpo, não envia
+//   npm run simular:alerta -- --id garms-e2e-123          # outro alert.id (a Weather SAPI ignora o mesmo alerta,
+//                                                         # fase e hora de início repetidos durante 24 h)
 //
 // O corpo segue o formato da documentação do Tomorrow.io ({ data: { alert, insight, locations, notification,
 // event } }). Quando houver um pedido real capturado (docs/evidencias/), confirmar campos e formato do timestamp.
@@ -36,7 +38,7 @@ const fim = new Date(inicio.getTime() + 4 * 3_600_000);
 
 const corpo = {
   data: {
-    alert: { id: 'garms-simulador-chuva-forte', name: 'Chuva forte (simulado)' },
+    alert: { id: opcao('--id') ?? 'garms-simulador-chuva-forte', name: 'Chuva forte (simulado)' },
     insight: { id: 'heavy-rain' },
     locations: [{ id: 'garms-ponta-delgada' }],
     notification: {

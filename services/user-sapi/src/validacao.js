@@ -53,3 +53,95 @@ export function validarUtilizadorCriar(corpo) {
   if (campos.length) throw validacao(campos);
   return { authSub, nome, email };
 }
+
+// --- SCRUM-124: conta e preferências -------------------------------------------------------------
+
+const ESTILOS = ['casual', 'minimalista', 'classico', 'elegante', 'desportivo', 'streetwear', 'boho'];
+const MAX_ESTILOS = 3;
+
+const objeto = (corpo) => (corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? corpo : {});
+const arredondar2 = (n) => Math.round(n * 100) / 100;
+
+/** Texto até `maximo` caracteres ou null (cidade, fotoPerfil). Texto vazio é recusado. */
+function textoOuNull(valor, campo, maximo, campos) {
+  if (valor === null) return null;
+  return textoObrigatorio(valor, campo, maximo, campos);
+}
+
+function booleano(valor, campo, campos) {
+  if (typeof valor !== 'boolean') {
+    campos.push({ campo, erro: 'tem de ser true ou false' });
+    return undefined;
+  }
+  return valor;
+}
+
+/** Coordenada entre -limite e limite, ou null; arredondada a 2 casas (NFR-05). */
+function coordenada(valor, campo, limite, campos) {
+  if (valor === null) return null;
+  if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < -limite || valor > limite) {
+    campos.push({ campo, erro: `tem de ser um número entre -${limite} e ${limite}, ou null` });
+    return undefined;
+  }
+  return arredondar2(valor);
+}
+
+/** Copia para `limpo` só os campos enviados, validados por `regras` (PATCH: pelo menos um). */
+function validarParcial(corpo, regras) {
+  const dados = objeto(corpo);
+  const campos = [];
+  const limpo = {};
+  for (const [campo, validar] of Object.entries(regras)) {
+    if (Object.hasOwn(dados, campo)) limpo[campo] = validar(dados[campo], campo, campos);
+  }
+  if (!campos.length && !Object.keys(limpo).length) {
+    campos.push({ campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' });
+  }
+  if (campos.length) throw validacao(campos);
+  return limpo;
+}
+
+/** PATCH /users/{idUtilizador} (UtilizadorAlterar): nome e/ou fotoPerfil. */
+export function validarUtilizadorAlterar(corpo) {
+  return validarParcial(corpo, {
+    nome: (v, c, campos) => textoObrigatorio(v, c, 45, campos),
+    fotoPerfil: (v, c, campos) => textoOuNull(v, c, 255, campos),
+  });
+}
+
+/** PUT /users/{idUtilizador}/preferences (PreferenciasEstilo): todos os campos obrigatórios. */
+export function validarPreferenciasEstilo(corpo) {
+  const dados = objeto(corpo);
+  const campos = [];
+
+  let estilos = dados.estilos;
+  const valida =
+    Array.isArray(estilos) &&
+    estilos.length <= MAX_ESTILOS &&
+    estilos.every((e) => ESTILOS.includes(e)) &&
+    new Set(estilos).size === estilos.length;
+  if (!valida) {
+    campos.push({
+      campo: 'estilos',
+      erro: `lista sem repetidos, com no máximo ${MAX_ESTILOS} de: ${ESTILOS.join(', ')}`,
+    });
+    estilos = undefined;
+  }
+  const priorizarFavorito = booleano(dados.priorizarFavorito, 'priorizarFavorito', campos);
+  const evitarRepeticao = booleano(dados.evitarRepeticao, 'evitarRepeticao', campos);
+  const aprenderComUso = booleano(dados.aprenderComUso, 'aprenderComUso', campos);
+
+  if (campos.length) throw validacao(campos);
+  return { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso };
+}
+
+/** PATCH /users/{idUtilizador}/preferences (PreferenciasAlterar): localização e/ou notificações. */
+export function validarPreferenciasAlterar(corpo) {
+  return validarParcial(corpo, {
+    localizacaoAtiva: booleano,
+    cidade: (v, c, campos) => textoOuNull(v, c, 45, campos),
+    latitude: (v, c, campos) => coordenada(v, c, 90, campos),
+    longitude: (v, c, campos) => coordenada(v, c, 180, campos),
+    notificacoesAtivas: booleano,
+  });
+}

@@ -7,6 +7,7 @@ import { criarApp, SERVICO } from './app.js';
 import { criarRepositorioCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
 import { criarRepositorioContadores } from './contadores.js';
+import { criarRepositorioExportacao } from './exportacao.js';
 import { criarFotosSemArmazenamento, criarFotosSupabase } from './fotos.js';
 import { criarRepositorioPecas } from './pecas.js';
 
@@ -39,6 +40,7 @@ const app = criarApp({
   pecas: criarRepositorioPecas(mysql.pool),
   fotos,
   contadores: criarRepositorioContadores(mysql.pool),
+  exportacao: criarRepositorioExportacao(mysql.pool),
   verificacoes: { mysql: () => mysql.verificar() },
 });
 

@@ -43,3 +43,23 @@ describe('GET /favourites/summary (PER-04)', () => {
     expect(wardrobeSapi.contadores).toHaveBeenCalledWith(8);
   });
 });
+
+describe('GET /export (PER-07)', () => {
+  const EXPORTACAO = { pecas: [{ idPeca: 42 }], conjuntos: [], historico: [], eventos: [] };
+
+  it('200 com a ExportacaoGuardaRoupa da Wardrobe SAPI, do utilizador do X-User-Id', async () => {
+    const wardrobeSapi = { exportar: vi.fn(async () => EXPORTACAO) };
+    const app = criarApp({ logger, chaveInterna: CHAVE, wardrobeSapi, eventos: { publicarSemFalhar: vi.fn() } });
+    const res = await request(app).get('/api/v1/export').set('X-Internal-Api-Key', CHAVE).set('X-User-Id', '7');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(EXPORTACAO);
+    expect(wardrobeSapi.exportar).toHaveBeenCalledWith(7);
+  });
+
+  it('503 se a Wardrobe SAPI falhar', async () => {
+    const wardrobeSapi = { exportar: vi.fn(async () => Promise.reject(servicoIndisponivel())) };
+    const app = criarApp({ logger, chaveInterna: CHAVE, wardrobeSapi, eventos: { publicarSemFalhar: vi.fn() } });
+    const res = await request(app).get('/api/v1/export').set('X-Internal-Api-Key', CHAVE).set('X-User-Id', '7');
+    expect(res.status).toBe(503);
+  });
+});

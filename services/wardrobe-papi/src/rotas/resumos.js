@@ -1,5 +1,6 @@
-// Rotas dos resumos da Wardrobe PAPI (contracts/wardrobe-papi.yaml). As duas leem o mesmo GET /stats da
-// Wardrobe SAPI e devolvem só a parte que o contrato de cada uma pede.
+// Rotas dos resumos da Wardrobe PAPI (contracts/wardrobe-papi.yaml). /summary e /favourites/summary leem o
+// mesmo GET /stats da Wardrobe SAPI e devolvem só a parte que o contrato de cada uma pede. /export
+// (PER-07) encaminha o GET /export da Wardrobe SAPI.
 import express from 'express';
 
 /**
@@ -18,6 +19,11 @@ export function rotasResumos(wardrobeSapi) {
   router.get('/favourites/summary', async (req, res) => {
     const { favoritos } = await wardrobeSapi.contadores(req.idUtilizador);
     res.json(favoritos);
+  });
+
+  // PER-07 (exportação RGPD): peças, conjuntos, histórico e eventos do utilizador do X-User-Id. 200 | 503
+  router.get('/export', async (req, res) => {
+    res.json(await wardrobeSapi.exportar(req.idUtilizador));
   });
 
   return router;

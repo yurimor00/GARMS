@@ -213,3 +213,21 @@ describe('cliente da Wardrobe SAPI: enviarFoto (POST /photos, ADD-01)', () => {
     expect(erro.causa).toMatch(/sem resposta em 30 ms/);
   });
 });
+
+describe('cliente da Wardrobe SAPI: exportação (GET /export, PER-07)', () => {
+  const EXPORTACAO = { pecas: [{ idPeca: 42 }], conjuntos: [], historico: [], eventos: [] };
+
+  it('pede com o idUtilizador e devolve as quatro listas', async () => {
+    const { sapi, pedido } = montar({ corpo: { ...EXPORTACAO, extra: 1 } });
+    expect(await sapi.exportar(7)).toEqual(EXPORTACAO);
+    expect(pedido().url.pathname).toBe('/api/v1/export');
+    expect(pedido().url.searchParams.get('idUtilizador')).toBe('7');
+  });
+
+  it('corpo sem as quatro listas ou erro: 503', async () => {
+    await expect(montar({ corpo: { pecas: [] } }).sapi.exportar(7)).rejects.toMatchObject(servicoIndisponivel);
+    await expect(montar({ estado: 500, corpo: { codigo: 'X', mensagem: 'x' } }).sapi.exportar(7)).rejects.toMatchObject(
+      servicoIndisponivel,
+    );
+  });
+});

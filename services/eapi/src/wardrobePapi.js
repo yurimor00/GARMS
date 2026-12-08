@@ -19,6 +19,8 @@ const SERVICO = 'wardrobe-papi';
 export const TIMEOUT_CONTADORES_MS = 2000;
 export const TIMEOUT_PECAS_MS = 5000;
 export const TIMEOUT_FOTOS_MS = 20000;
+// A exportação (PER-07) lê tudo do utilizador e a Wardrobe SAPI assina os links de todas as fotos
+export const TIMEOUT_EXPORTACAO_MS = 20000;
 
 // Filtros do WDB-01 que a EAPI aceita (contracts/openapi.yaml, listPieces). Quem os valida é a Wardrobe PAPI.
 export const FILTROS_PECAS = ['q', 'idCategoria', 'estacao', 'corNome', 'favorita', 'page', 'size'];
@@ -31,7 +33,7 @@ const fotoValida = (corpo) => typeof corpo?.foto === 'string' && typeof corpo?.u
 /**
  * @param {{
  *   url: string, chaveInterna: string,
- *   timeoutContadoresMs?: number, timeoutPecasMs?: number, timeoutFotosMs?: number,
+ *   timeoutContadoresMs?: number, timeoutPecasMs?: number, timeoutFotosMs?: number, timeoutExportacaoMs?: number,
  *   fetch?: typeof fetch,
  * }} opcoes
  *   url: WARDROBE_PAPI_URL (ex.: http://wardrobe-papi:3006/api/v1)
@@ -42,11 +44,13 @@ export function criarClienteWardrobePapi({
   timeoutContadoresMs = TIMEOUT_CONTADORES_MS,
   timeoutPecasMs = TIMEOUT_PECAS_MS,
   timeoutFotosMs = TIMEOUT_FOTOS_MS,
+  timeoutExportacaoMs = TIMEOUT_EXPORTACAO_MS,
   fetch,
 }) {
   const contadores = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutContadoresMs, fetch });
   const pecas = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutPecasMs, fetch });
   const fotos = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutFotosMs, fetch });
+  const exportacao = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutExportacaoMs, fetch });
 
   /**
    * Pedido de uma peça em nome do utilizador. Devolve a resposta se o estado for o esperado e o corpo
@@ -87,6 +91,19 @@ export function criarClienteWardrobePapi({
         return { pecas: corpo.pecas, conjuntos: corpo.conjuntos };
       }
       throw respostaInesperada(SERVICO, 'GET /favourites/summary', resposta);
+    },
+
+    /**
+     * PER-07: GET /export → { pecas, conjuntos, historico, eventos } do utilizador (ExportacaoGuardaRoupa).
+     * Tudo ou nada: sem as quatro listas é 503 (uma exportação RGPD incompleta enganaria a pessoa).
+     */
+    async exportar(idUtilizador) {
+      const resposta = await exportacao.pedido('GET', '/export', { idUtilizador });
+      const c = resposta.corpo;
+      if (resposta.estado === 200 && [c?.pecas, c?.conjuntos, c?.historico, c?.eventos].every(Array.isArray)) {
+        return { pecas: c.pecas, conjuntos: c.conjuntos, historico: c.historico, eventos: c.eventos };
+      }
+      throw respostaInesperada(SERVICO, 'GET /export', resposta);
     },
 
     /**

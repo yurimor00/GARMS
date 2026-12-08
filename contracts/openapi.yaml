@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.4
+  version: 2.0.5
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -2432,7 +2432,10 @@ components:
             type: boolean
             example: true
           favoritos:
-            $ref: '#/components/schemas/ResumoFavoritos'
+            description: null se a Wardrobe PAPI não responder (o resto das preferências vem na mesma, regra 7)
+            anyOf:
+            - $ref: '#/components/schemas/ResumoFavoritos'
+            - type: 'null'
         required:
         - localizacaoAtiva
         - notificacoesAtivas

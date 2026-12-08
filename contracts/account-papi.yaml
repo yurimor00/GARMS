@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Account PAPI (Process API)
-  version: 2.0.1
+  version: 2.0.2
   description: |-
     Process API da conta: ligação à conta do Auth0, perfil, preferências, localização, notificações e eliminação da conta (RGPD).
 
@@ -14,6 +14,8 @@ info:
     IDs inteiros e nomes de campos iguais às colunas da base de dados. Erros no formato `Erro`. Todos os pedidos levam `X-Internal-Api-Key`.
 
     Todas as operações dependem da User SAPI: se ela não responder (ou responder fora do seu contrato), a resposta é 503 `SERVICO_INDISPONIVEL`.
+
+    Nas rotas `/me`, o `X-User-Id` é obrigatório (422 sem ele). Se a conta desse id já não existir (ex.: eliminada enquanto a EAPI ainda tinha o `sub → idUtilizador` no Redis), a resposta é 404 `NAO_ENCONTRADO`.
 servers:
 - url: http://account-papi.internal:3004/api/v1
   description: Rede privada (não acessível da internet)
@@ -133,6 +135,8 @@ paths:
                 $ref: '#/components/schemas/Conta'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
         '503':
@@ -265,6 +269,10 @@ paths:
                 $ref: '#/components/schemas/PreferenciasUtilizador'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacao'
         '503':
           $ref: '#/components/responses/ServicoIndisponivel'
     put:
@@ -293,6 +301,8 @@ paths:
                 $ref: '#/components/schemas/PreferenciasEstilo'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
         '503':
@@ -324,6 +334,8 @@ paths:
                 $ref: '#/components/schemas/Notificacoes'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
         '503':

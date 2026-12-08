@@ -138,3 +138,91 @@ describe('Account PAPI: obterConta (GET /accounts/{idUtilizador})', () => {
     });
   });
 });
+
+// --- SCRUM-124: rotas /me ----------------------------------------------------------------------
+
+const ESTILO = { estilos: ['casual'], priorizarFavorito: true, evitarRepeticao: false, aprenderComUso: true };
+const PREFS = {
+  ...ESTILO,
+  localizacaoAtiva: false,
+  cidade: 'Ponta Delgada',
+  latitude: 37.74,
+  longitude: -25.67,
+  notificacoesAtivas: true,
+};
+const CONTA_PUBLICA = {
+  idUtilizador: 7,
+  nome: 'Sara F.',
+  email: 'teste1@garms.pt',
+  fotoPerfilUrl: null,
+  dataCriado: '2026-11-29T10:00:00.000Z',
+};
+const ERRO_VALIDACAO = {
+  codigo: 'VALIDACAO',
+  mensagem: 'Há campos inválidos.',
+  campos: [{ campo: 'nome', erro: 'obrigatório' }],
+};
+
+describe('Account PAPI: rotas /me (SCRUM-124)', () => {
+  it('PER-01 alterarConta: PATCH /me com X-User-Id e só o nome; devolve a Conta', async () => {
+    const { cliente, recebido } = await papiFalsa((res) => res.json(CONTA_PUBLICA));
+    expect(await cliente.alterarConta(7, { nome: 'Sara F.', email: 'x@y.pt' })).toEqual(CONTA_PUBLICA);
+    expect(recebido).toMatchObject({ metodo: 'PATCH', caminho: '/api/v1/me', corpo: { nome: 'Sara F.' } });
+    expect(recebido.cabecalhos['x-user-id']).toBe('7');
+  });
+
+  it('PER-04 obterPreferencias: GET /me/preferences', async () => {
+    const { cliente, recebido } = await papiFalsa((res) => res.json(PREFS));
+    expect(await cliente.obterPreferencias(7)).toEqual(PREFS);
+    expect(recebido).toMatchObject({ metodo: 'GET', caminho: '/api/v1/me/preferences' });
+  });
+
+  it('PER-05 guardarPreferencias: PUT /me/preferences só com os quatro campos', async () => {
+    const { cliente, recebido } = await papiFalsa((res) => res.json(ESTILO));
+    expect(await cliente.guardarPreferencias(7, { ...ESTILO, cidade: 'x' })).toEqual(ESTILO);
+    expect(recebido).toMatchObject({ metodo: 'PUT', caminho: '/api/v1/me/preferences', corpo: ESTILO });
+  });
+
+  it('PER-06 alterarNotificacoes: PUT /me/notifications; devolve só notificacoesAtivas', async () => {
+    const { cliente, recebido } = await papiFalsa((res) => res.json({ notificacoesAtivas: false, extra: 1 }));
+    expect(await cliente.alterarNotificacoes(7, { notificacoesAtivas: false })).toEqual({ notificacoesAtivas: false });
+    expect(recebido).toMatchObject({
+      metodo: 'PUT',
+      caminho: '/api/v1/me/notifications',
+      corpo: { notificacoesAtivas: false },
+    });
+  });
+
+  it('404 (a conta já não existe): null, para a rota limpar a cache e responder 401', async () => {
+    const { cliente } = await papiFalsa((res) => res.status(404).json({ codigo: 'NAO_ENCONTRADO', mensagem: 'x' }));
+    expect(await cliente.obterPreferencias(7)).toBeNull();
+  });
+
+  it('422 VALIDACAO: passa para a app tal como veio, com os campos (erro de quem usa a app)', async () => {
+    const { cliente } = await papiFalsa((res) => res.status(422).json(ERRO_VALIDACAO));
+    await expect(cliente.alterarConta(7, {})).rejects.toMatchObject({
+      estado: 422,
+      codigo: 'VALIDACAO',
+      campos: ERRO_VALIDACAO.campos,
+    });
+  });
+
+  it.each([
+    ['503 (a User SAPI falhou)', (res) => res.status(503).json({ codigo: 'SERVICO_INDISPONIVEL', mensagem: 'x' })],
+    ['401 (chave interna errada)', (res) => res.status(401).json({ codigo: 'NAO_AUTORIZADO', mensagem: 'x' })],
+    ['422 sem o formato Erro', (res) => res.status(422).send('x')],
+    ['200 sem a lista de estilos', (res) => res.json({ nome: 'x' })],
+  ])('%s: 503 SERVICO_INDISPONIVEL', async (_, responder) => {
+    const { cliente } = await papiFalsa(responder);
+    await expect(cliente.obterPreferencias(7)).rejects.toMatchObject({ estado: 503, codigo: 'SERVICO_INDISPONIVEL' });
+  });
+
+  it('respostas sem os campos esperados dão 503 (PATCH /me sem idUtilizador, notificações sem booleano)', async () => {
+    const a = await papiFalsa((res) => res.json({ nome: 'x' }));
+    await expect(a.cliente.alterarConta(7, { nome: 'x' })).rejects.toMatchObject({ estado: 503 });
+    await new Promise((r) => servidor.close(r));
+    servidor = undefined;
+    const b = await papiFalsa((res) => res.json({ notificacoesAtivas: 'sim' }));
+    await expect(b.cliente.alterarNotificacoes(7, { notificacoesAtivas: true })).rejects.toMatchObject({ estado: 503 });
+  });
+});

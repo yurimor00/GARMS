@@ -7,8 +7,11 @@
 import express from 'express';
 import { ErroApi, naoAutenticado } from '@garms/common';
 
-/** Valor de texto da query (ignora ?a=1&a=2, que o Express dá como lista). */
-const texto = (valor) => (typeof valor === 'string' ? valor : undefined);
+/**
+ * Valor de texto da query, ou undefined se não vier, vier vazio (?latitude=) ou repetido (?a=1&a=2, que o
+ * Express dá como lista): um parâmetro vazio não pode impedir o uso da localização guardada.
+ */
+const valorDaQuery = (valor) => (typeof valor === 'string' && valor.trim() !== '' ? valor : undefined);
 
 /**
  * @param {{
@@ -26,6 +29,7 @@ export function rotasMeteorologia({ weatherSapi, accountPapi, cache }) {
     if (prefs === null) {
       // Como nas rotas /me: a conta já não existe; esquece-se o sub e a app volta ao login
       await cache.apagar(req.auth.payload.sub);
+      req.log?.warn(`${req.method} ${req.path}: a conta já não existe; cache limpa`);
       throw naoAutenticado('A sua conta já não existe. Inicie sessão outra vez.');
     }
     if (prefs.latitude != null && prefs.longitude != null) return { latitude: prefs.latitude, longitude: prefs.longitude };
@@ -36,9 +40,9 @@ export function rotasMeteorologia({ weatherSapi, accountPapi, cache }) {
   // SUG-03. 200 | 401 | 422 | 503
   router.get('/weather', async (req, res) => {
     const pedido = {
-      latitude: texto(req.query.latitude),
-      longitude: texto(req.query.longitude),
-      cidade: texto(req.query.cidade),
+      latitude: valorDaQuery(req.query.latitude),
+      longitude: valorDaQuery(req.query.longitude),
+      cidade: valorDaQuery(req.query.cidade),
     };
     const temParametros = Object.values(pedido).some((v) => v !== undefined);
     res.json(await weatherSapi.obterPrevisao(temParametros ? pedido : await localGuardado(req)));
@@ -46,7 +50,7 @@ export function rotasMeteorologia({ weatherSapi, accountPapi, cache }) {
 
   // SUG-04. A validação (mínimo 2 letras) é da Weather SAPI: 422 PESQUISA_CURTA. 200 | 401 | 422 | 503
   router.get('/locations', async (req, res) => {
-    res.json(await weatherSapi.procurarCidades(texto(req.query.q) ?? ''));
+    res.json(await weatherSapi.procurarCidades(valorDaQuery(req.query.q) ?? ''));
   });
 
   return router;

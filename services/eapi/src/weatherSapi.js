@@ -67,8 +67,8 @@ export function criarClienteWeatherSapi({ url, chaveInterna, timeoutMs, fetch })
       const consulta = Object.fromEntries(
         Object.entries({ latitude, longitude, cidade }).filter(([, v]) => v !== undefined && v !== null),
       );
-      const p = await ler('/forecast', consulta, previsaoValida);
-      return { temperatura: p.temperatura, estado: p.estado, min: p.min, max: p.max, chuva: p.chuva, atualizadoEm: p.atualizadoEm };
+      const { temperatura, estado, min, max, chuva, atualizadoEm } = await ler('/forecast', consulta, previsaoValida);
+      return { temperatura, estado, min, max, chuva, atualizadoEm };
     },
 
     /** SUG-04: cidades para o ecrã «Choose city»; só os quatro campos do schema Cidade. */

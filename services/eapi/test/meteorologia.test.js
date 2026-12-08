@@ -49,6 +49,12 @@ describe('GET /api/v1/weather (SUG-03)', () => {
     expect(accountPapi.obterPreferencias).not.toHaveBeenCalled();
   });
 
+  it('parâmetros vazios (?latitude=&longitude=) contam como ausentes: usa a localização guardada', async () => {
+    const { app, weatherSapi } = montar();
+    await request(app).get('/api/v1/weather?latitude=&longitude=');
+    expect(weatherSapi.obterPrevisao).toHaveBeenCalledWith({ latitude: 37.74, longitude: -25.67 });
+  });
+
   it('com a cidade: pede a previsão para a cidade', async () => {
     const { app, weatherSapi } = montar();
     await request(app).get('/api/v1/weather?cidade=Lisboa');

@@ -31,8 +31,12 @@ export default defineConfig(({ mode }) => {
       // A porta tem de ser esta: é a que está autorizada no Auth0 (callback e logout)
       port: 5173,
       strictPort: true,
-      // Mesmo endereço que em produção (o Traefik encaminha /api para a EAPI): sem CORS
-      proxy: { '/api': env.EAPI_URL_DEV ?? 'http://localhost:3000' },
+      // Mesmo endereço que em produção (o Traefik encaminha /api e /ws para a EAPI): sem CORS.
+      // /ws: WebSocket dos alertas meteorológicos (SUG-06, SCRUM-103)
+      proxy: {
+        '/api': env.EAPI_URL_DEV ?? 'http://localhost:3000',
+        '/ws': { target: env.EAPI_URL_DEV ?? 'http://localhost:3000', ws: true },
+      },
     },
     test: {
       environment: 'jsdom',

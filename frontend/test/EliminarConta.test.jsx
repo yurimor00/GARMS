@@ -100,4 +100,24 @@ describe('Perfil: Eliminar conta (SCRUM-99)', () => {
     expect(auth0.estado.logout).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Eliminar a minha conta' }).disabled).toBe(false);
   });
+
+  
+  it('login já não é recente (401 REAUTENTICACAO_NECESSARIA): mostra o erro e deixa voltar a iniciar sessão', async () => {
+    const api = criarApiFalsa({ atrasoMs: 0 });
+    api.conta.eliminar = async () => {
+      throw new ErroApi(401, 'REAUTENTICACAO_NECESSARIA', 'Volte a iniciar sessão para confirmar a eliminação da conta.');
+    };
+    abrir('/profile?eliminar=confirmar', api);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar a minha conta' }));
+
+    expect(await screen.findByText('Volte a iniciar sessão para confirmar a eliminação da conta.')).toBeTruthy();
+    expect(auth0.estado.logout).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sessão outra vez' }));
+    expect(auth0.estado.loginWithRedirect).toHaveBeenCalledWith({
+      authorizationParams: { prompt: 'login' },
+      appState: { returnTo: '/profile?eliminar=confirmar' },
+    });
+  });
+
 });

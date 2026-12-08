@@ -84,6 +84,16 @@ export function userSapiFalsa(iniciais = [], { antesDeCriar } = {}) {
       Object.assign(preferenciasDe(idUtilizador), dados);
       return dados;
     },
+
+    // SCRUM-99
+    async eliminar(idUtilizador) {
+      chamadas.push(['eliminar', idUtilizador]);
+      const indice = utilizadores.findIndex((u) => u.idUtilizador === idUtilizador);
+      if (indice === -1) return false;
+      utilizadores.splice(indice, 1);
+      return true;
+    },
+
     async alterarPreferencias(idUtilizador, campos) {
       chamadas.push(['alterarPreferencias', idUtilizador, campos]);
       if (!utilizadores.some((u) => u.idUtilizador === idUtilizador)) return null;

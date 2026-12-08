@@ -1,10 +1,11 @@
-// Arranque da Wardrobe PAPI: lê a configuração, liga ao RabbitMQ e abre a porta.
+// Arranque da Wardrobe PAPI: lê a configuração, liga ao RabbitMQ, começa a consumir user.deleted e abre a porta.
 // A ligação ao RabbitMQ é feita em segundo plano (com novas tentativas): a PAPI arranca na mesma se o
 // broker ainda não estiver pronto.
 import { readFileSync } from 'node:fs';
 import { criarLigacaoRabbit, criarLogger } from '@garms/common';
 import { criarApp, SERVICO } from './app.js';
 import { lerConfig } from './config.js';
+import { criarTratamentoEventos, FILA_EVENTOS } from './eventos.js';
 import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -14,11 +15,16 @@ const logger = criarLogger({ servico: SERVICO, nivel: config.nivelLog });
 
 const rabbit = criarLigacaoRabbit({ url: config.rabbitmqUrl, logger, nomeLigacao: SERVICO });
 
+const wardrobeSapi = criarClienteWardrobeSapi({ url: config.wardrobeSapiUrl, chaveInterna: config.chaveInterna });
+
+// user.deleted (PER-08): apaga as fotos da pessoa no bucket (fila wardrobe-papi.events)
+rabbit.consumir(FILA_EVENTOS, criarTratamentoEventos({ wardrobeSapi, logger }));
+
 const app = criarApp({
   logger,
   versao,
   chaveInterna: config.chaveInterna,
-  wardrobeSapi: criarClienteWardrobeSapi({ url: config.wardrobeSapiUrl, chaveInterna: config.chaveInterna }),
+  wardrobeSapi,
   eventos: rabbit,
 });
 

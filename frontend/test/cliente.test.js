@@ -60,6 +60,16 @@ describe('cliente da API', () => {
     expect(erro.estado).toBe(401);
   });
 
+    it('401 REAUTENTICACAO_NECESSARIA (DELETE /me, SCRUM-99): não repete nem volta ao login, lança logo o erro', async () => {
+    const { pedir, fetchFn, aoPerderSessao } = montar([
+      resposta(401, { codigo: 'REAUTENTICACAO_NECESSARIA', mensagem: 'Volte a iniciar sessão para confirmar a eliminação da conta.' }),
+    ]);
+    const erro = await pedir('DELETE', '/me').catch((e) => e);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(aoPerderSessao).not.toHaveBeenCalled();
+    expect(erro).toMatchObject({ estado: 401, codigo: 'REAUTENTICACAO_NECESSARIA' });
+  });
+
   it('converte o formato Erro (com campos nos 422)', async () => {
     const campos = [{ campo: 'nome', erro: 'máximo 45 caracteres' }];
     const { pedir } = montar([resposta(422, { codigo: 'VALIDACAO', mensagem: 'Há campos inválidos.', campos })]);

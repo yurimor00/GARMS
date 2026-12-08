@@ -39,5 +39,13 @@ export function rotasUtilizadores(utilizadores) {
     res.json(utilizador);
   });
 
+  // PER-08: apaga o utilizador e, por CASCADE, todos os seus dados em dw_principal. 204 | 404 | 422
+  router.delete('/users/:idUtilizador', async (req, res) => {
+    const id = validarIdUtilizador(req.params.idUtilizador);
+    if (!(await utilizadores.eliminar(id))) throw naoEncontrado();
+    req.log?.info({ idUtilizador: id }, 'PER-08: utilizador eliminado');
+    res.status(204).end();
+  });
+
   return router;
 }

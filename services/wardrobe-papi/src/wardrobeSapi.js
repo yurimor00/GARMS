@@ -93,6 +93,16 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
     },
 
     /**
+     * PER-08: DELETE /photos?idUtilizador= → apaga todas as fotos (peças e avatar) do utilizador no bucket.
+     * Usado ao consumir user.deleted. Qualquer resposta que não seja 204 lança (o evento volta à fila).
+     * Tempo limite das fotos: o Supabase pode ter de apagar muitos ficheiros.
+    */
+    async apagarFotosDoUtilizador(idUtilizador) {
+      const resposta = await clienteFotos.pedido('DELETE', '/photos', { consulta: { idUtilizador } });
+      if (resposta.estado !== 204) throw respostaInesperada(SERVICO, 'DELETE /photos', resposta);
+    },
+
+    /**
      * PER-07: GET /export → ExportacaoGuardaRoupa { pecas, conjuntos, historico, eventos } (tal como vem).
      * @param {number} idUtilizador
      */
@@ -162,5 +172,8 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
       if (resposta.estado === 404) return null;
       throw respostaInesperada(SERVICO, 'PATCH /pieces/{idPeca}', resposta);
     },
+
+    
+
   };
 }

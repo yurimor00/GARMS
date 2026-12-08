@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { criarLigacaoRabbit, criarLogger } from '@garms/common';
 import { criarApp, SERVICO } from './app.js';
+import { criarClienteAuth0 } from './auth0.js';
 import { lerConfig } from './config.js';
 import { criarClienteUserSapi } from './userSapi.js';
 
@@ -14,12 +15,19 @@ const logger = criarLogger({ servico: SERVICO, nivel: config.nivelLog });
 
 const rabbit = criarLigacaoRabbit({ url: config.rabbitmqUrl, logger, nomeLigacao: SERVICO });
 
+// Management API do Auth0 (PER-08). Sem credenciais, só a eliminação da conta fica indisponível (502).
+const auth0 = criarClienteAuth0(config.auth0);
+if (!auth0.configurado) {
+  logger.warn('sem AUTH0_MGMT_DOMAIN/AUTH0_M2M_CLIENT_ID/AUTH0_M2M_CLIENT_SECRET: DELETE /me vai responder 502');
+}
+
 const app = criarApp({
   logger,
   versao,
   chaveInterna: config.chaveInterna,
   userSapi: criarClienteUserSapi({ url: config.userSapiUrl, chaveInterna: config.chaveInterna }),
   eventos: rabbit,
+  auth0,
 });
 
 const servidor = app.listen(config.porta, () => {

@@ -9,7 +9,7 @@ import { useAuth0 } from '@auth0/auth0-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApi } from '../../api/ContextoApi.jsx';
-import { ErroApi } from '../../api/cliente.js';
+import { ErroApi, REAUTENTICACAO_NECESSARIA } from '../../api/cliente.js';
 import { Botao } from '../../componentes';
 import estilos from './Perfil.module.css';
 
@@ -25,6 +25,8 @@ export function EliminarConta() {
   const [palavra, setPalavra] = useState('');
   const [aEliminar, setAEliminar] = useState(false);
   const [erro, setErro] = useState(null);
+  // O login já não é recente (a pessoa demorou mais de 5 minutos a confirmar): é preciso entrar outra vez
+  const [loginExpirado, setLoginExpirado] = useState(false);
 
   // Passo 2: a pessoa voltou do login recente e só falta a confirmação final
   const loginFeito = parametros.get('eliminar') === PASSO_CONFIRMAR;
@@ -33,6 +35,7 @@ export function EliminarConta() {
     setAConfirmar(false);
     setPalavra('');
     setErro(null);
+    setLoginExpirado(false);
     if (loginFeito) {
       const semPasso = new URLSearchParams(parametros);
       semPasso.delete('eliminar');
@@ -52,12 +55,14 @@ export function EliminarConta() {
     if (aEliminar) return;
     setAEliminar(true);
     setErro(null);
+    setLoginExpirado(false);
     try {
       await api.conta.eliminar();
       logout({ logoutParams: { returnTo: window.location.origin } });
     } catch (e) {
-      // 401 REAUTENTICACAO_NECESSARIA, 502 AUTH_INDISPONIVEL (nada foi apagado), 503…
+      // 401 REAUTENTICACAO_NECESSARIA (login com mais de 5 min), 502 AUTH_INDISPONIVEL (nada foi apagado), 503…
       setErro(e instanceof ErroApi ? e.message : MENSAGEM_ERRO);
+      setLoginExpirado(e instanceof ErroApi && e.codigo === REAUTENTICACAO_NECESSARIA);
       setAEliminar(false);
     }
   }
@@ -75,9 +80,15 @@ export function EliminarConta() {
         <div className={estilos.confirmacao}>
           <p>Confirma que queres eliminar a tua conta para sempre.</p>
           <div className={estilos.acoes}>
-            <Botao variante="perigo" onClick={eliminar} disabled={aEliminar}>
-              {aEliminar ? 'A eliminar…' : 'Eliminar a minha conta'}
-            </Botao>
+            {loginExpirado ? (
+              <Botao variante="perigo" onClick={pedirLogin}>
+                Iniciar sessão outra vez
+              </Botao>
+            ) : (
+              <Botao variante="perigo" onClick={eliminar} disabled={aEliminar}>
+                {aEliminar ? 'A eliminar…' : 'Eliminar a minha conta'}
+              </Botao>
+            )}
             <Botao variante="secundario" onClick={cancelar} disabled={aEliminar}>
               Cancelar
             </Botao>

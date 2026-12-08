@@ -38,7 +38,7 @@ services:
       # se ela estiver em baixo, só estes pedidos respondem 503 METEO_INDISPONIVEL (regra 7)
       WEATHER_SAPI_URL: http://weather-sapi:3003/api/v1
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
-      # SUG-07: segredo do webhook de alertas do Tomorrow.io (opcional: sem ele o webhook recusa tudo com 401)
+      # SUG-07: segredo do webhook de alertas do Tomorrow.io (opcional: sem ele o webhook responde 503)
       WEATHER_ALERT_WEBHOOK_SECRET: ${WEATHER_ALERT_WEBHOOK_SECRET:-}
     ports:
       - "127.0.0.1:${EAPI_PORT:-3000}:3000"
@@ -207,6 +207,8 @@ services:
       # Opcionais: vazios = os endereços públicos do Open-Meteo
       OPEN_METEO_FORECAST_URL: ${OPEN_METEO_FORECAST_URL:-}
       OPEN_METEO_GEOCODING_URL: ${OPEN_METEO_GEOCODING_URL:-}
+      # SUG-07: id do local no Tomorrow.io → coordenadas (o simulador usa garms-ponta-delgada)
+      TOMORROW_LOCAIS: ${TOMORROW_LOCAIS:-garms-ponta-delgada=37.74,-25.67}
     ports:
       - "127.0.0.1:${WEATHER_SAPI_PORT:-3003}:3003"
     # O /health não verifica o Redis nem o RabbitMQ (decisão «Meteorologia sem cache se o Redis falhar»); o

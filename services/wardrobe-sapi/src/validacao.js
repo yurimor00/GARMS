@@ -5,7 +5,7 @@
 // Aqui só se valida o FORMATO. As regras de negócio (ex.: o que acontece a uma peça eliminada) são da
 // Wardrobe PAPI.
 import { validacao } from '@garms/common';
-import { ESTACOES } from './dominio.js';
+import { ESTACOES, ESTILOS } from './dominio.js';
 
 const TAMANHO_PAGINA = { omissao: 24, maximo: 100 };
 // Limite de ids por pedido em GET /pieces?ids= (validar a posse das peças de um conjunto, OTF-03/04)
@@ -251,4 +251,56 @@ export function validarFiltrosPecas(query) {
 
   if (campos.length) throw validacao(campos);
   return filtros;
+}
+
+// --- Conjuntos (ConjuntoCriarRegisto / ConjuntoAlterarRegisto / filtros OTF-01) ---------------------
+
+function validarListaPecasConjunto(valor, campos) {
+  const valida =
+    Array.isArray(valor) &&
+    valor.length >= 2 &&
+    valor.every((id) => Number.isSafeInteger(id) && id >= 1) &&
+    new Set(valor).size === valor.length;
+  if (!valida) {
+    campos.push({
+      campo: 'pecas',
+      erro: 'lista de pelo menos 2 inteiros maiores ou iguais a 1, sem repetidos',
+    });
+    return undefined;
+  }
+  return [...valor];
+}
+
+/** POST /outfits (ConjuntoCriarRegisto): idUtilizador + nome + pecas + codigoEstilo opcional. */
+export function validarConjuntoCriar(corpo) {
+  const dados = objetoDoCorpo(corpo);
+  const campos = [];
+  const conjunto = {
+    idUtilizador: inteiroDoCorpo(dados.idUtilizador, 'idUtilizador', campos),
+  };
+
+  if (dados.nome === undefined) {
+    campos.push({ campo: 'nome', erro: 'obrigatório' });
+  } else {
+    conjunto.nome = textoDoCorpo(dados.nome, 'nome', 45, campos);
+  }
+
+  if (dados.codigoEstilo !== undefined) {
+    if (dados.codigoEstilo === null) {
+      conjunto.codigoEstilo = null;
+    } else if (typeof dados.codigoEstilo === 'string' && ESTILOS.includes(dados.codigoEstilo)) {
+      conjunto.codigoEstilo = dados.codigoEstilo;
+    } else {
+      campos.push({ campo: 'codigoEstilo', erro: `tem de ser um de: ${ESTILOS.join(', ')}` });
+    }
+  }
+
+  if (dados.pecas === undefined) {
+    campos.push({ campo: 'pecas', erro: 'obrigatório' });
+  } else {
+    conjunto.pecas = validarListaPecasConjunto(dados.pecas, campos);
+  }
+
+  if (campos.length) throw validacao(campos);
+  return conjunto;
 }

@@ -16,6 +16,7 @@ import { rotasPecas } from './rotas/pecas.js';
 import { criarCacheUtilizadores, resolverUtilizador } from './utilizador.js';
 import { criarClienteWardrobePapi } from './wardrobePapi.js';
 import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
+import { rotasConjuntos } from './rotas/conjuntos.js';
 import { criarClienteWeatherSapi } from './weatherSapi.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -68,6 +69,7 @@ const app = criarApp({
     rotasMe({ accountPapi, wardrobePapi, cache }),
     rotasCatalogo({ catalogo }),
     rotasPecas({ wardrobePapi }),
+    rotasConjuntos({ wardrobePapi }),
     rotasMeteorologia({ weatherSapi, accountPapi, cache }),
   ],
   versao,

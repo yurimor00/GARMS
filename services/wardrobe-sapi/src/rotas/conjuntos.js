@@ -1,0 +1,44 @@
+// Rotas dos conjuntos da Wardrobe SAPI (contracts/wardrobe-sapi.yaml). Validam o pedido, chamam
+// o repositório (src/conjuntos.js), trocam o caminho da foto das peças por miniaturaUrl e respondem.
+import express from 'express';
+import { caminhoMiniatura } from '../fotos.js';
+import { validarConjuntoCriar } from '../validacao.js';
+
+async function anexarMiniaturas(pecas, fotos) {
+  const miniaturas = pecas.map((p) => (p.foto ? caminhoMiniatura(p.foto) : null));
+  const caminhosParaAssinar = miniaturas.filter((c) => c !== null);
+  const links = caminhosParaAssinar.length ? await fotos.assinar(caminhosParaAssinar) : new Map();
+
+  return pecas.map(({ foto, estadoFoto: _estado, ...peca }, idx) => {
+    const caminhoThumb = miniaturas[idx];
+    return {
+      ...peca,
+      miniaturaUrl: caminhoThumb ? (links.get(caminhoThumb) ?? null) : null,
+    };
+  });
+}
+
+/** Conjunto do repositório → ConjuntoRegisto (OTF-03, mantém idUtilizador). */
+async function paraConjuntoRegisto({ pecas, ...conjunto }, fotos) {
+  return {
+    ...conjunto,
+    pecas: await anexarMiniaturas(pecas ?? [], fotos),
+  };
+}
+
+/**
+ * @param {ReturnType<typeof import('../conjuntos.js').criarRepositorioConjuntos>} conjuntos
+ * @param {ReturnType<typeof import('../fotos.js').criarFotosSemArmazenamento> | ReturnType<typeof import('../fotos.js').criarFotosSupabase>} fotos
+ */
+export function rotasConjuntos(conjuntos, fotos) {
+  const router = express.Router();
+
+  // OTF-03: grava Conjunto + ConjuntoPeca. 201 | 422
+  router.post('/outfits', async (req, res) => {
+    const dados = validarConjuntoCriar(req.body);
+    const conjunto = await conjuntos.criar(dados);
+    res.status(201).json(await paraConjuntoRegisto(conjunto, fotos));
+  });
+
+  return router;
+}

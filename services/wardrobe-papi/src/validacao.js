@@ -212,3 +212,151 @@ export function exigirIdUtilizador() {
     next();
   };
 }
+
+export const ESTILOS_CONJUNTO = Object.freeze([
+  'casual',
+  'minimalista',
+  'classico',
+  'elegante',
+  'desportivo',
+  'streetwear',
+  'boho',
+]);
+
+const TAMANHO_PAGINA_CONJUNTOS = { omissao: 15, maximo: 100 };
+
+function validarListaPecasConjunto(valor, campos) {
+  const valida =
+    Array.isArray(valor) &&
+    valor.length >= 2 &&
+    valor.every((id) => Number.isSafeInteger(id) && id >= 1) &&
+    new Set(valor).size === valor.length;
+  if (!valida) {
+    campos.push({
+      campo: 'pecas',
+      erro: 'lista de pelo menos 2 inteiros maiores ou iguais a 1, sem repetidos',
+    });
+    return undefined;
+  }
+  return [...valor];
+}
+
+/** POST /outfits (OTF-03): nome + pecas + codigoEstilo opcional. idUtilizador no corpo é ignorado. */
+export function validarConjuntoCriar(corpo) {
+  const dados = objetoDoCorpo(corpo);
+  const campos = [];
+  const conjunto = {};
+
+  if (dados.nome === undefined) {
+    campos.push({ campo: 'nome', erro: 'obrigatório' });
+  } else {
+    conjunto.nome = textoDoCorpo(dados.nome, 'nome', 45, campos);
+  }
+
+  if (dados.codigoEstilo !== undefined && dados.codigoEstilo !== null) {
+    if (typeof dados.codigoEstilo === 'string' && ESTILOS_CONJUNTO.includes(dados.codigoEstilo)) {
+      conjunto.codigoEstilo = dados.codigoEstilo;
+    } else {
+      campos.push({ campo: 'codigoEstilo', erro: `tem de ser um de: ${ESTILOS_CONJUNTO.join(', ')}` });
+    }
+  }
+
+  if (dados.pecas === undefined) {
+    campos.push({ campo: 'pecas', erro: 'obrigatório' });
+  } else {
+    conjunto.pecas = validarListaPecasConjunto(dados.pecas, campos);
+  }
+
+  if (campos.length) throw validacao(campos);
+  return conjunto;
+}
+
+export function validarIdConjunto(params) {
+  const campos = [];
+  const idConjunto = inteiroDoUrl(params?.idConjunto, 'idConjunto', campos);
+  if (campos.length) throw validacao(campos);
+  return idConjunto;
+}
+
+/** GET /outfits (OTF-01): codigoEstilo, conjuntoFavorito, page, size (omissão 15, máx 100). */
+export function validarFiltrosConjuntos(query = {}) {
+  const campos = [];
+  const filtros = {};
+
+  if (query.codigoEstilo !== undefined) {
+    if (typeof query.codigoEstilo === 'string' && ESTILOS_CONJUNTO.includes(query.codigoEstilo)) {
+      filtros.codigoEstilo = query.codigoEstilo;
+    } else {
+      campos.push({ campo: 'codigoEstilo', erro: `tem de ser um de: ${ESTILOS_CONJUNTO.join(', ')}` });
+    }
+  }
+
+  if (query.conjuntoFavorito !== undefined) {
+    if (query.conjuntoFavorito === 'true' || query.conjuntoFavorito === 'false') {
+      filtros.conjuntoFavorito = query.conjuntoFavorito === 'true';
+    } else {
+      campos.push({ campo: 'conjuntoFavorito', erro: 'tem de ser true ou false' });
+    }
+  }
+
+  filtros.page = query.page === undefined ? 1 : inteiroDoUrl(query.page, 'page', campos);
+
+  filtros.size = TAMANHO_PAGINA_CONJUNTOS.omissao;
+  if (query.size !== undefined) {
+    const tamanho = inteiroDoUrl(query.size, 'size', campos);
+    if (tamanho !== undefined) {
+      filtros.size = tamanho;
+      if (tamanho > TAMANHO_PAGINA_CONJUNTOS.maximo) {
+        campos.push({ campo: 'size', erro: `máximo ${TAMANHO_PAGINA_CONJUNTOS.maximo}` });
+      }
+    }
+  }
+
+  if (campos.length) throw validacao(campos);
+  return filtros;
+}
+
+/** PATCH /outfits/{idConjunto} (OTF-04): pelo menos um campo (nome, codigoEstilo ou null, pecas). */
+export function validarConjuntoAlterar(corpo) {
+  const dados = objetoDoCorpo(corpo);
+  const campos = [];
+  const alteracoes = {};
+  let enviouCampo = false;
+
+  if (dados.nome !== undefined) {
+    enviouCampo = true;
+    alteracoes.nome = textoDoCorpo(dados.nome, 'nome', 45, campos);
+  }
+
+  if (dados.codigoEstilo !== undefined) {
+    enviouCampo = true;
+    if (dados.codigoEstilo === null) {
+      alteracoes.codigoEstilo = null;
+    } else if (typeof dados.codigoEstilo === 'string' && ESTILOS_CONJUNTO.includes(dados.codigoEstilo)) {
+      alteracoes.codigoEstilo = dados.codigoEstilo;
+    } else {
+      campos.push({ campo: 'codigoEstilo', erro: `tem de ser null ou um de: ${ESTILOS_CONJUNTO.join(', ')}` });
+    }
+  }
+
+  if (dados.pecas !== undefined) {
+    enviouCampo = true;
+    alteracoes.pecas = validarListaPecasConjunto(dados.pecas, campos);
+  }
+
+  if (!enviouCampo && !campos.length) {
+    campos.push({ campo: 'corpo', erro: 'enviar pelo menos um campo para alterar' });
+  }
+
+  if (campos.length) throw validacao(campos);
+  return alteracoes;
+}
+
+/** PUT /outfits/{idConjunto}/favourite (OTF-06): { conjuntoFavorito: boolean }. */
+export function validarConjuntoFavorito(corpo) {
+  const { conjuntoFavorito } = objetoDoCorpo(corpo);
+  if (typeof conjuntoFavorito !== 'boolean') {
+    throw validacao([{ campo: 'conjuntoFavorito', erro: 'tem de ser true ou false' }]);
+  }
+  return conjuntoFavorito;
+}

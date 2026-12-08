@@ -1,5 +1,5 @@
-// Lista de conjuntos (rota /outfits), SCRUM-75: consulta via api.conjuntos.listar
-// e navegação para criar (/outfits/new) ou ver detalhe (/outfits/:idConjunto).
+// Lista de conjuntos (rota /outfits), F4 (SCRUM-114): OTF-01 com filtro de favoritos, OTF-06 (favorito)
+// e navegação para criar (/outfits/new) ou ver o detalhe (/outfits/:idConjunto).
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApi } from '../../api/ContextoApi.jsx';
@@ -17,11 +17,7 @@ import estilos from './ListaConjuntos.module.css';
 const TAMANHO_PAGINA = 24;
 
 function BotaoNovoConjunto() {
-  return (
-    <Link to="/outfits/new" className={estilos.linkNovo}>
-      <Botao type="button">Novo Conjunto</Botao>
-    </Link>
-  );
+  return <Botao para="/outfits/new">Novo conjunto</Botao>;
 }
 
 export function ListaConjuntos() {
@@ -54,15 +50,12 @@ export function ListaConjuntos() {
 
   return (
     <div className={estilos.pagina}>
-      <CabecalhoPagina
-        titulo="Conjuntos"
-        acao={<BotaoNovoConjunto />}
-      />
+      <CabecalhoPagina titulo="Conjuntos" acao={<BotaoNovoConjunto />} />
 
       {aCarregar && !dados && <ACarregar />}
       {erro && !dados && <EstadoErro erro={erro} aoTentarDeNovo={recarregar} />}
 
-      {!erro && (
+      {!erro && dados && (
         <>
           <div className={estilos.barraFiltros}>
             <button
@@ -71,7 +64,7 @@ export function ListaConjuntos() {
               onClick={() => setApenasFavoritos(false)}
               className={`${estilos.chip} ${!apenasFavoritos ? estilos.chipAtivo : ''}`}
             >
-              Todas
+              Todos
             </button>
             <button
               type="button"
@@ -104,6 +97,7 @@ export function ListaConjuntos() {
                     <div
                       role="button"
                       tabIndex={0}
+                      aria-label={`Ver o conjunto ${conjunto.nome}`}
                       onClick={() => navegar(`/outfits/${conjunto.idConjunto}`)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -122,11 +116,7 @@ export function ListaConjuntos() {
                             }`}
                           >
                             {peca.miniaturaUrl ? (
-                              <img
-                                src={peca.miniaturaUrl}
-                                alt=""
-                                className={estilos.miniatura}
-                              />
+                              <img src={peca.miniaturaUrl} alt="" className={estilos.miniatura} />
                             ) : (
                               <span className={estilos.marcadorPeca}>
                                 {peca.eliminada ? '×' : `#${peca.idPeca}`}
@@ -134,25 +124,18 @@ export function ListaConjuntos() {
                             )}
                           </div>
                         ))}
-                        {pecas.length === 0 && (
-                          <span className={estilos.marcadorPeca}>Sem peças</span>
-                        )}
+                        {pecas.length === 0 && <span className={estilos.marcadorPeca}>Sem peças</span>}
                       </div>
                     </div>
 
                     <div className={estilos.meta}>
                       <div className={estilos.cabecalhoCartao}>
-                        <Link
-                          to={`/outfits/${conjunto.idConjunto}`}
-                          className={estilos.ligacaoNome}
-                        >
+                        <Link to={`/outfits/${conjunto.idConjunto}`} className={estilos.ligacaoNome}>
                           <h2 className={estilos.nome}>{conjunto.nome}</h2>
                         </Link>
                         <BotaoFavorito
                           favorita={conjunto.conjuntoFavorito}
-                          aoAlternar={(proximo) =>
-                            alternarFavoritoConjunto(conjunto, proximo)
-                          }
+                          aoAlternar={(proximo) => alternarFavoritoConjunto(conjunto, proximo)}
                         />
                       </div>
                       <p className={estilos.detalhe}>

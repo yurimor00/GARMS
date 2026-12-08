@@ -17,6 +17,10 @@
 // - O tratamento corre com o correlationId do envelope, para os logs ligarem o evento ao pedido original.
 // - Os tratamentos têm de ser idempotentes: a mesma mensagem pode chegar duas vezes.
 // - Se a ligação cair, os consumidores voltam a ser registados quando ela volta.
+// - Fila temporária (opção `temporaria`, só a EAPI): quando cada réplica tem de receber todas as mensagens
+//   (ex.: weather.alert para o WebSocket). A fila é exclusiva (só desta ligação) e o broker apaga-a quando a
+//   ligação fecha; é criada e ligada ao exchange a cada nova ligação. Não tem DLQ: se o tratamento falhar,
+//   a mensagem é descartada (um aviso em tempo real que chega tarde já não serve).
 import { randomUUID } from 'node:crypto';
 import amqp from 'amqplib';
 import { comCorrelationId, obterCorrelationId } from './contexto.js';
@@ -135,22 +139,30 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
   }
 
   /** Abre um canal próprio para a fila e entrega cada mensagem a `tratar`. */
-  async function iniciarConsumidor(ligacaoAtual, { fila, tratar, prefetch }) {
+  async function iniciarConsumidor(ligacaoAtual, { fila: nome, tratar, prefetch, temporaria }) {
+    let fila = nome;
     try {
       const canalConsumo = await ligacaoAtual.createChannel();
       canalConsumo.on('error', (erro) => logger.warn({ fila, erro: erro.message }, 'erro no canal de consumo'));
+      if (temporaria) {
+        // Nome com sufixo aleatório (vê-se no painel de gestão de que serviço é). Classic: as quorum não
+        // podem ser exclusivas.
+        fila = `${nome}.${randomUUID().slice(0, 8)}`;
+        await canalConsumo.assertQueue(fila, { exclusive: true, durable: false, autoDelete: true, arguments: { 'x-queue-type': 'classic' } });
+        for (const chave of temporaria) await canalConsumo.bindQueue(fila, exchange, chave);
+      }
       await canalConsumo.prefetch(prefetch);
       await canalConsumo.consume(fila, (mensagem) => {
-        if (mensagem) tratarMensagem(canalConsumo, fila, tratar, mensagem);
+        if (mensagem) tratarMensagem(canalConsumo, fila, tratar, mensagem, Boolean(temporaria));
       });
-      logger.info({ fila }, 'a consumir eventos');
+      logger.info({ fila, ...(temporaria ? { temporaria } : {}) }, 'a consumir eventos');
     } catch (erro) {
       // Ex.: a fila não existe. A ligação volta a tentar quando for reaberta.
       logger.error({ fila, erro: erro.message }, 'não foi possível consumir a fila');
     }
   }
 
-  async function tratarMensagem(canalConsumo, fila, tratar, mensagem) {
+  async function tratarMensagem(canalConsumo, fila, tratar, mensagem, semNovaEntrega = false) {
     let envelope;
     try {
       envelope = JSON.parse(mensagem.content.toString('utf8'));
@@ -166,6 +178,12 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
         canalConsumo.ack(mensagem);
         logger.debug(contexto, 'evento tratado');
       } catch (erro) {
+        if (semNovaEntrega) {
+          // Fila temporária: sem DLQ nem repetição (voltar a pôr na fila repetia-a sem fim)
+          logger.warn({ ...contexto, erro: erro.message }, 'evento não tratado: descartado (fila temporária)');
+          canalConsumo.nack(mensagem, false, false);
+          return;
+        }
         // Nova entrega: o broker conta as tentativas (x-delivery-limit) e manda para a DLQ no fim
         logger.warn({ ...contexto, erro: erro.message }, 'evento não tratado: vai ser entregue de novo');
         canalConsumo.nack(mensagem, false, true);
@@ -219,10 +237,15 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
      * o consumidor começa assim que ligar, e volta a ser registado se a ligação cair.
      * @param {string} fila ex.: weather-sapi.events
      * @param {(envelope: object) => Promise<void>} tratar lança para pedir nova entrega
-     * @param {{ prefetch?: number }} [opcoes]
+     * @param {{ prefetch?: number, temporaria?: string[] }} [opcoes]
+     *   temporaria: routing keys (ex.: ['weather.alert']). Em vez de consumir a fila durável `fila`, cria uma
+     *   fila exclusiva desta réplica, com `fila` como prefixo do nome, ligada ao exchange com estas chaves.
      */
-    consumir(fila, tratar, { prefetch = 10 } = {}) {
-      const consumidor = { fila, tratar, prefetch };
+    consumir(fila, tratar, { prefetch = 10, temporaria } = {}) {
+      if (temporaria !== undefined && (!Array.isArray(temporaria) || temporaria.length === 0)) {
+        throw new Error('consumir: temporaria tem de ser uma lista de routing keys');
+      }
+      const consumidor = { fila, tratar, prefetch, temporaria };
       consumidores.push(consumidor);
       if (ligacao) iniciarConsumidor(ligacao, consumidor);
     },

@@ -1,0 +1,136 @@
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.topoEsquerda {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.botaoVoltar {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  border: 1px solid #d7dcd8;
+  background: #ffffff;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.titulo {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.submeta {
+  margin: 0.2rem 0 0;
+  font-size: 0.875rem;
+  color: #6b736e;
+}
+
+.linkNovo {
+  text-decoration: none;
+}
+
+.secaoPecas {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.subtitulo {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.grelhaPecas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.cartaoPeca {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border-radius: 0.9rem;
+  border: 1px solid #e2e6e3;
+  background: #ffffff;
+}
+
+.eliminada {
+  opacity: 0.65;
+}
+
+.moldura {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 0.7rem;
+  background: #f5f2ec;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imagem {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.semImagem {
+  font-size: 0.85rem;
+  color: #5b635e;
+}
+
+.infoPeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.idPeca {
+  font-weight: 500;
+}
+
+.avisoEliminada {
+  color: #b42318;
+  font-size: 0.8rem;
+}
+
+.ligacaoPeca {
+  color: #2f5d50;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+@media (max-width: 768px) {
+  .grelhaPecas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.topoDireita {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}

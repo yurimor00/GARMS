@@ -1,0 +1,159 @@
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.linkNovo {
+  text-decoration: none;
+}
+
+.barraFiltros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid #d5dbd7;
+  background: #ffffff;
+  color: #3c433f;
+  cursor: pointer;
+}
+
+.chipAtivo {
+  background: #2f5d50;
+  border-color: #2f5d50;
+  color: #ffffff;
+}
+
+.grelha {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  min-width: 0;
+}
+
+.cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  border: 1px solid #e2e6e3;
+  background: #ffffff;
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.cartao:hover {
+  border-color: #2f5d50;
+}
+
+.colagem {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border-radius: 0.85rem;
+  background: #f5f2ec;
+  aspect-ratio: 4 / 3;
+}
+
+.celulaPeca {
+  border-radius: 0.6rem;
+  background: #e9ece9;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.pecaEliminada {
+  opacity: 0.5;
+}
+
+.miniatura {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.marcadorPeca {
+  font-size: 0.85rem;
+  color: #5b635e;
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.cabecalhoCartao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.nome {
+  margin: 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.estrela {
+  color: #2f5d50;
+  font-size: 1rem;
+}
+
+.detalhe {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #6b736e;
+}
+
+.areaCliquavel {
+  cursor: pointer;
+  min-width: 0;
+}
+
+.ligacaoNome {
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.ligacaoNome:hover .nome {
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .grelha {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .grelha {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chip {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.875rem;
+  }
+}

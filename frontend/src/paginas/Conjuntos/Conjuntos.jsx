@@ -1,15 +1,21 @@
-// Conjuntos (rota /outfits/*). Provisório: F4 (SCRUM-114).
-// As sub-rotas (/outfits/new, /outfits/:idConjunto) ficam aqui dentro, com <Routes>, sem mexer no App.jsx.
+// Conjuntos (rota /outfits/*): sub-rotas do domínio de conjuntos (SCRUM-74 / SCRUM-75).
+import { Route, Routes } from 'react-router-dom';
 import { CabecalhoPagina, EmConstrucao } from '../../componentes';
+import { CriarConjunto } from './CriarConjunto.jsx';
+import { NaoEncontrada } from '../NaoEncontrada/NaoEncontrada.jsx';
+
+// Conjuntos (rota /outfits/*): listagem, criação (SCRUM-74) e consulta (SCRUM-75).
+import { DetalheConjunto } from './DetalheConjunto.jsx';
+import { ListaConjuntos } from './ListaConjuntos.jsx';
 
 export function Conjuntos() {
   return (
-    <>
-      <CabecalhoPagina titulo="Conjuntos" />
-      <EmConstrucao
-        ticket="SCRUM-114 (F4)"
-        descricao="Lista dos conjuntos (api.conjuntos.listar), criar com 2 ou mais peças, editar, eliminar e favorito."
-      />
-    </>
+    <Routes>
+      <Route index element={<ListaConjuntos />} />
+      <Route path="new" element={<CriarConjunto />} />
+      <Route path=":idConjunto" element={<DetalheConjunto />} />
+      <Route path="*" element={<NaoEncontrada />} />
+    </Routes>
   );
 }
+

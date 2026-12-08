@@ -164,3 +164,78 @@ describe('POST /outfits (OTF-03)', () => {
     expect(res.body.campos).toEqual([{ campo: 'pecas', erro: 'peça inválida' }]);
   });
 });
+
+describe('Wardrobe SAPI: repositório dos conjuntos, eliminar (OTF-05)', () => {
+  it('devolve true quando apaga o conjunto do utilizador', async () => {
+    const pool = {
+      execute: vi.fn(async () => [{ affectedRows: 1 }]),
+    };
+
+    const eliminado = await criarRepositorioConjuntos(pool).eliminar(7, 21);
+
+    expect(eliminado).toBe(true);
+    expect(pool.execute).toHaveBeenCalledWith(
+      'DELETE FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ?',
+      [21, 7],
+    );
+  });
+
+  it('devolve false quando o conjunto não existe ou pertence a outro utilizador', async () => {
+    const pool = {
+      execute: vi.fn(async () => [{ affectedRows: 0 }]),
+    };
+
+    const eliminado = await criarRepositorioConjuntos(pool).eliminar(7, 21);
+
+    expect(eliminado).toBe(false);
+  });
+});
+
+describe('DELETE /outfits/:idConjunto (OTF-05)', () => {
+  function montar(eliminar = async () => true) {
+    const conjuntos = { criar: vi.fn(), eliminar: vi.fn(eliminar) };
+    const app = criarApp({
+      logger,
+      chaveInterna: CHAVE,
+      conjuntos,
+      fotos: criarFotosSemArmazenamento(),
+    });
+    const enviar = (idConjunto, query = 'idUtilizador=7') =>
+      request(app)
+        .delete(`/api/v1/outfits/${idConjunto}${query ? `?${query}` : ''}`)
+        .set('X-Internal-Api-Key', CHAVE);
+    return { conjuntos, enviar, app };
+  }
+
+  it('204 sem corpo quando elimina o conjunto', async () => {
+    const { enviar, conjuntos } = montar(async () => true);
+    const res = await enviar(21, 'idUtilizador=7');
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+    expect(conjuntos.eliminar).toHaveBeenCalledWith(7, 21);
+  });
+
+  it('404 quando não existe ou não pertence ao utilizador', async () => {
+    const { enviar, conjuntos } = montar(async () => false);
+    const res = await enviar(21, 'idUtilizador=7');
+
+    expect(res.status).toBe(404);
+    expect(res.body.codigo).toBe('NAO_ENCONTRADO');
+    expect(conjuntos.eliminar).toHaveBeenCalledWith(7, 21);
+  });
+
+  it('422 quando idConjunto ou idUtilizador são inválidos', async () => {
+    const { enviar, conjuntos } = montar();
+
+    const resIdInvalido = await enviar('abc', 'idUtilizador=7');
+    expect(resIdInvalido.status).toBe(422);
+    expect(resIdInvalido.body.codigo).toBe('VALIDACAO');
+
+    const resUserInvalido = await enviar(21, 'idUtilizador=0');
+    expect(resUserInvalido.status).toBe(422);
+    expect(resUserInvalido.body.codigo).toBe('VALIDACAO');
+
+    expect(conjuntos.eliminar).not.toHaveBeenCalled();
+  });
+});

@@ -304,3 +304,11 @@ export function validarConjuntoCriar(corpo) {
   if (campos.length) throw validacao(campos);
   return conjunto;
 }
+
+/** Parâmetro idConjunto do caminho (ex.: DELETE /outfits/{idConjunto}). */
+export function validarIdConjunto(params) {
+  const campos = [];
+  const idConjunto = inteiroPositivo(params?.idConjunto, 'idConjunto', campos);
+  if (campos.length) throw validacao(campos);
+  return idConjunto;
+}

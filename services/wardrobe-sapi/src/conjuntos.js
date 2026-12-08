@@ -129,6 +129,18 @@ export function criarRepositorioConjuntos(pool) {
       }
       return repositorio.obter(idUtilizador, idConjunto);
     },
+
+    /**
+     * OTF-05: elimina um conjunto do utilizador (RegistoUso/Evento ficam com idConjunto = NULL).
+     * @returns {Promise<boolean>} false se não existir ou for de outra pessoa (→ 404)
+     */
+    async eliminar(idUtilizador, idConjunto) {
+      const [resultado] = await pool.execute(
+        'DELETE FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ?',
+        [idConjunto, idUtilizador],
+      );
+      return resultado.affectedRows > 0;
+    },
   };
 
   return repositorio;

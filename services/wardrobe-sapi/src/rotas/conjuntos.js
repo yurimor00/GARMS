@@ -1,8 +1,13 @@
 // Rotas dos conjuntos da Wardrobe SAPI (contracts/wardrobe-sapi.yaml). Validam o pedido, chamam
 // o repositório (src/conjuntos.js), trocam o caminho da foto das peças por miniaturaUrl e respondem.
 import express from 'express';
+import { naoEncontrado } from '@garms/common';
 import { caminhoMiniatura } from '../fotos.js';
-import { validarConjuntoCriar } from '../validacao.js';
+import {
+  validarConjuntoCriar,
+  validarIdConjunto,
+  validarIdUtilizador,
+} from '../validacao.js';
 
 async function anexarMiniaturas(pecas, fotos) {
   const miniaturas = pecas.map((p) => (p.foto ? caminhoMiniatura(p.foto) : null));
@@ -32,12 +37,21 @@ async function paraConjuntoRegisto({ pecas, ...conjunto }, fotos) {
  */
 export function rotasConjuntos(conjuntos, fotos) {
   const router = express.Router();
-
+  
   // OTF-03: grava Conjunto + ConjuntoPeca. 201 | 422
   router.post('/outfits', async (req, res) => {
     const dados = validarConjuntoCriar(req.body);
     const conjunto = await conjuntos.criar(dados);
     res.status(201).json(await paraConjuntoRegisto(conjunto, fotos));
+  });
+
+  // OTF-05: elimina conjunto do utilizador. 204 | 404 | 422
+  router.delete('/outfits/:idConjunto', async (req, res) => {
+    const idConjunto = validarIdConjunto(req.params);
+    const idUtilizador = validarIdUtilizador(req.query);
+    const eliminado = await conjuntos.eliminar(idUtilizador, idConjunto);
+    if (!eliminado) throw naoEncontrado();
+    res.status(204).end();
   });
 
   return router;

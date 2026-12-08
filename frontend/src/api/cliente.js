@@ -4,6 +4,8 @@
 // - Põe o access token do Auth0 em Authorization: Bearer.
 // - 401: pede um token novo ao Auth0 e repete o pedido UMA vez; se voltar a dar 401, a sessão
 //   acabou e a app volta ao login (regra do CLAUDE.md).
+//   Exceção: 401 REAUTENTICACAO_NECESSARIA (DELETE /me sem login recente) não é uma sessão perdida:
+//   um token renovado não resolve, por isso o erro vai logo para a página (EliminarConta.jsx).
 // - Erros: converte o formato Erro da API ({ codigo, mensagem, campos? }) num ErroApi.
 // - Listas: junta o total do cabeçalho X-Total-Count à resposta ({ items, total }).
 
@@ -32,6 +34,9 @@ export class ErroApi extends Error {
 }
 
 const MENSAGEM_GENERICA = 'Ocorreu um erro inesperado. Tenta de novo.';
+
+/** 401 do DELETE /me quando o login não é recente (contracts/openapi.yaml, PER-08). */
+export const REAUTENTICACAO_NECESSARIA = 'REAUTENTICACAO_NECESSARIA';
 
 async function erroDaResposta(resposta) {
   let corpo = null;
@@ -93,6 +98,9 @@ export function criarCliente({ obterToken, aoPerderSessao, fetchFn = (...a) => f
 
     let resposta = await enviar(false);
     if (resposta.status === 401) {
+      // A resposta deste primeiro pedido só serve para ver o código do erro (se se repetir, conta a nova)
+      const erro = await erroDaResposta(resposta);
+      if (erro.codigo === REAUTENTICACAO_NECESSARIA) throw erro;
       resposta = await enviar(true);
       if (resposta.status === 401) {
         aoPerderSessao?.();

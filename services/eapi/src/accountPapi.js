@@ -1,13 +1,18 @@
 // Cliente da Account PAPI (contracts/account-papi.yaml 2.0.1): POST /accounts (ACC-01), GET /accounts/{id} (ACC-04)
-// e as rotas /me do SCRUM-124 (PER-01, PER-04, PER-05, PER-06) e do SCRUM-126 (SUG-05), sempre com o X-User-Id do utilizador autenticado.
+// e as rotas /me do SCRUM-124 (PER-01, PER-04, PER-05, PER-06), do SCRUM-126 (SUG-05) e do SCRUM-99 (PER-08),
+// sempre com o X-User-Id do utilizador autenticado.
 // O transporte (chave interna, correlationId, tempo limite, 503 se não responder) é o criarClienteInterno
 // do @garms/common, igual em todos os serviços; aqui fica só o que cada estado HTTP da Account PAPI quer dizer.
 import { CABECALHO_ID_UTILIZADOR, ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
 
 const SERVICO = 'account-papi';
+// PER-08: a Account PAPI fala com o Auth0 (token + DELETE) e com a User SAPI antes de responder
+export const TIMEOUT_ELIMINAR_MS = 15000;
 
 const MENSAGEM_EMAIL_JA_REGISTADO =
   'Já existe uma conta com este email. Entre com o método que usou da primeira vez.';
+
+const MENSAGEM_AUTH_INDISPONIVEL = 'Não foi possível eliminar a conta. Tente daqui a pouco.';
 
 // A app mostra esta mensagem no 503 (mais útil do que a genérica do @garms/common)
 const MENSAGEM_INDISPONIVEL = 'Não foi possível carregar a conta. Tente daqui a pouco.';
@@ -18,6 +23,7 @@ const MENSAGEM_INDISPONIVEL = 'Não foi possível carregar a conta. Tente daqui 
  */
 export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch }) {
   const cliente = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs, fetch });
+  const clienteEliminar = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: TIMEOUT_ELIMINAR_MS, fetch });
 
   return {
     /**
@@ -82,6 +88,22 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
     async guardarLocalizacao(idUtilizador, { localizacaoAtiva, cidade, latitude, longitude }) {
       const corpo = { localizacaoAtiva, cidade, latitude, longitude };
       return pedidoMe('PUT', '/me/location', idUtilizador, localizacaoValida, corpo);
+    },
+
+    /**
+     * PER-08: DELETE /me → true (204, eliminada) ou null (404, a conta já não existia).
+     * O 502 AUTH_INDISPONIVEL passa para a app tal como veio (o Auth0 falhou e nada foi apagado);
+     * tudo o resto → 503.
+     */
+    async eliminarConta(idUtilizador) {
+      const resposta = await comMensagemDaConta(clienteEliminar.pedido('DELETE', '/me', { idUtilizador }));
+      const { estado, corpo } = resposta;
+      if (estado === 204) return true;
+      if (estado === 404) return null;
+      if (estado === 502 && corpo?.codigo === 'AUTH_INDISPONIVEL') {
+        throw new ErroApi(502, 'AUTH_INDISPONIVEL', corpo.mensagem ?? MENSAGEM_AUTH_INDISPONIVEL);
+      }
+      throw indisponivel(respostaInesperada(SERVICO, 'DELETE /me', resposta));
     },
   };
 

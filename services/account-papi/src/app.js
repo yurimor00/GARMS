@@ -9,6 +9,7 @@ import {
   rotasHealth,
   tratarErros,
 } from '@garms/common';
+import { criarClienteAuth0 } from './auth0.js';
 import { criarServicoContas } from './contas.js';
 import { criarServicoPreferencias } from './preferencias.js';
 import { rotasContas } from './rotas/contas.js';
@@ -22,10 +23,12 @@ export const SERVICO = 'account-papi';
  *   chaveInterna: string,
  *   userSapi: ReturnType<typeof import('./userSapi.js').criarClienteUserSapi>,
  *   eventos: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
+ *   auth0?: ReturnType<typeof import('./auth0.js').criarClienteAuth0>,
  *   versao?: string,
  * }} opcoes
+ *   auth0: Management API do Auth0, só para a eliminação da conta (PER-08). Sem ela, o DELETE /me responde 502.
  */
-export function criarApp({ logger, chaveInterna, userSapi, eventos, versao }) {
+export function criarApp({ logger, chaveInterna, userSapi, eventos, auth0 = criarClienteAuth0({}), versao }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -44,7 +47,7 @@ export function criarApp({ logger, chaveInterna, userSapi, eventos, versao }) {
   app.use(express.json({ limit: '100kb' }));
 
   // Rotas do contrato (contracts/account-papi.yaml)
-  const contas = criarServicoContas(userSapi);
+  const contas = criarServicoContas(userSapi, { auth0, eventos });
   app.use('/api/v1', rotasContas(contas));
   app.use('/api/v1', rotasMe({ contas, preferencias: criarServicoPreferencias({ userSapi, eventos }) }));
 

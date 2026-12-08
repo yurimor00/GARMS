@@ -54,6 +54,16 @@ export function criarRepositorioUtilizadores(pool) {
     },
 
     /**
+     * PER-08: apaga o Utilizador. O ON DELETE CASCADE de dw_principal apaga também as preferências, os
+     * estilos, as peças, os conjuntos, o histórico e os eventos (migração V001).
+     * Devolve true se apagou, false se o utilizador já não existia.
+     */
+    async eliminar(idUtilizador) {
+      const [resultado] = await pool.execute('DELETE FROM Utilizador WHERE idUtilizador = ?', [idUtilizador]);
+      return resultado.affectedRows > 0;
+    },
+
+    /**
      * ACC-01 (primeiro login): cria o Utilizador e a PreferenciaUtilizador numa só transação,
      * para nunca ficar um utilizador sem preferências. Os valores por omissão das preferências
      * são os DEFAULT da tabela (migração V001), não estão repetidos aqui.

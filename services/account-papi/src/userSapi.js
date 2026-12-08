@@ -71,6 +71,17 @@ export function criarClienteUserSapi({ url, chaveInterna, timeoutMs, fetch }) {
       return utilizadorOuNull('PATCH /users/{idUtilizador}', resposta);
     },
 
+    /**
+     * PER-08: DELETE /users/{idUtilizador} → true (204, apagado), false (404, já não existia).
+     * O CASCADE de dw_principal apaga o resto dos dados da pessoa.
+     */
+    async eliminar(idUtilizador) {
+      const resposta = await cliente.pedido('DELETE', caminhoUtilizador(idUtilizador));
+      if (resposta.estado === 204) return true;
+      if (resposta.estado === 404) return false;
+      throw respostaInesperada(SERVICO, 'DELETE /users/{idUtilizador}', resposta);
+    },
+
     /** PER-04: GET /users/{idUtilizador}/preferences → PreferenciasUtilizador ou null. */
     async obterPreferencias(idUtilizador) {
       const resposta = await cliente.pedido('GET', `${caminhoUtilizador(idUtilizador)}/preferences`);

@@ -31,11 +31,23 @@ export function lerConfig(env = process.env) {
     throw new Error('RABBITMQ_URL inválido (ex.: amqp://garms:<password>@rabbitmq:5672/garms)');
   }
 
+  // Management API do Auth0 (PER-08, eliminar conta). Opcionais: sem elas a Account PAPI arranca na
+  // mesma e só o DELETE /me responde 502 AUTH_INDISPONIVEL (com um aviso no arranque).
+  const auth0Dominio = (env.AUTH0_MGMT_DOMAIN ?? '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  if (auth0Dominio && !/^[a-z0-9.-]+$/i.test(auth0Dominio)) {
+    throw new Error(`AUTH0_MGMT_DOMAIN inválido: "${env.AUTH0_MGMT_DOMAIN}" (ex.: dev-xxxx.eu.auth0.com)`);
+  }
+
   return {
     porta,
     nivelLog,
     chaveInterna: env.INTERNAL_API_KEY,
     userSapiUrl: env.USER_SAPI_URL,
     rabbitmqUrl: env.RABBITMQ_URL,
+    auth0: {
+      dominio: auth0Dominio || undefined,
+      clientId: env.AUTH0_M2M_CLIENT_ID || undefined,
+      clientSecret: env.AUTH0_M2M_CLIENT_SECRET || undefined,
+    },
   };
 }

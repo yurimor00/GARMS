@@ -51,7 +51,23 @@ describe('Account PAPI: config', () => {
       chaveInterna: 'chave',
       userSapiUrl: 'http://user-sapi:3001/api/v1',
       rabbitmqUrl: 'amqp://garms:pw@rabbitmq:5672/garms',
+      // SCRUM-99: credenciais da Management API do Auth0 são opcionais
+      auth0: { dominio: undefined, clientId: undefined, clientSecret: undefined },
     });
+  });
+
+  it('SCRUM-99: lê as credenciais M2M do Auth0 (sem https:// nem / no fim do domínio)', () => {
+    const config = lerConfig({
+      ...base,
+      AUTH0_MGMT_DOMAIN: 'https://dev-teste.eu.auth0.com/',
+      AUTH0_M2M_CLIENT_ID: 'id',
+      AUTH0_M2M_CLIENT_SECRET: 'segredo',
+    });
+    expect(config.auth0).toEqual({ dominio: 'dev-teste.eu.auth0.com', clientId: 'id', clientSecret: 'segredo' });
+  });
+
+  it('SCRUM-99: recusa um AUTH0_MGMT_DOMAIN inválido', () => {
+    expect(() => lerConfig({ ...base, AUTH0_MGMT_DOMAIN: 'dev teste/x' })).toThrow(/AUTH0_MGMT_DOMAIN inválido/);
   });
 
   it('falha no arranque se faltar a chave interna, o endereço da User SAPI ou o do RabbitMQ (SCRUM-124)', () => {

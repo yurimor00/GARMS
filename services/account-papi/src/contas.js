@@ -23,10 +23,16 @@ export function paraConta(utilizador) {
   };
 }
 
+export const EVENTO_CONTA_ELIMINADA = 'user.deleted';
+
 /**
  * @param {ReturnType<typeof import('./userSapi.js').criarClienteUserSapi>} userSapi
+ * @param {{
+ *   auth0?: ReturnType<typeof import('./auth0.js').criarClienteAuth0>,
+ *   eventos?: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
+ * }} [dependencias] só a eliminação da conta (PER-08) precisa delas
  */
-export function criarServicoContas(userSapi) {
+export function criarServicoContas(userSapi, { auth0, eventos } = {}) {
   return {
     /**
      * ACC-01 (POST /accounts): obter ou criar a conta de um utilizador do Auth0. Idempotente.
@@ -70,6 +76,26 @@ export function criarServicoContas(userSapi) {
       const utilizador = await userSapi.alterar(idUtilizador, { nome });
       if (!utilizador) throw naoEncontrado();
       return paraConta(utilizador);
+    },
+
+    /**
+     * PER-08 (DELETE /me): elimina a conta e todos os dados (RGPD). A EAPI já confirmou que o login é recente.
+     *
+     * Ordem do contrato:
+     * 1. User SAPI GET /users/{id}, para obter o authSub. 404 se a conta já não existir.
+     * 2. Auth0 DELETE /api/v2/users/{authSub}. Se falhar, ainda não se apagou nada: 502 AUTH_INDISPONIVEL.
+     * 3. User SAPI DELETE /users/{id}. O CASCADE de dw_principal apaga preferências, estilos, peças,
+     *    conjuntos, histórico e eventos. Um 404 aqui (outro pedido apagou entretanto) não é erro.
+     * 4. Publica user.deleted: a Wardrobe PAPI apaga as fotos no bucket e o Recommendation Service limpa
+     *    o dw_reco. Se o RabbitMQ falhar, a conta fica apagada na mesma e o erro fica no log com o eventId.
+     */
+    async eliminarConta(idUtilizador) {
+      const utilizador = await userSapi.obterPorId(idUtilizador);
+      if (!utilizador) throw naoEncontrado();
+
+      await auth0.eliminarUtilizador(utilizador.authSub);
+      await userSapi.eliminar(idUtilizador);
+      await eventos.publicarSemFalhar(EVENTO_CONTA_ELIMINADA, { idUtilizador, data: {} });
     },
   };
 }

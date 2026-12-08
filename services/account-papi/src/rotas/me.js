@@ -26,6 +26,13 @@ export function rotasMe({ contas, preferencias }) {
     res.json(await contas.alterarNome(req.idUtilizador, nome));
   });
 
+  // PER-08: elimina a conta (Auth0 + User SAPI, com CASCADE) e publica user.deleted. 204 | 404 | 422 | 502 | 503
+  router.delete('/me', async (req, res) => {
+    await contas.eliminarConta(req.idUtilizador);
+    req.log?.info({ idUtilizador: req.idUtilizador }, 'PER-08: conta eliminada');
+    res.status(204).end();
+  });
+
   // PER-04, SUG-01. 200 | 404 | 422 | 503
   router.get('/me/preferences', async (req, res) => {
     res.json(await preferencias.obter(req.idUtilizador));

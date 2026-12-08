@@ -12,8 +12,25 @@
 // GET /me/export (PER-07, RGPD) junta tudo, sem partes opcionais: se alguma falhar é 503 (uma exportação
 // incompleta enganaria a pessoa):
 //   - GET /me/export       = Account PAPI GET /accounts/{id} + GET /me/preferences + Wardrobe PAPI GET /export
+// DELETE /me (PER-08, SCRUM-99) exige um login recente (claim https://garms/auth_time com menos de 5 minutos)
+// e segue para a Account PAPI, que apaga no Auth0 e na User SAPI e publica user.deleted.
 import express from 'express';
-import { naoAutenticado } from '@garms/common';
+import { ErroApi, naoAutenticado } from '@garms/common';
+import { CLAIMS } from '../auth.js';
+
+/** PER-08: o login tem de ter sido feito há menos de 5 minutos (contracts/openapi.yaml). */
+export const LOGIN_RECENTE_SEGUNDOS = 5 * 60;
+// Diferença de relógio aceite entre o Auth0 e o servidor (um auth_time «no futuro» por poucos segundos)
+const TOLERANCIA_RELOGIO_SEGUNDOS = 60;
+const MENSAGEM_REAUTENTICACAO = 'Volte a iniciar sessão para confirmar a eliminação da conta.';
+
+/** true se a claim auth_time do token disser que o login foi feito há menos de LOGIN_RECENTE_SEGUNDOS. */
+export function loginRecente(payload, agora = Date.now()) {
+  const authTime = payload?.[CLAIMS.authTime];
+  if (!Number.isFinite(authTime)) return false;
+  const idade = Math.floor(agora / 1000) - authTime;
+  return idade <= LOGIN_RECENTE_SEGUNDOS && idade >= -TOLERANCIA_RELOGIO_SEGUNDOS;
+}
 
 /**
  * @param {{
@@ -119,6 +136,19 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
       historico: guardaRoupa.historico,
       eventos: guardaRoupa.eventos,
     });
+  });
+
+  // PER-08: elimina a conta e todos os dados. 204 | 401 (REAUTENTICACAO_NECESSARIA) | 502 | 503
+  router.delete('/me', async (req, res) => {
+    if (!loginRecente(req.auth?.payload)) {
+      throw new ErroApi(401, 'REAUTENTICACAO_NECESSARIA', MENSAGEM_REAUTENTICACAO);
+    }
+    // null = a conta já não existia (ex.: pedido repetido): o resultado é o mesmo, a conta não existe
+    await accountPapi.eliminarConta(req.idUtilizador);
+    // Esquece o sub → idUtilizador: um token antigo que ainda ande por aí já não chega a esta conta
+    await cache.apagar(req.auth.payload.sub);
+    req.log?.info('PER-08: conta eliminada');
+    res.status(204).end();
   });
 
   return router;

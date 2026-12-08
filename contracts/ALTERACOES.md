@@ -166,6 +166,19 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
 - **Evento `user.preferences.updated`:** publicado pela Account PAPI no `PUT /me/preferences`, com o envelope habitual e `data: { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso }`. Se o RabbitMQ falhar, as preferências ficam gravadas na mesma (`publicarSemFalhar`). O `PUT /me/notifications` não publica evento: quem usa as notificações é a EAPI, que as lê do `GET /me/preferences`.
 - **User SAPI (sem mudar o `.yaml`):** o `PUT /users/{id}/preferences` corre numa transação (`SELECT ... FOR UPDATE`, atualizar as opções, apagar e inserir os estilos). O `PATCH /users/{id}/preferences` arredonda a latitude e a longitude a 2 casas (NFR-05).
 
+### Localização e meteorologia (SCRUM-126): openapi.yaml 2.0.6, account-papi.yaml 2.0.3
+
+Decisão «Localização guardada no Try again e cidade com coordenadas».
+
+- **`openapi.yaml`, `GET /weather` sem parâmetros usa a localização guardada:** a EAPI lê as preferências na Account PAPI e pede a previsão com as coordenadas guardadas ou, se não houver, com a cidade. Sem nenhuma, 422 `SEM_LOCALIZACAO`.
+  - **Porquê:** o botão «Try again» chama o `/weather` sem parâmetros, e a app não conhece as coordenadas: desde o SCRUM-124 o `GET /me/preferences` não as devolve (NFR-05).
+- **`openapi.yaml`, 422 `VALIDACAO` no `GET /weather`:** coordenadas fora do intervalo (ex.: latitude 91). O 422 da Weather SAPI passa para a app tal como vem. Antes, o contrato só tinha o exemplo `SEM_LOCALIZACAO`.
+- **`account-papi.yaml`, novo 404 `NAO_ENCONTRADO` no `PUT /me/location`:** como nas outras rotas `/me` (2.0.2), quando a conta do `X-User-Id` já não existe. Na EAPI dá 401 `NAO_AUTENTICADO`, com o `sub` apagado do Redis.
+- **Só na implementação (sem mudar o `.yaml`):**
+  - **`PUT /me/location`:** com `localizacaoAtiva = true`, latitude e longitude obrigatórias; com `false`, a cidade é obrigatória e as coordenadas são opcionais (a app envia as do `GET /locations`). Latitude e longitude vão sempre juntas. É um PUT: o que não vem fica a `null`. As coordenadas são arredondadas a 2 casas na Account PAPI.
+  - **Evento `user.location.updated`:** publicado pela Account PAPI, com `data: { localizacaoAtiva, cidade, latitude, longitude }` (já arredondadas) e `publicarSemFalhar`. A Weather SAPI passa a seguir o local; uma cidade sem coordenadas não é seguida (fica só um `debug` no log).
+  - **Erros da Weather SAPI na EAPI:** qualquer resposta fora do contrato (Open-Meteo em baixo, sem resposta em 10 s) dá 503 `METEO_INDISPONIVEL`, o código que a app usa para o ecrã «Weather unavailable».
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

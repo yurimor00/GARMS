@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Account PAPI (Process API)
-  version: 2.0.2
+  version: 2.0.3
   description: |-
     Process API da conta: ligação à conta do Auth0, perfil, preferências, localização, notificações e eliminação da conta (RGPD).
 
@@ -244,6 +244,8 @@ paths:
                 $ref: '#/components/schemas/Localizacao'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Validacao'
         '503':

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.5
+  version: 2.0.6
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -1079,9 +1079,9 @@ paths:
       operationId: getWeather
       summary: Tentar de novo só a meteorologia
       description: |-
-        **SUG-03** · Botão «Try again» do ecrã «Weather unavailable».
+        **SUG-03** · Botão «Try again» do ecrã «Weather unavailable». Sem parâmetros, usa a localização guardada do utilizador (coordenadas ou, se não houver, a cidade): a app não conhece as coordenadas (NFR-05).
 
-        **Fluxo:** EAPI → Weather SAPI (leitura direta: cache → Open-Meteo).
+        **Fluxo:** EAPI → Weather SAPI (leitura direta: cache → Open-Meteo). Sem parâmetros, a EAPI lê antes a localização guardada na Account PAPI.
 
         **Rastreabilidade:** US15, US16 · UC-18 · FR-07, FR-08
       tags:
@@ -1119,14 +1119,23 @@ paths:
         '401':
           $ref: '#/components/responses/NaoAutenticado'
         '422':
-          description: Sem localização
+          description: Sem localização (sem parâmetros e nada guardado, ou cidade não encontrada) ou coordenadas fora do intervalo
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-              example:
-                codigo: SEM_LOCALIZACAO
-                mensagem: Sem localização
+              examples:
+                semLocalizacao:
+                  value:
+                    codigo: SEM_LOCALIZACAO
+                    mensagem: Sem localização
+                coordenadasInvalidas:
+                  value:
+                    codigo: VALIDACAO
+                    mensagem: Há campos inválidos.
+                    campos:
+                    - campo: latitude
+                      erro: tem de ser um número entre -90 e 90
         '503':
           description: Serviço meteorológico indisponível
           content:

@@ -93,3 +93,20 @@ describe('Weather SAPI: procurarCidades (GET /geocoding, SUG-04)', () => {
     await expect(cliente.procurarCidades('Ponta')).rejects.toMatchObject(INDISPONIVEL);
   });
 });
+
+describe('Weather SAPI: registarAlerta (POST /alerts, SUG-07)', () => {
+  const bruto = { dados: Buffer.from('{"data":{}}'), tipo: 'application/json' };
+
+  it('envia o corpo em bruto com a chave interna e devolve o AlertaAceite', async () => {
+    const { recebido, cliente } = await sapiFalsa((res) => res.status(202).json({ alertId: 'a1', estado: 'aceite' }));
+    await expect(cliente.registarAlerta(bruto)).resolves.toEqual({ alertId: 'a1', estado: 'aceite' });
+    expect(recebido).toMatchObject({ metodo: 'POST', caminho: '/api/v1/alerts' });
+    expect(recebido.cabecalhos['x-internal-api-key']).toBe('chave-de-teste');
+    expect(recebido.cabecalhos['content-type']).toBe('application/json');
+  });
+
+  it('outra resposta que não 202: lança', async () => {
+    const { cliente } = await sapiFalsa((res) => res.status(500).json({ codigo: 'ERRO_INTERNO', mensagem: 'x' }));
+    await expect(cliente.registarAlerta(bruto)).rejects.toMatchObject({ estado: 503 });
+  });
+});

@@ -7,6 +7,7 @@ import { criarLigacaoRabbit, criarLogger } from '@garms/common';
 import { criarApp, SERVICO } from './app.js';
 import { lerConfig } from './config.js';
 import { criarTratamentoEventos, FILA_EVENTOS } from './eventos.js';
+import { criarServicoAlertas } from './alertas.js';
 import { criarServicoMeteorologia } from './meteorologia.js';
 import { criarClienteOpenMeteo } from './openMeteo.js';
 
@@ -40,7 +41,13 @@ const openMeteo = criarClienteOpenMeteo({ ...config.openMeteo, logger });
 const meteorologia = criarServicoMeteorologia({ openMeteo, redis, eventos: rabbit, logger });
 rabbit.consumir(FILA_EVENTOS, criarTratamentoEventos({ meteorologia, logger }));
 
-const app = criarApp({ logger, versao, chaveInterna: config.chaveInterna, meteorologia });
+// SUG-07: alertas do Tomorrow.io. Sem locais configurados, todos os alertas são ignorados: avisa já no arranque
+if (config.locaisTomorrow.size === 0) {
+  logger.warn('TOMORROW_LOCAIS em falta: os alertas meteorológicos vão ser todos ignorados');
+}
+const alertas = criarServicoAlertas({ locais: config.locaisTomorrow, redis, eventos: rabbit, logger });
+
+const app = criarApp({ logger, versao, chaveInterna: config.chaveInterna, meteorologia, alertas });
 const servidor = app.listen(config.porta, () => {
   logger.info({ porta: config.porta, versao }, 'Weather SAPI a escutar');
 });

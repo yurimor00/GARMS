@@ -79,6 +79,7 @@ jobs:
           RABBITMQ_PASSWORD=$(gerar)
           REDIS_PASSWORD=$(gerar)
           INTERNAL_API_KEY=$(gerar)
+          WEATHER_ALERT_WEBHOOK_SECRET=$(gerar)
           AUTH0_DOMAIN=login.garms.pt
           AUTH0_AUDIENCE=https://garms.pt/api
           LOG_LEVEL=debug
@@ -111,6 +112,8 @@ jobs:
           # Credenciais do RabbitMQ (descartáveis) para ler os eventos pela API de gestão
           export RABBITMQ_USER="$(grep '^RABBITMQ_USER=' ../ci.env | cut -d= -f2-)"
           export RABBITMQ_PASSWORD="$(grep '^RABBITMQ_PASSWORD=' ../ci.env | cut -d= -f2-)"
+          # Segredo do webhook de alertas (descartável): os testes do SUG-07 assinam como o Tomorrow.io
+          export WEATHER_ALERT_WEBHOOK_SECRET="$(grep '^WEATHER_ALERT_WEBHOOK_SECRET=' ../ci.env | cut -d= -f2-)"
           pytest
         env:
           EAPI_URL: http://localhost:3000

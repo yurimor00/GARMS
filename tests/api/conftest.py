@@ -189,6 +189,22 @@ def token_teste1(playwright: Playwright) -> str:
     return token
 
 
+def saltar_se_meteo_indisponivel(resposta) -> None:
+    """Salta o teste se o Open-Meteo (externo) não respondeu: 503 METEO_INDISPONIVEL, como manda o contrato.
+
+    Os testes da meteorologia usam o Open-Meteo real. Quando ele demora mais do que o tempo limite (já aconteceu
+    a partir dos servidores da CI), o serviço responde bem (503) mas o teste não pode confirmar a previsão.
+    Só salta neste caso exato: qualquer outra resposta continua a ser avaliada pelo teste.
+    """
+    if resposta.status == 503:
+        try:
+            codigo = resposta.json().get("codigo")
+        except Exception:  # corpo que não é JSON: não é o 503 do contrato, o teste avalia-o
+            return
+        if codigo == "METEO_INDISPONIVEL":
+            pytest.skip("Open-Meteo não respondeu a tempo (503 METEO_INDISPONIVEL): serviço externo, não é um erro do GARMS")
+
+
 def validar_formato_erro(corpo: dict) -> None:
     """Formato `Erro` dos contratos: { codigo, mensagem, campos? }, com codigo em MAIÚSCULAS."""
     assert set(corpo) <= {"codigo", "mensagem", "campos"}, f"campos a mais no Erro: {corpo}"

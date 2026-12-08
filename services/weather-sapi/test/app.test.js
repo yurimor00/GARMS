@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { criarLogger } from '@garms/common';
+import { criarServicoAlertas } from '../src/alertas.js';
 import { criarApp } from '../src/app.js';
 import { lerConfig } from '../src/config.js';
 import { criarTratamentoEventos } from '../src/eventos.js';
@@ -14,10 +15,12 @@ const CHAVE = 'chave-de-teste';
 function montar() {
   const openMeteo = openMeteoFalso();
   const redis = redisFalso();
-  const meteorologia = criarServicoMeteorologia({ openMeteo, redis, eventos: eventosFalsos(), logger });
-  const app = criarApp({ logger, chaveInterna: CHAVE, meteorologia, versao: '0.1.0' });
+  const eventos = eventosFalsos();
+  const meteorologia = criarServicoMeteorologia({ openMeteo, redis, eventos, logger });
+  const alertas = criarServicoAlertas({ locais: new Map([['garms-ponta-delgada', '37.74,-25.67']]), redis, eventos, logger });
+  const app = criarApp({ logger, chaveInterna: CHAVE, meteorologia, alertas, versao: '0.1.0' });
   const pedir = (metodo, caminho) => request(app)[metodo](`/api/v1${caminho}`).set('X-Internal-Api-Key', CHAVE);
-  return { app, openMeteo, redis, pedir };
+  return { app, openMeteo, redis, eventos, pedir };
 }
 
 describe('Weather SAPI: app', () => {
@@ -36,8 +39,8 @@ describe('Weather SAPI: app', () => {
     expect(res.body.codigo).toBe('NAO_AUTORIZADO');
   });
 
-  it('uma rota que não existe dá 404 no formato Erro (POST /alerts fica para o SCRUM-103)', async () => {
-    const res = await montar().pedir('post', '/alerts').send({});
+  it('uma rota que não existe dá 404 no formato Erro', async () => {
+    const res = await montar().pedir('post', '/nao-existe').send({});
     expect(res.status).toBe(404);
     expect(res.body.codigo).toBe('NAO_ENCONTRADO');
   });
@@ -192,6 +195,7 @@ describe('Weather SAPI: config', () => {
         urlPrevisao: 'https://api.open-meteo.com/v1/forecast',
         urlGeocoding: 'https://geocoding-api.open-meteo.com/v1/search',
       },
+      locaisTomorrow: new Map(),
     });
   });
 
@@ -219,7 +223,55 @@ describe('Weather SAPI: config', () => {
     [{ REDIS_URL: 'localhost:6379' }, /REDIS_URL inválido/],
     [{ RABBITMQ_URL: 'rabbitmq:5672' }, /RABBITMQ_URL inválido/],
     [{ OPEN_METEO_FORECAST_URL: 'ftp://x' }, /OPEN_METEO_FORECAST_URL inválido/],
+    [{ TOMORROW_LOCAIS: 'garms-ponta-delgada' }, /TOMORROW_LOCAIS inválido/],
   ])('%j → erro claro no arranque', (alteracao, erro) => {
     expect(() => lerConfig({ ...base, ...alteracao })).toThrow(erro);
+  });
+});
+
+describe('POST /alerts (SUG-07)', () => {
+  const corpo = (tipo = 'START', locais = [{ id: 'garms-ponta-delgada' }]) => ({
+    data: {
+      alert: { id: 'garms-simulador-chuva-forte', name: 'Chuva forte (simulado)' },
+      locations: locais,
+      notification: { type: tipo, title: 'Chuva forte', description: 'Chuva forte prevista.' },
+      event: { startTime: '2026-12-09T10:00:00.000Z' },
+    },
+  });
+
+  it('202 aceite e publica weather.alert', async () => {
+    const { pedir, eventos } = montar();
+    const res = await pedir('post', '/alerts').send(corpo());
+    expect(res.status).toBe(202);
+    expect(res.body).toEqual({ alertId: 'garms-simulador-chuva-forte', estado: 'aceite' });
+    expect(eventos.publicar).toHaveBeenCalledWith('weather.alert', expect.objectContaining({ idUtilizador: null }));
+  });
+
+  it('o mesmo pedido outra vez: 202 repetido_ignorado', async () => {
+    const { pedir, eventos } = montar();
+    await pedir('post', '/alerts').send(corpo());
+    const res = await pedir('post', '/alerts').send(corpo());
+    expect(res.body).toEqual({ alertId: 'garms-simulador-chuva-forte', estado: 'repetido_ignorado' });
+    expect(eventos.publicar).toHaveBeenCalledTimes(1);
+  });
+
+  it('local desconhecido: 202 local_desconhecido, sem evento', async () => {
+    const { pedir, eventos } = montar();
+    const res = await pedir('post', '/alerts').send(corpo('START', [{ id: 'outro' }]));
+    expect(res.status).toBe(202);
+    expect(res.body.estado).toBe('local_desconhecido');
+    expect(eventos.publicar).not.toHaveBeenCalled();
+  });
+
+  it('corpo sem o essencial: 422 VALIDACAO com os campos', async () => {
+    const res = await montar().pedir('post', '/alerts').send({ data: {} });
+    expect(res.status).toBe(422);
+    expect(res.body.codigo).toBe('VALIDACAO');
+    expect(res.body.campos.map((c) => c.campo)).toEqual(['data.alert.id', 'data.notification.type', 'data.locations']);
+  });
+
+  it('sem X-Internal-Api-Key: 401 (regra 1)', async () => {
+    const res = await request(montar().app).post('/api/v1/alerts').send(corpo());
+    expect(res.status).toBe(401);
   });
 });

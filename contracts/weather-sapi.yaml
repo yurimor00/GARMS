@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Weather SAPI (System API)
-  version: 2.0.0
+  version: 2.0.1
   description: |-
     System API da meteorologia: previsão e pesquisa de cidades (Open-Meteo) e alertas (webhook do fornecedor de alertas).
 
     - **Consumidores:** EAPI (leitura direta e webhook), Recommendation Service, Planner PAPI; CronJob do Kubernetes (atualização periódica).
     - **Publica:** `weather.updated` (atualização de 30 em 30 min, só se a previsão mudou) e `weather.alert`.
-    - **Consome:** `user.location.updated` (passa a seguir esse local e regista-o no fornecedor de alertas).
+    - **Consome:** `user.location.updated` (passa a seguir esse local). Os locais do fornecedor de alertas são fixos, por configuração (`TOMORROW_LOCAIS`): o plano gratuito do Tomorrow.io só tem um local.
     - **Sem tabelas:** a cache da previsão (TTL 30 min, chave = latitude e longitude arredondadas a 2 casas), os locais seguidos e os alertIds já vistos (TTL 24 h) ficam no **Redis**, partilhados por todas as réplicas. São dados temporários e recuperáveis das fontes externas.
 
     IDs inteiros e nomes de campos iguais às colunas da base de dados. Erros no formato `Erro`. Todos os pedidos levam `X-Internal-Api-Key`.
@@ -133,11 +133,11 @@ paths:
       operationId: ingestWeatherAlert
       summary: Registar um alerta recebido por webhook
       description: |-
-        **Usado por:** EAPI (SUG-07), depois de validar a assinatura.
+        **Usado por:** EAPI (SUG-07), depois de validar a assinatura. Recebe o corpo do Tomorrow.io em bruto e traduz-o: o id do local passa a `locationKey` (`TOMORROW_LOCAIS`), e `alertId` = `alert.id` (igual em todas as fases do mesmo alerta).
 
-        Ignora alertIds já recebidos (conjunto no Redis com TTL de 24 h, partilhado pelas réplicas).
+        Ignora mensagens repetidas: a chave `alert.id` + início (ou fim) + fase + local fica no Redis 24 h, partilhada pelas réplicas. Se o Redis falhar, publica na mesma. Um alerta de um local que não está em `TOMORROW_LOCAIS` é ignorado (202 `local_desconhecido`).
 
-        **Publica:** `weather.alert` (só se for novo).
+        **Publica:** `weather.alert` (um por local conhecido, só se for novo), com `idUtilizador: null` e `data: { alertId, locationKey, fase (PRIOR | START | END | PUBLISH), titulo, descricao, inicio, fim }` (`descricao`, `inicio` e `fim` podem ser `null`).
       tags:
       - Alertas
       requestBody:
@@ -157,6 +157,15 @@ paths:
           $ref: '#/components/responses/ChaveInterna'
         '422':
           $ref: '#/components/responses/Validacao'
+        '503':
+          description: Não foi possível publicar o evento (RabbitMQ em baixo); o alerta não fica marcado como recebido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: SERVICO_INDISPONIVEL
+                mensagem: Não foi possível publicar o alerta.
   /jobs/refresh-forecasts:
     post:
       operationId: refreshForecasts
@@ -275,39 +284,72 @@ components:
     AlertaRegistar:
       type: object
       properties:
-        alertId:
-          type: string
-          example: tmrw-alert-98765
-          description: Usado para ignorar repetidos
-        locationKey:
-          type: string
-          example: 37.74,-25.67
-        type:
-          type: string
-          example: heavy_rain
-        severity:
-          type: string
-          enum:
-          - minor
-          - moderate
-          - severe
-          - extreme
-          example: moderate
-        startsAt:
-          type: string
-          format: date-time
-          example: '2026-11-19T16:00:00Z'
-        endsAt:
-          type: string
-          format: date-time
-          example: '2026-11-19T20:00:00Z'
+        data:
+          type: object
+          properties:
+            alert:
+              type: object
+              properties:
+                id:
+                  type: string
+                  example: garms-simulador-chuva-forte
+                  description: Igual em todas as fases do mesmo alerta; passa a `alertId`
+                name:
+                  type: string
+                  example: Chuva forte
+              required:
+              - id
+            locations:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: garms-ponta-delgada
+                    description: Id do local monitorizado no Tomorrow.io; a Weather SAPI converte-o em `locationKey` (TOMORROW_LOCAIS)
+                required:
+                - id
+            notification:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                  - PRIOR
+                  - START
+                  - END
+                  - PUBLISH
+                  example: START
+                  description: Fase do alerta
+                title:
+                  type: string
+                  example: Chuva forte
+                description:
+                  type: string
+                  example: Chuva forte prevista em Ponta Delgada.
+              required:
+              - type
+            event:
+              type: object
+              properties:
+                startTime:
+                  type: string
+                  format: date-time
+                  example: '2026-12-09T10:00:00Z'
+                endTime:
+                  type: string
+                  format: date-time
+                  example: '2026-12-09T14:00:00Z'
+          required:
+          - alert
+          - locations
+          - notification
+          additionalProperties: true
       required:
-      - alertId
-      - locationKey
-      - type
-      - severity
-      - startsAt
-      - endsAt
+      - data
+      description: Corpo do webhook do Tomorrow.io, tal como a EAPI o recebeu (só os campos que o GARMS usa)
     AlertaAceite:
       type: object
       properties:
@@ -319,6 +361,7 @@ components:
           enum:
           - aceite
           - repetido_ignorado
+          - local_desconhecido
           example: aceite
       required:
       - alertId

@@ -1,6 +1,7 @@
 // Configuração da Weather SAPI, toda a partir de variáveis de ambiente (.env local, Secrets no Kubernetes).
 // Falha logo no arranque se faltar alguma obrigatória, em vez de rebentar no primeiro pedido.
 // Não tem MySQL: a previsão vem do Open-Meteo e fica em cache no Redis.
+import { lerLocaisTomorrow } from './alertas.js';
 
 const NIVEIS_LOG = ['error', 'warn', 'info', 'debug'];
 
@@ -43,5 +44,8 @@ export function lerConfig(env = process.env) {
     redisUrl: env.REDIS_URL,
     rabbitmqUrl: env.RABBITMQ_URL,
     openMeteo: { urlPrevisao, urlGeocoding },
+    // SUG-07: id do local no Tomorrow.io → locationKey (ex.: garms-ponta-delgada=37.74,-25.67). Opcional:
+    // sem ele todos os alertas são ignorados com um warn
+    locaisTomorrow: lerLocaisTomorrow(env.TOMORROW_LOCAIS),
   };
 }

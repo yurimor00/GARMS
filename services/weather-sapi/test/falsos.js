@@ -19,6 +19,7 @@ export function redisFalso() {
     get: vi.fn(async (chave) => (verificar(), valores.get(chave) ?? null)),
     set: vi.fn(async (chave, valor, opcoes) => {
       verificar();
+      if (opcoes?.NX && valores.has(chave)) return null;
       valores.set(chave, valor);
       if (opcoes?.EX) ttls.set(chave, opcoes.EX);
       return 'OK';
@@ -29,6 +30,7 @@ export function redisFalso() {
       conjuntos.get(chave).set(value, score);
       return 1;
     }),
+    del: vi.fn(async (chave) => (verificar(), valores.delete(chave) ? 1 : 0)),
     expire: vi.fn(async (chave, segundos) => (verificar(), ttls.set(chave, segundos), 1)),
     zRemRangeByScore: vi.fn(async (chave, _min, max) => {
       verificar();

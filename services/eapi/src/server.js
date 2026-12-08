@@ -18,6 +18,7 @@ import { criarClienteWardrobePapi } from './wardrobePapi.js';
 import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
 import { rotasConjuntos } from './rotas/conjuntos.js';
 import { criarClienteWeatherSapi } from './weatherSapi.js';
+import { rotaWebhookAlertas } from './webhookAlertas.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -62,9 +63,15 @@ const autenticar = [
   resolverUtilizador({ cache, accountPapi }),
 ];
 
+// SUG-07: sem segredo o webhook recusa tudo com 503; avisa já no arranque para não ser descoberto na demo
+if (!config.segredoWebhookAlertas) {
+  logger.warn('WEATHER_ALERT_WEBHOOK_SECRET em falta: o webhook de alertas responde 503 WEBHOOK_INDISPONIVEL');
+}
+
 const app = criarApp({
   logger,
   autenticar,
+  webhooks: [rotaWebhookAlertas({ segredo: config.segredoWebhookAlertas, weatherSapi, logger })],
   rotas: [
     rotasMe({ accountPapi, wardrobePapi, cache }),
     rotasCatalogo({ catalogo }),

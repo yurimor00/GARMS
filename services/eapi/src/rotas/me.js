@@ -17,6 +17,7 @@
 import express from 'express';
 import { ErroApi, naoAutenticado } from '@garms/common';
 import { CLAIMS } from '../auth.js';
+import { lerMultipart } from './pecas.js';
 
 /** PER-08: o login tem de ter sido feito há menos de 5 minutos (contracts/openapi.yaml). */
 export const LOGIN_RECENTE_SEGUNDOS = 5 * 60;
@@ -116,6 +117,13 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
     res.json({ localizacaoAtiva: guardada.localizacaoAtiva, cidade: guardada.cidade });
   });
 
+  // PER-02 (SCRUM-116): muda a foto de perfil. O multipart vai tal como veio para a Account PAPI.
+  // 200 FotoPerfil | 401 | 413 | 415 | 503
+  router.put('/me/avatar', lerMultipart, async (req, res) => {
+    const multipart = { dados: req.body, tipo: req.headers['content-type'] };
+    res.json(await exigirConta(req, await accountPapi.mudarFoto(req.idUtilizador, multipart)));
+  });
+  
   // PER-07: o ficheiro JSON com tudo o que é da pessoa. 200 Exportacao | 401 | 503
   router.get('/me/export', async (req, res) => {
     const { idUtilizador } = req;

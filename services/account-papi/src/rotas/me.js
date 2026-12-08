@@ -1,6 +1,7 @@
-// Rotas /me da Account PAPI (contracts/account-papi.yaml), SCRUM-124. O utilizador vem sempre do
-// X-User-Id (req.idUtilizador, regra 3), nunca do corpo. Validam, chamam as regras e respondem.
+// Rotas /me da Account PAPI (contracts/account-papi.yaml): SCRUM-124, SCRUM-99 (eliminar) e SCRUM-116 (foto).
+// O utilizador vem sempre do X-User-Id (req.idUtilizador, regra 3), nunca do corpo. Validam, chamam as regras e respondem.
 import express from 'express';
+import { receberImagem } from '@garms/common';
 import {
   exigirIdUtilizador,
   validarContaAlterar,
@@ -24,6 +25,12 @@ export function rotasMe({ contas, preferencias }) {
   router.patch('/me', async (req, res) => {
     const { nome } = validarContaAlterar(req.body);
     res.json(await contas.alterarNome(req.idUtilizador, nome));
+  });
+
+  // PER-02 (SCRUM-116): muda a foto de perfil. A imagem é validada aqui (formato pelos primeiros bytes, até 5 MB)
+  // e outra vez na Wardrobe SAPI. 200 FotoPerfil | 404 | 413 | 415 | 422 | 503
+  router.put('/me/avatar', receberImagem(), async (req, res) => {
+    res.json(await contas.mudarFoto(req.idUtilizador, req.imagem));
   });
 
   // PER-08: elimina a conta (Auth0 + User SAPI, com CASCADE) e publica user.deleted. 204 | 404 | 422 | 502 | 503

@@ -25,7 +25,7 @@ const lerCorpoBruto = express.raw({ type: 'multipart/form-data', limit: TAMANHO_
  * corpo que não se consegue ler (ex.: Content-Encoding desconhecido) = 415: o contrato não tem 400 aqui e,
  * para quem envia, é o mesmo problema (não veio uma imagem que se possa ler).
  */
-function lerMultipart(req, res, next) {
+export function lerMultipart(req, res, next) {
   lerCorpoBruto(req, res, (erro) => {
     if (erro?.type === 'entity.too.large') return next(ficheiroGrande());
     if (erro) return next(formatoInvalido());

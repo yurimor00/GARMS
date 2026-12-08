@@ -178,6 +178,7 @@ paths:
         **Usado por:** EAPI (PER-02).
 
         **Chama:** Wardrobe SAPI POST /photos?tipo=avatar, User SAPI PATCH /users/{idUtilizador} {fotoPerfil}.
+                A imagem é validada aqui (formato pelos primeiros bytes, até 5 MB) e outra vez na Wardrobe SAPI. Nas respostas com a `Conta`, o `fotoPerfilUrl` é pedido à Wardrobe SAPI (`GET /photos/link`); se ela não responder, vem `null`.
       tags:
       - Conta
       requestBody:
@@ -195,6 +196,8 @@ paths:
                 $ref: '#/components/schemas/FotoPerfil'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
         '413':
           description: Ficheiro maior que 5 MB
           content:
@@ -213,6 +216,8 @@ paths:
               example:
                 codigo: FORMATO_INVALIDO
                 mensagem: Formato não suportado
+        '422':
+          $ref: '#/components/responses/Validacao'
         '503':
           $ref: '#/components/responses/ServicoIndisponivel'
   /me/location:

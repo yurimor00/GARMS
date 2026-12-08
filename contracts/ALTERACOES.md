@@ -179,6 +179,15 @@ Decisão «Localização guardada no Try again e cidade com coordenadas».
   - **Evento `user.location.updated`:** publicado pela Account PAPI, com `data: { localizacaoAtiva, cidade, latitude, longitude }` (já arredondadas) e `publicarSemFalhar`. A Weather SAPI passa a seguir o local; uma cidade sem coordenadas não é seguida (fica só um `debug` no log).
   - **Erros da Weather SAPI na EAPI:** qualquer resposta fora do contrato (Open-Meteo em baixo, sem resposta em 10 s) dá 503 `METEO_INDISPONIVEL`, o código que a app usa para o ecrã «Weather unavailable».
 
+### Foto de perfil (SCRUM-116): wardrobe-sapi.yaml 1.0.3, account-papi.yaml 2.0.4
+
+- **`wardrobe-sapi.yaml`, novo `GET /photos/link?idUtilizador=&foto=`:** devolve `{ url }`, o link assinado (1 hora) da foto de perfil guardada em `Utilizador.fotoPerfil`. Só aceita caminhos da pasta `avatares/{idUtilizador}/` do próprio utilizador (senão 404 `FOTO_INVALIDA`). Sem Supabase configurado responde `{ url: null }`.
+  - **Porquê:** a `Conta` tem `fotoPerfilUrl`, mas a BD só guarda o caminho e só a Wardrobe SAPI pode assinar links (regra 6). Sem este endpoint, a foto desaparecia do perfil depois de recarregar a página.
+- **`account-papi.yaml`, `PUT /me/avatar` com 404 `NAO_ENCONTRADO` e 422 `VALIDACAO`:** como nas outras rotas `/me` (2.0.2): conta que já não existe, e `X-User-Id` em falta ou inválido. A conta confirma-se antes de gravar a foto, para não ficarem fotos de contas apagadas no bucket.
+- **`account-papi.yaml`, `fotoPerfilUrl` na `Conta`:** passa a vir preenchido quando há foto (pedido à Wardrobe SAPI). Se a Wardrobe SAPI não responder em 3 s, vem `null` e a conta aparece na mesma (regra 7, como os `contadores` do `GET /me`).
+- **Só na implementação (sem mudar o `openapi.yaml`):** a EAPI reencaminha o multipart do `PUT /me/avatar` tal como veio (como no `POST /photos` das peças); um 404 da Account PAPI dá 401 `NAO_AUTENTICADO`, com o `sub` apagado do Redis. A foto anterior fica no bucket até a conta ser eliminada (o `DELETE /photos` apaga a pasta toda).
+- **Configuração:** a Account PAPI passa a usar `WARDROBE_SAPI_URL` (opcional: sem ela, `PUT /me/avatar` responde 503 e as contas vêm sem foto). No Kubernetes já chega pelo ConfigMap `garms-config`; no `docker-compose.yml` falta acrescentá-la ao serviço `account-papi`.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

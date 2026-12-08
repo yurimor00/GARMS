@@ -1,7 +1,7 @@
 // Regras de negócio da conta. É aqui que vive a decisão «é um primeiro login?», que a User SAPI não
 // conhece (ela só procura e cria linhas). Não sabe nada de HTTP: recebe o cliente da User SAPI
 // (funções que devolvem um utilizador ou null) e devolve objetos `Conta` do contrato.
-import { ErroApi, naoEncontrado } from '@garms/common';
+import { ErroApi, naoEncontrado, servicoIndisponivel } from '@garms/common';
 
 // Mensagem do exemplo do 409 em contracts/account-papi.yaml (a app mostra-a ao utilizador)
 export const MENSAGEM_EMAIL_JA_REGISTADO =
@@ -10,15 +10,17 @@ export const MENSAGEM_EMAIL_JA_REGISTADO =
 /**
  * UtilizadorRegisto (User SAPI) → Conta (Account PAPI).
  * - Sem `authSub`: é um identificador do Auth0 que a app não precisa de ver (fica só entre serviços).
- * - `fotoPerfilUrl` a null por agora: o URL assinado é da Wardrobe SAPI (regra 6, só ela acede ao
- *   bucket), que ainda não existe. Quando existir (PER-02), troca-se o caminho `fotoPerfil` pelo URL.
+ * - `fotoPerfilUrl`: o link assinado da foto (PER-02), que só a Wardrobe SAPI sabe fazer (regra 6). A BD só
+ *   guarda o caminho (`fotoPerfil`), que nunca sai para a app. Sem link, vai a null.
+ * @param {object} utilizador
+ * @param {string | null} [fotoPerfilUrl]
  */
-export function paraConta(utilizador) {
+export function paraConta(utilizador, fotoPerfilUrl = null) {
   return {
     idUtilizador: utilizador.idUtilizador,
     nome: utilizador.nome,
     email: utilizador.email,
-    fotoPerfilUrl: null,
+    fotoPerfilUrl,
     dataCriado: utilizador.dataCriado,
   };
 }
@@ -32,7 +34,21 @@ export const EVENTO_CONTA_ELIMINADA = 'user.deleted';
  *   eventos?: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
  * }} [dependencias] só a eliminação da conta (PER-08) precisa delas
  */
-export function criarServicoContas(userSapi, { auth0, eventos } = {}) {
+export function criarServicoContas(userSapi, { auth0, eventos, wardrobeSapi = null, logger } = {}) {
+  /**
+   * Conta com o link da foto de perfil. A foto é secundária (regra 7): se a Wardrobe SAPI não estiver
+   * configurada ou não responder, a conta vem na mesma, com fotoPerfilUrl null (e um aviso no log).
+   */
+  async function contaComFoto(utilizador) {
+    if (!utilizador.fotoPerfil || !wardrobeSapi) return paraConta(utilizador);
+    try {
+      return paraConta(utilizador, await wardrobeSapi.linkDoAvatar(utilizador.idUtilizador, utilizador.fotoPerfil));
+    } catch (erro) {
+      logger?.warn({ idUtilizador: utilizador.idUtilizador, causa: erro.causa }, 'conta sem foto: Wardrobe SAPI indisponível');
+      return paraConta(utilizador);
+    }
+  }
+
   return {
     /**
      * ACC-01 (POST /accounts): obter ou criar a conta de um utilizador do Auth0. Idempotente.
@@ -68,14 +84,36 @@ export function criarServicoContas(userSapi, { auth0, eventos } = {}) {
     async obterConta(idUtilizador) {
       const utilizador = await userSapi.obterPorId(idUtilizador);
       if (!utilizador) throw naoEncontrado();
-      return paraConta(utilizador);
+      return contaComFoto(utilizador);
     },
 
     /** PER-01 (PATCH /me): muda o nome. O email é do Auth0 e não se altera. 404 se a conta já não existir. */
     async alterarNome(idUtilizador, nome) {
       const utilizador = await userSapi.alterar(idUtilizador, { nome });
       if (!utilizador) throw naoEncontrado();
-      return paraConta(utilizador);
+      return contaComFoto(utilizador);
+    },
+
+    /**
+     * PER-02 (PUT /me/avatar): grava a foto no bucket (Wardrobe SAPI POST /photos?tipo=avatar) e o caminho em
+     * Utilizador.fotoPerfil (User SAPI PATCH /users/{id}). Devolve { fotoPerfilUrl }. 404 se a conta já não existir;
+     * 413 e 415 vêm da Wardrobe SAPI; sem Wardrobe SAPI configurada (WARDROBE_SAPI_URL), 503.
+     * A foto anterior fica no bucket até a conta ser eliminada (o DELETE /photos apaga a pasta toda).
+     * @param {number} idUtilizador
+     * @param {{ bytes: Buffer, formato: 'jpeg' | 'png' | 'webp' }} imagem já validada (receberImagem)
+     */
+    async mudarFoto(idUtilizador, imagem) {
+      if (!wardrobeSapi) {
+        const erro = servicoIndisponivel();
+        erro.causa = 'sem WARDROBE_SAPI_URL: a Account PAPI não consegue guardar a foto de perfil';
+        throw erro;
+      }
+      // Confirma primeiro que a conta existe, para não deixar fotos de contas que já não existem no bucket
+      if (!(await userSapi.obterPorId(idUtilizador))) throw naoEncontrado();
+      const { foto, url } = await wardrobeSapi.enviarAvatar(idUtilizador, imagem);
+      const utilizador = await userSapi.alterar(idUtilizador, { fotoPerfil: foto });
+      if (!utilizador) throw naoEncontrado();
+      return { fotoPerfilUrl: url };
     },
 
     /**

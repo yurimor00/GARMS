@@ -6,6 +6,8 @@
 import { CABECALHO_ID_UTILIZADOR, ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
 
 const SERVICO = 'account-papi';
+// PER-02: o upload leva até 5 MB e passa pela Account PAPI, pela Wardrobe SAPI (sharp) e pelo Supabase
+export const TIMEOUT_FOTO_MS = 20000;
 // PER-08: a Account PAPI fala com o Auth0 (token + DELETE) e com a User SAPI antes de responder
 export const TIMEOUT_ELIMINAR_MS = 15000;
 
@@ -23,6 +25,7 @@ const MENSAGEM_INDISPONIVEL = 'Não foi possível carregar a conta. Tente daqui 
  */
 export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch }) {
   const cliente = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs, fetch });
+    const clienteFoto = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: TIMEOUT_FOTO_MS, fetch });
   const clienteEliminar = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: TIMEOUT_ELIMINAR_MS, fetch });
 
   return {
@@ -88,6 +91,25 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
     async guardarLocalizacao(idUtilizador, { localizacaoAtiva, cidade, latitude, longitude }) {
       const corpo = { localizacaoAtiva, cidade, latitude, longitude };
       return pedidoMe('PUT', '/me/location', idUtilizador, localizacaoValida, corpo);
+    },
+
+        /**
+     * PER-02: PUT /me/avatar. A EAPI não abre o ficheiro: reencaminha o multipart tal como veio do browser
+     * (bytes e Content-Type com o boundary) e quem o valida é a Account PAPI.
+     * @param {number} idUtilizador
+     * @param {{ dados: Uint8Array, tipo: string }} multipart
+     * @returns {Promise<{ fotoPerfilUrl: string } | null>} FotoPerfil, ou null se a conta já não existir (404)
+     */
+    async mudarFoto(idUtilizador, multipart) {
+      const resposta = await comMensagemDaConta(clienteFoto.pedido('PUT', '/me/avatar', { idUtilizador, bruto: multipart }));
+      const { estado, corpo } = resposta;
+      if (estado === 200 && typeof corpo?.fotoPerfilUrl === 'string') return { fotoPerfilUrl: corpo.fotoPerfilUrl };
+      if (estado === 404) return null;
+      // 413 FICHEIRO_GRANDE e 415 FORMATO_INVALIDO são de quem usa a app: passam tal como vieram
+      if ((estado === 413 || estado === 415) && typeof corpo?.codigo === 'string' && typeof corpo?.mensagem === 'string') {
+        throw new ErroApi(estado, corpo.codigo, corpo.mensagem);
+      }
+      throw indisponivel(respostaInesperada(SERVICO, 'PUT /me/avatar', resposta));
     },
 
     /**

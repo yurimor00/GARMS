@@ -1,5 +1,4 @@
-// Rotas da Weather SAPI (contracts/weather-sapi.yaml 2.0.0). Só validam o pedido e chamam o serviço.
-// POST /alerts (webhook de alertas, weather.alert) fica para o SCRUM-103.
+// Rotas da Weather SAPI (contracts/weather-sapi.yaml 2.0.1). Só validam o pedido e chamam o serviço.
 import { Router } from 'express';
 import { ErroApi, validacao } from '@garms/common';
 import { coordenadasValidas } from './locais.js';
@@ -14,8 +13,9 @@ function numero(valor) {
 
 /**
  * @param {ReturnType<typeof import('./meteorologia.js').criarServicoMeteorologia>} meteorologia
+ * @param {ReturnType<typeof import('./alertas.js').criarServicoAlertas>} alertas
  */
-export function rotasMeteorologia(meteorologia) {
+export function rotasMeteorologia(meteorologia, alertas) {
   const router = Router();
 
   // SUG-03 (via EAPI), SUG-01/02 (Recommendation Service), HIS-01 (Planner PAPI)
@@ -48,6 +48,11 @@ export function rotasMeteorologia(meteorologia) {
     const texto = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     if (texto.length < 2) throw new ErroApi(422, 'PESQUISA_CURTA', 'Pesquisa com menos de 2 letras.');
     res.json(await meteorologia.procurarCidades(texto));
+  });
+
+  // SUG-07 (via EAPI, depois de validar a assinatura): alerta do Tomorrow.io → weather.alert
+  router.post('/alerts', async (req, res) => {
+    res.status(202).json(await alertas.registar(req.body));
   });
 
   // CronJob do Kubernetes, de 30 em 30 min (deploy/k8s/weather-sapi.yaml)

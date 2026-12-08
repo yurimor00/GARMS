@@ -18,10 +18,11 @@ export const SERVICO = 'weather-sapi';
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
  *   meteorologia: ReturnType<typeof import('./meteorologia.js').criarServicoMeteorologia>,
+ *   alertas: ReturnType<typeof import('./alertas.js').criarServicoAlertas>,
  *   versao?: string,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, meteorologia, versao }) {
+export function criarApp({ logger, chaveInterna, meteorologia, alertas, versao }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -37,7 +38,9 @@ export function criarApp({ logger, chaveInterna, meteorologia, versao }) {
 
   // Regra 1: serviço interno, todos os pedidos exigem X-Internal-Api-Key (401 NAO_AUTORIZADO)
   app.use(exigirChaveInterna(chaveInterna));
-  app.use('/api/v1', rotasMeteorologia(meteorologia));
+  // Corpo JSON só no POST /alerts (o corpo do Tomorrow.io que a EAPI reencaminha)
+  app.use(express.json({ limit: '1mb' }));
+  app.use('/api/v1', rotasMeteorologia(meteorologia, alertas));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

@@ -1,7 +1,7 @@
 """Alertas meteorológicos de ponta a ponta (SUG-06, SUG-07, SCRUM-103).
 
 simulador (scripts/simular-alerta.mjs) → webhook da EAPI → Weather SAPI → weather.alert no RabbitMQ → /ws da EAPI
-→ faixa «Weather alert» no topo da app.
+→ faixa «Alerta meteorológico» no topo da app.
 
 Só com a API real (na app com dados falsos não há /ws). O próprio teste põe o utilizador de teste 1 em Ponta Delgada
 (37.74, -25.67, o local do TOMORROW_LOCAIS) com as notificações ligadas, por PUT /me/location e PUT /me/notifications,
@@ -118,7 +118,7 @@ def test_SUG06_alerta_simulado_aparece_e_END_tira_a_faixa(pagina_vazia: Page, ap
 
         simular(id_alerta, "START")
         expect(alerta).to_have_count(1)
-        expect(alerta).to_contain_text("Weather alert")
+        expect(alerta).to_contain_text("Alerta meteorológico")
         expect(alerta).to_contain_text("Chuva forte prevista em Ponta Delgada")
 
         simular(id_alerta, "END")

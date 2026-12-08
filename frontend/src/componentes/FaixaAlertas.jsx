@@ -1,9 +1,9 @@
 // Faixa dos alertas meteorológicos no topo de todas as páginas (SUG-06, SCRUM-103).
-// Só mostra: os alertas chegam pelo /ws (useAlertasMeteo). Rótulo fixo «Weather alert»; o título e a descrição
+// Só mostra: os alertas chegam pelo /ws (useAlertasMeteo). Rótulo fixo «Alerta meteorológico»; o título e a descrição
 // aparecem como o fornecedor (Tomorrow.io) os manda, sem tradução (decisão «Falhas e detalhes dos alertas»).
 import estilos from './FaixaAlertas.module.css';
 
-export const ROTULO_ALERTA = 'Weather alert';
+export const ROTULO_ALERTA = 'Alerta meteorológico';
 
 /**
  * @param {{ alertas: { alertId: string, titulo: string, descricao: string | null }[], aoEsconder: (alertId: string) => void }} props

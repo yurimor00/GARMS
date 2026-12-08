@@ -53,7 +53,7 @@ describe('FaixaAlertas', () => {
   it('mostra o rótulo, o título e a descrição de cada alerta, empilhados', () => {
     render(<FaixaAlertas alertas={[CHUVA, VENTO]} aoEsconder={() => {}} />);
     const [chuva, vento] = screen.getAllByRole('alert');
-    expect(within(chuva).getByText('Weather alert')).toBeTruthy();
+    expect(within(chuva).getByText('Alerta meteorológico')).toBeTruthy();
     expect(within(chuva).getByText('Chuva forte')).toBeTruthy();
     expect(within(chuva).getByText('Chuva forte prevista em Ponta Delgada.')).toBeTruthy();
     expect(within(vento).getByText('Vento forte')).toBeTruthy();

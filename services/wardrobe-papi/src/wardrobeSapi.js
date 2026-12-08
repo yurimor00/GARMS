@@ -65,6 +65,7 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
   const cliente = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs, fetch });
   const clienteFotos = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs: timeoutFotosMs, fetch });
   const caminhoPeca = (idPeca) => `/pieces/${encodeURIComponent(idPeca)}`;
+  const caminhoConjunto = (idConjunto) => `/outfits/${encodeURIComponent(idConjunto)}`;
   
   return {
     /**
@@ -149,6 +150,55 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
         return resposta.corpo;
       }
       throw respostaInesperada(SERVICO, 'POST /outfits', resposta);
+    },
+    /** GET /outfits → { itens: Conjunto[], total } (total do X-Total-Count). */
+    async listarConjuntos(idUtilizador, filtros = {}) {
+      const resposta = await cliente.pedido('GET', '/outfits', { consulta: { ...filtros, idUtilizador } });
+      const cabecalhoTotal = resposta.cabecalhos?.get('x-total-count');
+      const total = /^\d+$/.test(cabecalhoTotal ?? '') ? Number(cabecalhoTotal) : NaN;
+      const valido = resposta.estado === 200 && Array.isArray(resposta.corpo?.items) && inteiroNaoNegativo(total);
+      if (!valido) throw respostaInesperada(SERVICO, 'GET /outfits', resposta);
+      return { itens: resposta.corpo.items, total };
+    },
+
+    /** GET /outfits/{idConjunto} → Conjunto, ou null se 404. */
+    async obterConjunto(idUtilizador, idConjunto) {
+      const resposta = await cliente.pedido('GET', caminhoConjunto(idConjunto), { consulta: { idUtilizador } });
+      if (resposta.estado === 200 && conjuntoValido(resposta.corpo)) return resposta.corpo;
+      if (resposta.estado === 404) return null;
+      throw respostaInesperada(SERVICO, 'GET /outfits/{idConjunto}', resposta);
+    },
+
+    /** PATCH /outfits/{idConjunto} → Conjunto atualizado, ou null se 404. */
+    async alterarConjunto(idUtilizador, idConjunto, alteracoes) {
+      const resposta = await cliente.pedido('PATCH', caminhoConjunto(idConjunto), {
+        consulta: { idUtilizador },
+        corpo: alteracoes,
+      });
+      if (resposta.estado === 200 && conjuntoValido(resposta.corpo)) return resposta.corpo;
+      if (resposta.estado === 404) return null;
+      throw respostaInesperada(SERVICO, 'PATCH /outfits/{idConjunto}', resposta);
+    },
+
+    /** DELETE /outfits/{idConjunto} → true se eliminado (204/200), false se 404. */
+    async eliminarConjunto(idUtilizador, idConjunto) {
+      const resposta = await cliente.pedido('DELETE', caminhoConjunto(idConjunto), { consulta: { idUtilizador } });
+      if (resposta.estado === 204 || resposta.estado === 200) return true;
+      if (resposta.estado === 404) return false;
+      throw respostaInesperada(SERVICO, 'DELETE /outfits/{idConjunto}', resposta);
+    },
+
+    /** PUT /outfits/{idConjunto}/favourite → { conjuntoFavorito }, ou null se 404. */
+    async marcarConjuntoFavorito(idUtilizador, idConjunto, conjuntoFavorito) {
+      const resposta = await cliente.pedido('PUT', `${caminhoConjunto(idConjunto)}/favourite`, {
+        consulta: { idUtilizador },
+        corpo: { conjuntoFavorito },
+      });
+      if (resposta.estado === 200 && typeof resposta.corpo?.conjuntoFavorito === 'boolean') {
+        return { conjuntoFavorito: resposta.corpo.conjuntoFavorito };
+      }
+      if (resposta.estado === 404) return null;
+      throw respostaInesperada(SERVICO, 'PUT /outfits/{idConjunto}/favourite', resposta);
     },
   };
 }

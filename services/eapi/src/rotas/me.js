@@ -1,6 +1,7 @@
 // Rotas /me da EAPI (contracts/openapi.yaml):
 // - GET /me (ACC-01, ACC-04): o primeiro pedido da app depois do login;
-// - SCRUM-124: PATCH /me (PER-01), GET/PUT /me/preferences (PER-04, PER-05), PUT /me/notifications (PER-06).
+// - SCRUM-124: PATCH /me (PER-01), GET/PUT /me/preferences (PER-04, PER-05), PUT /me/notifications (PER-06);
+// - SCRUM-126: PUT /me/location (SUG-05).
 //
 // Quando a rota corre, a autenticação já validou o token e resolveu o idUtilizador (criando a conta no
 // primeiro login, ACC-01). As escritas seguem para a Account PAPI (regra 2); as leituras de página AGREGAM,
@@ -89,6 +90,13 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
   // PER-06: liga ou desliga os avisos meteorológicos (weather:alert só vai a quem os tem ligados).
   router.put('/me/notifications', async (req, res) => {
     res.json(await exigirConta(req, await accountPapi.alterarNotificacoes(req.idUtilizador, req.body ?? {})));
+  });
+
+  // SUG-05: GPS ou cidade escolhida (a validação é da Account PAPI, que publica user.location.updated).
+  // Responde a LocalizacaoGuardada: as coordenadas ficam entre serviços (NFR-05).
+  router.put('/me/location', async (req, res) => {
+    const guardada = await exigirConta(req, await accountPapi.guardarLocalizacao(req.idUtilizador, req.body ?? {}));
+    res.json({ localizacaoAtiva: guardada.localizacaoAtiva, cidade: guardada.cidade });
   });
 
   // PER-07: o ficheiro JSON com tudo o que é da pessoa. 200 Exportacao | 401 | 503

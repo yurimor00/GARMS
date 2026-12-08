@@ -11,10 +11,12 @@ import { criarCacheCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
 import { rotasCatalogo } from './rotas/catalogo.js';
 import { rotasMe } from './rotas/me.js';
+import { rotasMeteorologia } from './rotas/meteorologia.js';
 import { rotasPecas } from './rotas/pecas.js';
 import { criarCacheUtilizadores, resolverUtilizador } from './utilizador.js';
 import { criarClienteWardrobePapi } from './wardrobePapi.js';
 import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
+import { criarClienteWeatherSapi } from './weatherSapi.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -49,6 +51,9 @@ const wardrobePapi = criarClienteWardrobePapi({ url: config.wardrobePapiUrl, cha
 // Catálogo (WDB-02): leitura direta à Wardrobe SAPI, com 1 h de cache em memória
 const wardrobeSapi = criarClienteWardrobeSapi({ url: config.wardrobeSapiUrl, chaveInterna: config.chaveInterna });
 const catalogo = criarCacheCatalogo({ wardrobeSapi, logger });
+// Meteorologia (SUG-03, SUG-04): leitura direta à Weather SAPI, que já tem a cache de 30 min no Redis.
+// 10 s de tempo limite: sem cache, a Weather SAPI ainda chama o Open-Meteo.
+const weatherSapi = criarClienteWeatherSapi({ url: config.weatherSapiUrl, chaveInterna: config.chaveInterna, timeoutMs: 10_000 });
 
 // Autenticação de todo o /api/v1: token do Auth0 → sub → idUtilizador (ACC-01)
 const autenticar = [
@@ -59,7 +64,12 @@ const autenticar = [
 const app = criarApp({
   logger,
   autenticar,
-  rotas: [rotasMe({ accountPapi, wardrobePapi, cache }), rotasCatalogo({ catalogo }), rotasPecas({ wardrobePapi })],
+  rotas: [
+    rotasMe({ accountPapi, wardrobePapi, cache }),
+    rotasCatalogo({ catalogo }),
+    rotasPecas({ wardrobePapi }),
+    rotasMeteorologia({ weatherSapi, accountPapi, cache }),
+  ],
   versao,
   trustProxy: config.trustProxy,
   verificacoes: {

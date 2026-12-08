@@ -1,4 +1,4 @@
-// SCRUM-124: PATCH /me, GET/PUT /me/preferences e PUT /me/notifications pela app inteira (supertest),
+// SCRUM-124: PATCH /me, GET/PUT /me/preferences e PUT /me/notifications (e SCRUM-126: PUT /me/location) pela app inteira (supertest),
 // com PAPIs falsas. A autenticação falsa põe o payload do token e o idUtilizador no pedido, como a verdadeira.
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
@@ -45,6 +45,7 @@ function montar({ accountPapi: a = {}, wardrobePapi: w = {} } = {}) {
     obterPreferencias: vi.fn(async () => PREFS),
     guardarPreferencias: vi.fn(async (_id, dados) => dados),
     alterarNotificacoes: vi.fn(async (_id, dados) => dados),
+    guardarLocalizacao: vi.fn(async (_id, dados) => ({ latitude: null, longitude: null, cidade: null, ...dados })),
     ...a,
   };
   const wardrobePapi = {
@@ -207,5 +208,43 @@ describe('PUT /api/v1/me/notifications (PER-06)', () => {
   it('503 se a Account PAPI falhar', async () => {
     const { app } = montar({ accountPapi: { alterarNotificacoes: falha(servicoIndisponivel()) } });
     expect((await request(app).put('/api/v1/me/notifications').send({ notificacoesAtivas: true })).status).toBe(503);
+  });
+});
+
+describe('PUT /api/v1/me/location (SUG-05)', () => {
+  const GPS = { localizacaoAtiva: true, latitude: 37.74123, longitude: -25.66789 };
+
+  it('200 com a LocalizacaoGuardada: só localizacaoAtiva e cidade, nunca as coordenadas (NFR-05)', async () => {
+    const { app, accountPapi } = montar({
+      accountPapi: {
+        guardarLocalizacao: vi.fn(async () => ({ localizacaoAtiva: true, cidade: null, latitude: 37.74, longitude: -25.67 })),
+      },
+    });
+    const res = await request(app).put('/api/v1/me/location').send(GPS);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ localizacaoAtiva: true, cidade: null });
+    expect(accountPapi.guardarLocalizacao).toHaveBeenCalledWith(7, GPS);
+  });
+
+  it('422 da Account PAPI (ex.: GPS sem coordenadas) passa para a app', async () => {
+    const erro = new ErroApi(422, 'VALIDACAO', 'Há campos inválidos.', [
+      { campo: 'latitude', erro: 'obrigatória com localizacaoAtiva = true' },
+    ]);
+    const { app } = montar({ accountPapi: { guardarLocalizacao: falha(erro) } });
+    const res = await request(app).put('/api/v1/me/location').send({ localizacaoAtiva: true });
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'latitude', erro: 'obrigatória com localizacaoAtiva = true' }]);
+  });
+
+  it('a conta já não existe: limpa a cache e responde 401', async () => {
+    const { app, cache } = montar({ accountPapi: { guardarLocalizacao: vi.fn(async () => null) } });
+    const res = await request(app).put('/api/v1/me/location').send(GPS);
+    expect(res.status).toBe(401);
+    expect(cache.apagar).toHaveBeenCalledWith('auth0|teste1');
+  });
+
+  it('503 se a Account PAPI falhar', async () => {
+    const { app } = montar({ accountPapi: { guardarLocalizacao: falha(servicoIndisponivel()) } });
+    expect((await request(app).put('/api/v1/me/location').send(GPS)).status).toBe(503);
   });
 });

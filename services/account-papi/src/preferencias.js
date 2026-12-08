@@ -4,6 +4,7 @@
 import { naoEncontrado } from '@garms/common';
 
 const EVENTO_PREFERENCIAS = 'user.preferences.updated';
+const EVENTO_LOCALIZACAO = 'user.location.updated';
 
 /**
  * @param {{
@@ -42,6 +43,23 @@ export function criarServicoPreferencias({ userSapi, eventos }) {
     async alterarNotificacoes(idUtilizador, notificacoesAtivas) {
       const prefs = ouNaoEncontrado(await userSapi.alterarPreferencias(idUtilizador, { notificacoesAtivas }));
       return { notificacoesAtivas: prefs.notificacoesAtivas };
+    },
+
+    /**
+     * SUG-05 (PUT /me/location): a localização já vem validada e arredondada (validarLocalizacao).
+     * Substitui os quatro campos na User SAPI e publica user.location.updated: a Weather SAPI passa a
+     * seguir o local (se houver coordenadas). Se o RabbitMQ falhar, a localização fica gravada na mesma.
+     */
+    async guardarLocalizacao(idUtilizador, localizacao) {
+      const prefs = ouNaoEncontrado(await userSapi.alterarPreferencias(idUtilizador, localizacao));
+      const guardada = {
+        localizacaoAtiva: prefs.localizacaoAtiva,
+        cidade: prefs.cidade,
+        latitude: prefs.latitude,
+        longitude: prefs.longitude,
+      };
+      await eventos.publicarSemFalhar(EVENTO_LOCALIZACAO, { idUtilizador, data: guardada });
+      return guardada;
     },
   };
 }

@@ -1,5 +1,5 @@
 // Cliente da Account PAPI (contracts/account-papi.yaml 2.0.1): POST /accounts (ACC-01), GET /accounts/{id} (ACC-04)
-// e as rotas /me do SCRUM-124 (PER-01, PER-04, PER-05, PER-06), sempre com o X-User-Id do utilizador autenticado.
+// e as rotas /me do SCRUM-124 (PER-01, PER-04, PER-05, PER-06) e do SCRUM-126 (SUG-05), sempre com o X-User-Id do utilizador autenticado.
 // O transporte (chave interna, correlationId, tempo limite, 503 se não responder) é o criarClienteInterno
 // do @garms/common, igual em todos os serviços; aqui fica só o que cada estado HTTP da Account PAPI quer dizer.
 import { CABECALHO_ID_UTILIZADOR, ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
@@ -77,6 +77,12 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
       const corpo = await pedidoMe('PUT', '/me/notifications', idUtilizador, notificacoesValidas, { notificacoesAtivas });
       return corpo && { notificacoesAtivas: corpo.notificacoesAtivas };
     },
+
+    /** SUG-05: PUT /me/location só com os quatro campos → Localizacao (com as coordenadas), ou null. */
+    async guardarLocalizacao(idUtilizador, { localizacaoAtiva, cidade, latitude, longitude }) {
+      const corpo = { localizacaoAtiva, cidade, latitude, longitude };
+      return pedidoMe('PUT', '/me/location', idUtilizador, localizacaoValida, corpo);
+    },
   };
 
   /**
@@ -105,6 +111,7 @@ const ehObjeto = (valor) => typeof valor === 'object' && valor !== null && !Arra
 const contaValida = (corpo) => Number.isInteger(corpo?.idUtilizador);
 const preferenciasValidas = (corpo) => Array.isArray(corpo?.estilos);
 const notificacoesValidas = (corpo) => typeof corpo?.notificacoesAtivas === 'boolean';
+const localizacaoValida = (corpo) => typeof corpo?.localizacaoAtiva === 'boolean';
 
 /** 422 no formato Erro, com campos, nenhum deles o X-User-Id. */
 function erroDeValidacaoDoCorpo(corpo) {

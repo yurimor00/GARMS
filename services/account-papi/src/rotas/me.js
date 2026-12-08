@@ -4,6 +4,7 @@ import express from 'express';
 import {
   exigirIdUtilizador,
   validarContaAlterar,
+  validarLocalizacao,
   validarNotificacoes,
   validarPreferenciasEstilo,
 } from '../validacao.js';
@@ -39,6 +40,11 @@ export function rotasMe({ contas, preferencias }) {
   router.put('/me/notifications', async (req, res) => {
     const { notificacoesAtivas } = validarNotificacoes(req.body);
     res.json(await preferencias.alterarNotificacoes(req.idUtilizador, notificacoesAtivas));
+  });
+
+  // SUG-05: GPS ou cidade escolhida; publica user.location.updated. 200 | 404 | 422 | 503
+  router.put('/me/location', async (req, res) => {
+    res.json(await preferencias.guardarLocalizacao(req.idUtilizador, validarLocalizacao(req.body)));
   });
 
   return router;

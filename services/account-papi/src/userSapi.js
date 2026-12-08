@@ -50,5 +50,24 @@ export function criarClienteUserSapi({ url, chaveInterna, timeoutMs, fetch }) {
       const resposta = await cliente.pedido('GET', `/users/${encodeURIComponent(idUtilizador)}`);
       return utilizadorOuNull('GET /users/{idUtilizador}', resposta);
     },
+
+    /** PER-04, PER-07: GET /users/{idUtilizador}/preferences → PreferenciasUtilizador ou null. */
+    async obterPreferencias(idUtilizador) {
+      const operacao = 'GET /users/{idUtilizador}/preferences';
+      const resposta = await cliente.pedido('GET', `/users/${encodeURIComponent(idUtilizador)}/preferences`);
+      if (resposta.estado === 200 && preferenciasValidas(resposta.corpo)) return resposta.corpo;
+      if (resposta.estado === 404) return null;
+      throw respostaInesperada(SERVICO, operacao, resposta);
+    },
   };
+}
+
+/** PreferenciasUtilizador com o mínimo que a Account PAPI usa; protege contra respostas estranhas. */
+function preferenciasValidas(corpo) {
+  return (
+    Array.isArray(corpo?.estilos) &&
+    ['priorizarFavorito', 'evitarRepeticao', 'aprenderComUso', 'localizacaoAtiva', 'notificacoesAtivas'].every(
+      (campo) => typeof corpo[campo] === 'boolean',
+    )
+  );
 }

@@ -65,5 +65,41 @@ export function criarRepositorioUtilizadores(pool) {
         ligacao.release();
       }
     },
+
+    /**
+     * PER-04, SUG-01: PreferenciaUtilizador + EstiloUtilizador (PreferenciasUtilizador do contrato),
+     * ou null se o utilizador não existir.
+     */
+    async obterPreferencias(idUtilizador) {
+      return lerPreferencias(pool, idUtilizador);
+    },
+  };
+}
+
+const COLUNAS_PREFERENCIAS =
+  'localizacaoAtiva, cidade, latitude, longitude, notificacoesAtivas, priorizarFavorito, evitarRepeticao, aprenderComUso';
+
+/** Lê PreferenciaUtilizador + EstiloUtilizador. TINYINT(1) → boolean; DECIMAL já vem como número (decimalNumbers). */
+async function lerPreferencias(executor, idUtilizador) {
+  const [linhas] = await executor.execute(
+    `SELECT ${COLUNAS_PREFERENCIAS} FROM PreferenciaUtilizador WHERE idUtilizador = ?`,
+    [idUtilizador],
+  );
+  const p = linhas[0];
+  if (!p) return null;
+  const [estilos] = await executor.execute(
+    'SELECT estilo FROM EstiloUtilizador WHERE idUtilizador = ? ORDER BY idEstiloUtilizador',
+    [idUtilizador],
+  );
+  return {
+    estilos: estilos.map((linha) => linha.estilo),
+    priorizarFavorito: Boolean(p.priorizarFavorito),
+    evitarRepeticao: Boolean(p.evitarRepeticao),
+    aprenderComUso: Boolean(p.aprenderComUso),
+    localizacaoAtiva: Boolean(p.localizacaoAtiva),
+    cidade: p.cidade ?? null,
+    latitude: p.latitude === null || p.latitude === undefined ? null : Number(p.latitude),
+    longitude: p.longitude === null || p.longitude === undefined ? null : Number(p.longitude),
+    notificacoesAtivas: Boolean(p.notificacoesAtivas),
   };
 }

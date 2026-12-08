@@ -5,7 +5,7 @@
 // Os dados do POST /accounts vêm do token, já tratados pela EAPI; valida-se na mesma porque a Account
 // PAPI não confia em quem a chama para cumprir o contrato (e a User SAPI recusaria com um 422 que
 // aqui seria lido como avaria).
-import { validacao } from '@garms/common';
+import { CABECALHO_ID_UTILIZADOR, validacao } from '@garms/common';
 
 // Formato simples x@y.z: o email vem do Auth0, que já o validou; isto só trava lixo óbvio.
 const FORMATO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -39,6 +39,22 @@ export function validarContaResolver(corpo) {
 
   if (campos.length) throw validacao(campos);
   return { authSub, nome, email };
+}
+
+/**
+ * Middleware das rotas /me: o X-User-Id (idUtilizador que a EAPI tirou do token do Auth0, regra 3) é
+ * obrigatório. Fica em req.idUtilizador. Sem ele, 422: é um erro de quem chama (a EAPI), não do utilizador.
+ */
+export function exigirIdUtilizador() {
+  return (req, _res, next) => {
+    const valor = req.get(CABECALHO_ID_UTILIZADOR);
+    const id = typeof valor === 'string' && /^\d+$/.test(valor) ? Number(valor) : NaN;
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return next(validacao([{ campo: CABECALHO_ID_UTILIZADOR, erro: 'tem de ser um inteiro maior ou igual a 1' }]));
+    }
+    req.idUtilizador = id;
+    next();
+  };
 }
 
 /** GET /accounts/{idUtilizador}: inteiro ≥ 1 (recusa "abc", "0", "7.5", "1e3"). */

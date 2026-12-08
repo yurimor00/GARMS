@@ -213,3 +213,21 @@ describe('Wardrobe PAPI: enviarFoto (ADD-01 POST /photos)', () => {
     expect(TIMEOUT_FOTOS_MS).toBe(20000);
   });
 });
+
+describe('Wardrobe PAPI: exportar (PER-07 GET /export)', () => {
+  const EXPORTACAO = { pecas: [{ idPeca: 42 }], conjuntos: [], historico: [], eventos: [] };
+
+  it('200: devolve as quatro listas e envia o X-User-Id', async () => {
+    const { cliente, pedidos } = clienteCom(200, { ...EXPORTACAO, extra: 1 });
+    expect(await cliente.exportar(7)).toEqual(EXPORTACAO);
+    expect(pedidos[0]).toMatchObject({ metodo: 'GET', url: 'http://wardrobe-papi:3006/api/v1/export' });
+    expect(pedidos[0].cabecalhos['X-User-Id']).toBe('7');
+  });
+
+  it.each([
+    ['200 sem uma das listas', 200, { pecas: [], conjuntos: [], historico: [] }],
+    ['503', 503, { codigo: 'SERVICO_INDISPONIVEL', mensagem: 'x' }],
+  ])('%s: 503 (tudo ou nada)', async (_, estado, corpo) => {
+    await expect(clienteCom(estado, corpo).cliente.exportar(7)).rejects.toMatchObject({ estado: 503 });
+  });
+});

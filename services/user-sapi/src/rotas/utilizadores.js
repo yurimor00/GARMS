@@ -31,5 +31,12 @@ export function rotasUtilizadores(utilizadores) {
     res.json(utilizador);
   });
 
+  // PER-04, PER-07, SUG-01: PreferenciasUtilizador. 200 | 404
+  router.get('/users/:idUtilizador/preferences', async (req, res) => {
+    const preferencias = await utilizadores.obterPreferencias(validarIdUtilizador(req.params.idUtilizador));
+    if (!preferencias) throw naoEncontrado();
+    res.json(preferencias);
+  });
+
   return router;
 }

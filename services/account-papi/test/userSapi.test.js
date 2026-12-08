@@ -89,3 +89,33 @@ describe('User SAPI: obterPorId (GET /users/{idUtilizador})', () => {
     await expect(cliente.obterPorId(7)).rejects.toMatchObject(ERRO_503);
   });
 });
+
+describe('User SAPI: obterPreferencias (GET /users/{idUtilizador}/preferences)', () => {
+  const PREFERENCIAS = {
+    estilos: ['casual'],
+    priorizarFavorito: true,
+    evitarRepeticao: true,
+    aprenderComUso: true,
+    localizacaoAtiva: false,
+    cidade: null,
+    latitude: null,
+    longitude: null,
+    notificacoesAtivas: true,
+  };
+
+  it('200: devolve as preferências', async () => {
+    const { cliente, pedidos } = clienteCom(200, PREFERENCIAS);
+    expect(await cliente.obterPreferencias(7)).toEqual(PREFERENCIAS);
+    expect(pedidos[0]).toMatchObject({ metodo: 'GET', url: 'http://user-sapi:3001/api/v1/users/7/preferences' });
+  });
+
+  it('404: null', async () => {
+    const { cliente } = clienteCom(404, { codigo: 'NAO_ENCONTRADO', mensagem: 'x' });
+    expect(await cliente.obterPreferencias(7)).toBeNull();
+  });
+
+  it('corpo estranho ou 500: 503', async () => {
+    await expect(clienteCom(200, { estilos: [] }).cliente.obterPreferencias(7)).rejects.toMatchObject(ERRO_503);
+    await expect(clienteCom(500, null).cliente.obterPreferencias(7)).rejects.toMatchObject(ERRO_503);
+  });
+});

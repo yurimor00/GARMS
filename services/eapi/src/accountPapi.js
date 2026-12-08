@@ -1,4 +1,5 @@
-// Cliente da Account PAPI (contracts/account-papi.yaml 2.0.1): POST /accounts (ACC-01) e GET /accounts/{id} (ACC-04).
+// Cliente da Account PAPI (contracts/account-papi.yaml 2.0.1): POST /accounts (ACC-01), GET /accounts/{id} (ACC-04)
+// e GET /me/preferences (PER-04, PER-07).
 // O transporte (chave interna, correlationId, tempo limite, 503 se não responder) é o criarClienteInterno
 // do @garms/common, igual em todos os serviços; aqui fica só o que cada estado HTTP da Account PAPI quer dizer.
 import { ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
@@ -52,6 +53,20 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
       if (estado === 200 && Number.isInteger(corpo?.idUtilizador)) return corpo;
       if (estado === 404) return null;
       // 422 (id inválido: bug nosso), 503 (a User SAPI falhou) ou resposta estranha
+      throw indisponivel(respostaInesperada(SERVICO, operacao, resposta));
+    },
+
+    /**
+     * GET /me/preferences (PER-04, PER-07), em nome do utilizador (X-User-Id).
+     * @returns {Promise<object | null>} PreferenciasUtilizador, ou null se a conta já não existir (404)
+     */
+    async obterPreferencias(idUtilizador) {
+      const operacao = 'GET /me/preferences';
+      const resposta = await comMensagemDaConta(cliente.pedido('GET', '/me/preferences', { idUtilizador }));
+      const { estado, corpo } = resposta;
+
+      if (estado === 200 && Array.isArray(corpo?.estilos)) return corpo;
+      if (estado === 404) return null;
       throw indisponivel(respostaInesperada(SERVICO, operacao, resposta));
     },
   };

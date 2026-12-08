@@ -11,6 +11,7 @@ import {
 } from '@garms/common';
 import { criarServicoContas } from './contas.js';
 import { rotasContas } from './rotas/contas.js';
+import { rotasMe } from './rotas/me.js';
 
 export const SERVICO = 'account-papi';
 
@@ -42,6 +43,7 @@ export function criarApp({ logger, chaveInterna, userSapi, versao }) {
 
   // Rotas do contrato (contracts/account-papi.yaml)
   app.use('/api/v1', rotasContas(criarServicoContas(userSapi)));
+  app.use('/api/v1', rotasMe(userSapi));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

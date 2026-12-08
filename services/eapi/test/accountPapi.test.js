@@ -138,3 +138,34 @@ describe('Account PAPI: obterConta (GET /accounts/{idUtilizador})', () => {
     });
   });
 });
+
+describe('Account PAPI: obterPreferencias (GET /me/preferences)', () => {
+  const PREFERENCIAS = {
+    estilos: ['casual'],
+    priorizarFavorito: true,
+    evitarRepeticao: true,
+    aprenderComUso: true,
+    localizacaoAtiva: false,
+    cidade: null,
+    latitude: null,
+    longitude: null,
+    notificacoesAtivas: true,
+  };
+
+  it('200: devolve as preferências; envia o X-User-Id', async () => {
+    const { cliente, recebido } = await papiFalsa((res) => res.json(PREFERENCIAS));
+    expect(await cliente.obterPreferencias(7)).toEqual(PREFERENCIAS);
+    expect(recebido).toMatchObject({ metodo: 'GET', caminho: '/api/v1/me/preferences' });
+    expect(recebido.cabecalhos['x-user-id']).toBe('7');
+  });
+
+  it('404: null (a conta já não existe)', async () => {
+    const { cliente } = await papiFalsa((res) => res.status(404).json({ codigo: 'NAO_ENCONTRADO', mensagem: 'x' }));
+    expect(await cliente.obterPreferencias(7)).toBeNull();
+  });
+
+  it('503 da PAPI ou corpo sem estilos: 503', async () => {
+    const { cliente } = await papiFalsa((res) => res.json({ cidade: 'x' }));
+    await expect(cliente.obterPreferencias(7)).rejects.toMatchObject({ estado: 503 });
+  });
+});

@@ -8,6 +8,9 @@
 // não derruba o resto):
 //   - GET /me              = Account PAPI GET /accounts/{id}  + Wardrobe PAPI GET /summary
 //   - GET /me/preferences  = Account PAPI GET /me/preferences + Wardrobe PAPI GET /favourites/summary
+// GET /me/export (PER-07, RGPD) junta tudo, sem partes opcionais: se alguma falhar é 503 (uma exportação
+// incompleta enganaria a pessoa):
+//   - GET /me/export       = Account PAPI GET /accounts/{id} + GET /me/preferences + Wardrobe PAPI GET /export
 import express from 'express';
 import { naoAutenticado } from '@garms/common';
 
@@ -86,6 +89,28 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
   // PER-06: liga ou desliga os avisos meteorológicos (weather:alert só vai a quem os tem ligados).
   router.put('/me/notifications', async (req, res) => {
     res.json(await exigirConta(req, await accountPapi.alterarNotificacoes(req.idUtilizador, req.body ?? {})));
+  });
+
+  // PER-07: o ficheiro JSON com tudo o que é da pessoa. 200 Exportacao | 401 | 503
+  router.get('/me/export', async (req, res) => {
+    const { idUtilizador } = req;
+    const [conta, preferencias, guardaRoupa] = await Promise.all([
+      accountPapi.obterConta(idUtilizador),
+      accountPapi.obterPreferencias(idUtilizador),
+      wardrobePapi.exportar(idUtilizador),
+    ]);
+    if (conta === null || preferencias === null) throw await contaJaNaoExiste(req);
+
+    res.set('Content-Disposition', `attachment; filename="digital-wardrobe-${idUtilizador}.json"`);
+    res.set('Cache-Control', 'no-store'); // dados pessoais: nada de caches pelo caminho
+    res.json({
+      conta,
+      preferencias,
+      pecas: guardaRoupa.pecas,
+      conjuntos: guardaRoupa.conjuntos,
+      historico: guardaRoupa.historico,
+      eventos: guardaRoupa.eventos,
+    });
   });
 
   return router;

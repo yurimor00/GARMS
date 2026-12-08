@@ -41,18 +41,15 @@ describe('Perfil: Eliminar conta (SCRUM-99)', () => {
     expect(await screen.findByRole('button', { name: 'Eliminar conta' })).toBeTruthy();
   });
 
-  it('passo 1: só continua depois de escrever ELIMINAR, e volta a pedir o login ao Auth0', async () => {
+  it('passo 1: pergunta se tem a certeza e, com «Eliminar», volta a pedir o login ao Auth0', async () => {
     const api = criarApiFalsa({ atrasoMs: 0 });
     const eliminar = vi.spyOn(api.conta, 'eliminar');
     abrir('/profile', api);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar conta' }));
-    const continuar = screen.getByRole('button', { name: 'Continuar' });
-    expect(continuar.disabled).toBe(true);
+    expect(screen.getByText('Tens a certeza de que queres eliminar a tua conta?')).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText(/Para continuar, escreve/), { target: { value: 'ELIMINAR' } });
-    expect(continuar.disabled).toBe(false);
-    fireEvent.click(continuar);
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
 
     expect(auth0.estado.loginWithRedirect).toHaveBeenCalledWith({
       authorizationParams: { prompt: 'login' },
@@ -65,7 +62,7 @@ describe('Perfil: Eliminar conta (SCRUM-99)', () => {
     abrir();
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar conta' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
-    expect(screen.queryByRole('button', { name: 'Continuar' })).toBeNull();
+    expect(screen.queryByText('Tens a certeza de que queres eliminar a tua conta?')).toBeNull();
     expect(screen.getByRole('button', { name: 'Eliminar conta' })).toBeTruthy();
     expect(auth0.estado.loginWithRedirect).not.toHaveBeenCalled();
   });
@@ -101,7 +98,6 @@ describe('Perfil: Eliminar conta (SCRUM-99)', () => {
     expect(screen.getByRole('button', { name: 'Eliminar a minha conta' }).disabled).toBe(false);
   });
 
-  
   it('login já não é recente (401 REAUTENTICACAO_NECESSARIA): mostra o erro e deixa voltar a iniciar sessão', async () => {
     const api = criarApiFalsa({ atrasoMs: 0 });
     api.conta.eliminar = async () => {
@@ -119,5 +115,4 @@ describe('Perfil: Eliminar conta (SCRUM-99)', () => {
       appState: { returnTo: '/profile?eliminar=confirmar' },
     });
   });
-
 });

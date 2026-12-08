@@ -24,8 +24,9 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_DADOS_FALSOS': JSON.stringify(dadosFalsos),
     },
     build: {
-      // O bloco principal (React, router, Auth0) tem ~520 kB, mas ~155 kB com gzip, que é o que viaja
-      chunkSizeWarningLimit: 600,
+      // O bloco principal (React, router, Auth0, socket.io-client) tem ~630 kB, mas ~190 kB com gzip, que é o
+      // que viaja
+      chunkSizeWarningLimit: 700,
     },
     server: {
       // A porta tem de ser esta: é a que está autorizada no Auth0 (callback e logout)

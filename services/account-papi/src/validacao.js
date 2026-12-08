@@ -49,3 +49,70 @@ export function validarIdUtilizador(valor) {
   }
   return id;
 }
+
+// --- SCRUM-124: rotas /me ------------------------------------------------------------------------
+
+const CABECALHO_ID_UTILIZADOR = 'X-User-Id';
+const ESTILOS = ['casual', 'minimalista', 'classico', 'elegante', 'desportivo', 'streetwear', 'boho'];
+// Regra de negócio do PER-05 (US: «escolher até 3 estilos»). A User SAPI repete-a só como guarda da BD.
+export const MAX_ESTILOS = 3;
+
+const objeto = (corpo) => (corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? corpo : {});
+
+function booleano(valor, campo, campos) {
+  if (typeof valor !== 'boolean') {
+    campos.push({ campo, erro: 'tem de ser true ou false' });
+    return undefined;
+  }
+  return valor;
+}
+
+/**
+ * Middleware: o X-User-Id (idUtilizador que a EAPI tirou do token do Auth0) é obrigatório nas rotas
+ * /me. Fica em req.idUtilizador. Sem ele, 422: é um erro de quem chama (a EAPI), não do utilizador.
+ */
+export function exigirIdUtilizador() {
+  return (req, _res, next) => {
+    const valor = req.get(CABECALHO_ID_UTILIZADOR);
+    const id = typeof valor === 'string' && /^\d+$/.test(valor) ? Number(valor) : NaN;
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return next(validacao([{ campo: CABECALHO_ID_UTILIZADOR, erro: 'tem de ser um inteiro maior ou igual a 1' }]));
+    }
+    req.idUtilizador = id;
+    next();
+  };
+}
+
+/** PATCH /me (ContaAlterar): só o nome, obrigatório, 1 a 45 caracteres. */
+export function validarContaAlterar(corpo) {
+  const campos = [];
+  const nome = textoObrigatorio(objeto(corpo).nome, 'nome', 45, campos);
+  if (campos.length) throw validacao(campos);
+  return { nome };
+}
+
+/** PUT /me/preferences (PreferenciasEstilo): todos os campos obrigatórios. */
+export function validarPreferenciasEstilo(corpo) {
+  const dados = objeto(corpo);
+  const campos = [];
+
+  let estilos = dados.estilos;
+  const valida =
+    Array.isArray(estilos) &&
+    estilos.length <= MAX_ESTILOS &&
+    estilos.every((e) => ESTILOS.includes(e)) &&
+    new Set(estilos).size === estilos.length;
+  if (!valida) {
+    campos.push({
+      campo: 'estilos',
+      erro: `lista sem repetidos, com no máximo ${MAX_ESTILOS} de: ${ESTILOS.join(', ')}`,
+    });
+    estilos = undefined;
+  }
+  const priorizarFavorito = booleano(dados.priorizarFavorito, 'priorizarFavorito', campos);
+  const evitarRepeticao = booleano(dados.evitarRepeticao, 'evitarRepeticao', campos);
+  const aprenderComUso = booleano(dados.aprenderComUso, 'aprenderComUso', campos);
+
+  if (campos.length) throw validacao(campos);
+  return { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso };
+}

@@ -14,6 +14,13 @@ function utilizadorValido(corpo) {
   return Number.isInteger(corpo?.idUtilizador) && corpo.idUtilizador >= 1 && typeof corpo.authSub === 'string';
 }
 
+/** PreferenciasUtilizador / PreferenciasEstilo: basta ter a lista de estilos para não serem lixo. */
+function preferenciasValidas(corpo) {
+  return Array.isArray(corpo?.estilos);
+}
+
+const caminhoUtilizador = (idUtilizador) => `/users/${encodeURIComponent(idUtilizador)}`;
+
 /**
  * @param {{ url: string, chaveInterna: string, timeoutMs?: number, fetch?: typeof fetch }} opcoes
  */
@@ -23,6 +30,13 @@ export function criarClienteUserSapi({ url, chaveInterna, timeoutMs, fetch }) {
   /** 200 com um UtilizadorRegisto → utilizador; 404 → null; resto → 503. */
   function utilizadorOuNull(operacao, resposta) {
     if (resposta.estado === 200 && utilizadorValido(resposta.corpo)) return resposta.corpo;
+    if (resposta.estado === 404) return null;
+    throw respostaInesperada(SERVICO, operacao, resposta);
+  }
+
+  /** 200 com preferências → preferências; 404 → null; resto → 503. */
+  function preferenciasOuNull(operacao, resposta) {
+    if (resposta.estado === 200 && preferenciasValidas(resposta.corpo)) return resposta.corpo;
     if (resposta.estado === 404) return null;
     throw respostaInesperada(SERVICO, operacao, resposta);
   }
@@ -49,6 +63,26 @@ export function criarClienteUserSapi({ url, chaveInterna, timeoutMs, fetch }) {
     async obterPorId(idUtilizador) {
       const resposta = await cliente.pedido('GET', `/users/${encodeURIComponent(idUtilizador)}`);
       return utilizadorOuNull('GET /users/{idUtilizador}', resposta);
+    },
+
+    /** PER-01: PATCH /users/{idUtilizador} só com o nome → UtilizadorRegisto ou null. */
+    async alterar(idUtilizador, { nome }) {
+      const resposta = await cliente.pedido('PATCH', caminhoUtilizador(idUtilizador), { corpo: { nome } });
+      return utilizadorOuNull('PATCH /users/{idUtilizador}', resposta);
+    },
+
+    /** PER-04: GET /users/{idUtilizador}/preferences → PreferenciasUtilizador ou null. */
+    async obterPreferencias(idUtilizador) {
+      const resposta = await cliente.pedido('GET', `${caminhoUtilizador(idUtilizador)}/preferences`);
+      return preferenciasOuNull('GET /users/{idUtilizador}/preferences', resposta);
+    },
+
+    /** PER-05: PUT /users/{idUtilizador}/preferences → PreferenciasEstilo guardadas ou null. */
+    async substituirEstilos(idUtilizador, { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso }) {
+      const resposta = await cliente.pedido('PUT', `${caminhoUtilizador(idUtilizador)}/preferences`, {
+        corpo: { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso },
+      });
+      return preferenciasOuNull('PUT /users/{idUtilizador}/preferences', resposta);
     },
   };
 }

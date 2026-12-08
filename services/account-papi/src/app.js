@@ -10,7 +10,9 @@ import {
   tratarErros,
 } from '@garms/common';
 import { criarServicoContas } from './contas.js';
+import { criarServicoPreferencias } from './preferencias.js';
 import { rotasContas } from './rotas/contas.js';
+import { rotasMe } from './rotas/me.js';
 
 export const SERVICO = 'account-papi';
 
@@ -41,7 +43,9 @@ export function criarApp({ logger, chaveInterna, userSapi, versao }) {
   app.use(express.json({ limit: '100kb' }));
 
   // Rotas do contrato (contracts/account-papi.yaml)
-  app.use('/api/v1', rotasContas(criarServicoContas(userSapi)));
+  const contas = criarServicoContas(userSapi);
+  app.use('/api/v1', rotasContas(contas));
+  app.use('/api/v1', rotasMe({ contas, preferencias: criarServicoPreferencias(userSapi) }));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

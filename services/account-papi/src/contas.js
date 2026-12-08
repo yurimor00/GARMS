@@ -64,5 +64,12 @@ export function criarServicoContas(userSapi) {
       if (!utilizador) throw naoEncontrado();
       return paraConta(utilizador);
     },
+
+    /** PER-01 (PATCH /me): muda o nome. O email é do Auth0 e não se altera. 404 se a conta já não existir. */
+    async alterarNome(idUtilizador, nome) {
+      const utilizador = await userSapi.alterar(idUtilizador, { nome });
+      if (!utilizador) throw naoEncontrado();
+      return paraConta(utilizador);
+    },
   };
 }

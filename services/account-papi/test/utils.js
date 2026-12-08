@@ -13,6 +13,22 @@ export function utilizador(idUtilizador, authSub, extra = {}) {
   };
 }
 
+/** PreferenciasUtilizador com os valores por omissão da migração V001. */
+export function preferenciasPorOmissao(extra = {}) {
+  return {
+    estilos: [],
+    priorizarFavorito: true,
+    evitarRepeticao: true,
+    aprenderComUso: true,
+    localizacaoAtiva: false,
+    cidade: null,
+    latitude: null,
+    longitude: null,
+    notificacoesAtivas: false,
+    ...extra,
+  };
+}
+
 /**
  * @param {object[]} [iniciais] utilizadores que já existem
  * @param {{ antesDeCriar?: (dados: object, guardar: (u: object) => void) => void }} [opcoes]
@@ -23,6 +39,12 @@ export function userSapiFalsa(iniciais = [], { antesDeCriar } = {}) {
   const chamadas = [];
   let proximoId = 100;
   const guardar = (u) => utilizadores.push(u);
+  // Preferências por omissão (os DEFAULT da tabela PreferenciaUtilizador), criadas na primeira leitura
+  const preferencias = new Map();
+  const preferenciasDe = (id) => {
+    if (!preferencias.has(id)) preferencias.set(id, preferenciasPorOmissao());
+    return preferencias.get(id);
+  };
 
   return {
     utilizadores,
@@ -42,6 +64,30 @@ export function userSapiFalsa(iniciais = [], { antesDeCriar } = {}) {
     async obterPorId(idUtilizador) {
       chamadas.push(['obterPorId', idUtilizador]);
       return utilizadores.find((u) => u.idUtilizador === idUtilizador) ?? null;
+    },
+    // SCRUM-124
+    async alterar(idUtilizador, campos) {
+      chamadas.push(['alterar', idUtilizador, campos]);
+      const u = utilizadores.find((x) => x.idUtilizador === idUtilizador);
+      if (!u) return null;
+      Object.assign(u, campos);
+      return u;
+    },
+    async obterPreferencias(idUtilizador) {
+      chamadas.push(['obterPreferencias', idUtilizador]);
+      if (!utilizadores.some((u) => u.idUtilizador === idUtilizador)) return null;
+      return preferenciasDe(idUtilizador);
+    },
+    async substituirEstilos(idUtilizador, dados) {
+      chamadas.push(['substituirEstilos', idUtilizador, dados]);
+      if (!utilizadores.some((u) => u.idUtilizador === idUtilizador)) return null;
+      Object.assign(preferenciasDe(idUtilizador), dados);
+      return dados;
+    },
+    async alterarPreferencias(idUtilizador, campos) {
+      chamadas.push(['alterarPreferencias', idUtilizador, campos]);
+      if (!utilizadores.some((u) => u.idUtilizador === idUtilizador)) return null;
+      return Object.assign(preferenciasDe(idUtilizador), campos);
     },
   };
 }

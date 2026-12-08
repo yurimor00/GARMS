@@ -156,6 +156,17 @@ describe('eventos: user.location.updated', () => {
     expect(meteorologia.seguirLocal).not.toHaveBeenCalled();
   });
 
+  it('cidade guardada sem coordenadas (SUG-05, caso válido): não segue e não deixa aviso; coordenadas inválidas avisam', async () => {
+    const log = { warn: vi.fn(), debug: vi.fn() };
+    const meteorologia = { seguirLocal: vi.fn(async () => {}) };
+    const tratar = criarTratamentoEventos({ meteorologia, logger: log });
+    await tratar({ type: 'user.location.updated', data: { localizacaoAtiva: false, cidade: 'Lisboa', latitude: null, longitude: null } });
+    expect(log.warn).not.toHaveBeenCalled();
+    await tratar({ type: 'user.location.updated', data: { latitude: 100, longitude: 0 } });
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(meteorologia.seguirLocal).not.toHaveBeenCalled();
+  });
+
   it('se o Redis falhar, lança (o RabbitMQ volta a entregar)', async () => {
     const { meteorologia, tratar } = montarTratamento();
     meteorologia.seguirLocal.mockRejectedValueOnce(new Error('Redis em baixo'));

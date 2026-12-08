@@ -89,3 +89,108 @@ describe('User SAPI: obterPorId (GET /users/{idUtilizador})', () => {
     await expect(cliente.obterPorId(7)).rejects.toMatchObject(ERRO_503);
   });
 });
+
+// --- SCRUM-124 ---------------------------------------------------------------------------------
+
+const PREFERENCIAS = {
+  estilos: ['casual'],
+  priorizarFavorito: true,
+  evitarRepeticao: true,
+  aprenderComUso: true,
+  localizacaoAtiva: false,
+  cidade: null,
+  latitude: null,
+  longitude: null,
+  notificacoesAtivas: false,
+};
+const ESTILO = { estilos: ['casual'], priorizarFavorito: true, evitarRepeticao: false, aprenderComUso: true };
+
+describe('User SAPI: alterar (PATCH /users/{idUtilizador}, PER-01)', () => {
+  it('200: devolve o utilizador e envia só o nome', async () => {
+    const { cliente, pedidos } = clienteCom(200, UTILIZADOR);
+    expect(await cliente.alterar(7, { nome: 'Sara F.' })).toEqual(UTILIZADOR);
+    expect(pedidos[0]).toMatchObject({
+      metodo: 'PATCH',
+      url: 'http://user-sapi:3001/api/v1/users/7',
+      corpo: { nome: 'Sara F.' },
+    });
+  });
+
+  it('404: null', async () => {
+    const { cliente } = clienteCom(404, { codigo: 'NAO_ENCONTRADO', mensagem: 'x' });
+    expect(await cliente.alterar(7, { nome: 'X' })).toBeNull();
+  });
+
+  it.each([[422], [500]])('%i: 503', async (estado) => {
+    const { cliente } = clienteCom(estado, { codigo: 'X', mensagem: 'x' });
+    await expect(cliente.alterar(7, { nome: 'X' })).rejects.toMatchObject(ERRO_503);
+  });
+});
+
+describe('User SAPI: obterPreferencias (GET /users/{idUtilizador}/preferences, PER-04)', () => {
+  it('200: devolve as preferências', async () => {
+    const { cliente, pedidos } = clienteCom(200, PREFERENCIAS);
+    expect(await cliente.obterPreferencias(7)).toEqual(PREFERENCIAS);
+    expect(pedidos[0]).toMatchObject({ metodo: 'GET', url: 'http://user-sapi:3001/api/v1/users/7/preferences' });
+  });
+
+  it('404: null', async () => {
+    const { cliente } = clienteCom(404, { codigo: 'NAO_ENCONTRADO', mensagem: 'x' });
+    expect(await cliente.obterPreferencias(7)).toBeNull();
+  });
+
+  it.each([
+    ['500', 500, { codigo: 'ERRO_INTERNO', mensagem: 'x' }],
+    ['200 sem a lista de estilos', 200, { nome: 'x' }],
+  ])('%s: 503', async (_, estado, corpo) => {
+    const { cliente } = clienteCom(estado, corpo);
+    await expect(cliente.obterPreferencias(7)).rejects.toMatchObject(ERRO_503);
+  });
+});
+
+describe('User SAPI: substituirEstilos (PUT /users/{idUtilizador}/preferences, PER-05)', () => {
+  it('200: devolve as PreferenciasEstilo e envia só os quatro campos', async () => {
+    const { cliente, pedidos } = clienteCom(200, ESTILO);
+    expect(await cliente.substituirEstilos(7, { ...ESTILO, cidade: 'x' })).toEqual(ESTILO);
+    expect(pedidos[0]).toMatchObject({
+      metodo: 'PUT',
+      url: 'http://user-sapi:3001/api/v1/users/7/preferences',
+      corpo: ESTILO,
+    });
+  });
+
+  it('404: null', async () => {
+    const { cliente } = clienteCom(404, { codigo: 'NAO_ENCONTRADO', mensagem: 'x' });
+    expect(await cliente.substituirEstilos(7, ESTILO)).toBeNull();
+  });
+
+  it.each([
+    ['422 (bug: a Account PAPI já validou)', 422, { codigo: 'VALIDACAO', mensagem: 'x' }],
+    ['200 sem a lista de estilos', 200, {}],
+  ])('%s: 503', async (_, estado, corpo) => {
+    const { cliente } = clienteCom(estado, corpo);
+    await expect(cliente.substituirEstilos(7, ESTILO)).rejects.toMatchObject(ERRO_503);
+  });
+});
+
+describe('User SAPI: alterarPreferencias (PATCH /users/{idUtilizador}/preferences, PER-06)', () => {
+  it('200: devolve as PreferenciasUtilizador e envia só os campos dados', async () => {
+    const { cliente, pedidos } = clienteCom(200, PREFERENCIAS);
+    expect(await cliente.alterarPreferencias(7, { notificacoesAtivas: true })).toEqual(PREFERENCIAS);
+    expect(pedidos[0]).toMatchObject({
+      metodo: 'PATCH',
+      url: 'http://user-sapi:3001/api/v1/users/7/preferences',
+      corpo: { notificacoesAtivas: true },
+    });
+  });
+
+  it('404: null', async () => {
+    const { cliente } = clienteCom(404, { codigo: 'NAO_ENCONTRADO', mensagem: 'x' });
+    expect(await cliente.alterarPreferencias(7, { notificacoesAtivas: true })).toBeNull();
+  });
+
+  it('500: 503', async () => {
+    const { cliente } = clienteCom(500, { codigo: 'ERRO_INTERNO', mensagem: 'x' });
+    await expect(cliente.alterarPreferencias(7, { notificacoesAtivas: true })).rejects.toMatchObject(ERRO_503);
+  });
+});

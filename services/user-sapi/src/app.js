@@ -9,6 +9,7 @@ import {
   rotasHealth,
   tratarErros,
 } from '@garms/common';
+import { rotasPreferencias } from './rotas/preferencias.js';
 import { rotasUtilizadores } from './rotas/utilizadores.js';
 
 export const SERVICO = 'user-sapi';
@@ -18,11 +19,12 @@ export const SERVICO = 'user-sapi';
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
  *   utilizadores: ReturnType<typeof import('./utilizadores.js').criarRepositorioUtilizadores>,
+ *   preferencias: ReturnType<typeof import('./preferencias.js').criarRepositorioPreferencias>,
  *   versao?: string,
  *   verificacoes?: Record<string, () => Promise<unknown>>,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, utilizadores, versao, verificacoes = {} }) {
+export function criarApp({ logger, chaveInterna, utilizadores, preferencias, versao, verificacoes = {} }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -39,6 +41,7 @@ export function criarApp({ logger, chaveInterna, utilizadores, versao, verificac
 
   // Rotas do contrato (contracts/user-sapi.yaml)
   app.use('/api/v1', rotasUtilizadores(utilizadores));
+  app.use('/api/v1', rotasPreferencias(preferencias));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

@@ -10,7 +10,9 @@ import {
   tratarErros,
 } from '@garms/common';
 import { criarServicoContas } from './contas.js';
+import { criarServicoPreferencias } from './preferencias.js';
 import { rotasContas } from './rotas/contas.js';
+import { rotasMe } from './rotas/me.js';
 
 export const SERVICO = 'account-papi';
 
@@ -19,10 +21,11 @@ export const SERVICO = 'account-papi';
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
  *   userSapi: ReturnType<typeof import('./userSapi.js').criarClienteUserSapi>,
+ *   eventos: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
  *   versao?: string,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, userSapi, versao }) {
+export function criarApp({ logger, chaveInterna, userSapi, eventos, versao }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -41,7 +44,9 @@ export function criarApp({ logger, chaveInterna, userSapi, versao }) {
   app.use(express.json({ limit: '100kb' }));
 
   // Rotas do contrato (contracts/account-papi.yaml)
-  app.use('/api/v1', rotasContas(criarServicoContas(userSapi)));
+  const contas = criarServicoContas(userSapi);
+  app.use('/api/v1', rotasContas(contas));
+  app.use('/api/v1', rotasMe({ contas, preferencias: criarServicoPreferencias({ userSapi, eventos }) }));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

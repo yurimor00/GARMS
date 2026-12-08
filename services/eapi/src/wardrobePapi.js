@@ -1,5 +1,6 @@
 // Cliente da Wardrobe PAPI (contracts/wardrobe-papi.yaml 1.0.2):
 // - GET /summary (ACC-04): os contadores do GET /me;
+// - GET /favourites/summary (PER-04): o resumo dos favoritos do GET /me/preferences (SCRUM-124);
 // - as peças (WDB-01, WDB-03 a WDB-06, ADD-02), que a EAPI só encaminha (SCRUM-122).
 //
 // Dois tempos limite:
@@ -72,6 +73,20 @@ export function criarClienteWardrobePapi({
         return { pecas: corpo.pecas, conjuntos: corpo.conjuntos, usos: corpo.usos };
       }
       throw respostaInesperada(SERVICO, 'GET /summary', resposta);
+    },
+
+    /**
+     * PER-04: GET /favourites/summary com X-User-Id. Secundário como os contadores (mesmo tempo limite
+     * curto): quem decide que a página continua sem ele (favoritos: null) é a rota.
+     * @returns {Promise<{ pecas: number, conjuntos: number }>}
+     */
+    async obterResumoFavoritos(idUtilizador) {
+      const resposta = await contadores.pedido('GET', '/favourites/summary', { idUtilizador });
+      const { estado, corpo } = resposta;
+      if (estado === 200 && [corpo?.pecas, corpo?.conjuntos].every(contadorValido)) {
+        return { pecas: corpo.pecas, conjuntos: corpo.conjuntos };
+      }
+      throw respostaInesperada(SERVICO, 'GET /favourites/summary', resposta);
     },
 
     /**

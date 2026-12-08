@@ -10,6 +10,7 @@
 //   garms-rabbitmq  user, password
 //   garms-eapi      REDIS_URL, RABBITMQ_URL (com os hosts internos do cluster: redis, rabbitmq), INTERNAL_API_KEY
 //                   e, se existir no .env, WEATHER_ALERT_WEBHOOK_SECRET (webhook do Tomorrow.io, SUG-07)
+//   garms-account-papi   INTERNAL_API_KEY, RABBITMQ_URL (host interno rabbitmq)
 //   garms-wardrobe-papi  INTERNAL_API_KEY, RABBITMQ_URL (host interno rabbitmq)
 //   garms-weather-sapi   INTERNAL_API_KEY, REDIS_URL, RABBITMQ_URL (hosts internos redis, rabbitmq);
 //                        a chave também é lida pelo CronJob refresh-forecasts
@@ -71,6 +72,7 @@ const secrets = {
   },
   'garms-account-papi': {
     INTERNAL_API_KEY: env.INTERNAL_API_KEY,
+    RABBITMQ_URL: rabbitmqUrl,
   },
   'garms-wardrobe-papi': {
     INTERNAL_API_KEY: env.INTERNAL_API_KEY,

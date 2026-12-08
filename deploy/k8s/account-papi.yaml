@@ -41,7 +41,7 @@ spec:
             - configMapRef:
                 name: garms-config
             - secretRef:
-                name: garms-account-papi # INTERNAL_API_KEY (criado por deploy/k8s/secrets.mjs)
+                name: garms-account-papi # INTERNAL_API_KEY e RABBITMQ_URL (criado por deploy/k8s/secrets.mjs)
           ports:
             - name: http
               containerPort: 3004

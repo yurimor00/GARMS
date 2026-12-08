@@ -152,6 +152,20 @@ Os `.yaml` só mudam quando a diferença afetar quem chama a API.
 - **Limitação conhecida:** a limpeza das fotos não usadas em 24 h e o consumidor de `user.deleted` (que chama o `DELETE /photos`) ainda não existem. O contrato da EAPI passa a dizer que estão «por implementar»; o consumidor fica para o SCRUM-99.
 - **Testes:** o docker compose e o CI usam o bucket `fotos-testes` (`SUPABASE_BUCKET_COMPOSE`), porque o MySQL deles tem números de utilizador diferentes dos do Azure. O cluster usa o `fotos`.
 
+### Conta e preferências (SCRUM-124): openapi.yaml 2.0.5, account-papi.yaml 2.0.2
+
+- **`openapi.yaml`, `PreferenciasVista.favoritos` passa a aceitar `null`:** continua a vir sempre na resposta do `GET /me/preferences`, mas é `null` quando a Wardrobe PAPI não responde em 2 s (ou responde fora do seu contrato).
+  - **Porquê:** a regra 7, como nos `contadores` do `GET /me` (2.0.3). O resumo dos favoritos é secundário; se a falha dele desse 503, a página de preferências e o perfil não abriam.
+  - **Porquê `null` e não `0`:** `0` é um valor verdadeiro (um utilizador sem favoritos).
+- **`openapi.yaml`, só na implementação (sem mudar o `.yaml`):**
+  - **Coordenadas fora da resposta:** a Account PAPI devolve `latitude` e `longitude`, mas o `GET /me/preferences` só devolve os campos da `PreferenciasVista` (o contrato já não os tinha). As coordenadas exatas ficam entre serviços (NFR-05).
+  - **Conta que já não existe:** nas rotas `PATCH /me`, `GET/PUT /me/preferences` e `PUT /me/notifications`, um 404 da Account PAPI faz o mesmo que no `GET /me`: a EAPI apaga o `sub` do Redis e responde 401 `NAO_AUTENTICADO`. O 401 já estava no contrato.
+- **`account-papi.yaml`, novo 404 `NAO_ENCONTRADO` em `PATCH /me`, `GET /me/preferences`, `PUT /me/preferences` e `PUT /me/notifications`:** quando a conta do `X-User-Id` já não existe (ex.: eliminada enquanto a EAPI ainda tinha o `sub → idUtilizador` em cache no Redis).
+  - **Porquê:** é a verdade, e é o mesmo código que o `GET /accounts/{idUtilizador}` já usava. A alternativa era responder 503, mas a app mostraria «serviço indisponível», o que é falso.
+- **`account-papi.yaml`, novo 422 `VALIDACAO` em `GET /me/preferences`:** sem `X-User-Id`, ou com um valor que não é um inteiro maior ou igual a 1. As outras rotas `/me` já tinham 422 (pelo corpo); passa a valer também para o cabeçalho, como na Wardrobe PAPI 1.0.2.
+- **Evento `user.preferences.updated`:** publicado pela Account PAPI no `PUT /me/preferences`, com o envelope habitual e `data: { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso }`. Se o RabbitMQ falhar, as preferências ficam gravadas na mesma (`publicarSemFalhar`). O `PUT /me/notifications` não publica evento: quem usa as notificações é a EAPI, que as lê do `GET /me/preferences`.
+- **User SAPI (sem mudar o `.yaml`):** o `PUT /users/{id}/preferences` corre numa transação (`SELECT ... FOR UPDATE`, atualizar as opções, apagar e inserir os estilos). O `PATCH /users/{id}/preferences` arredonda a latitude e a longitude a 2 casas (NFR-05).
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

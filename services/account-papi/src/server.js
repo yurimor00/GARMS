@@ -7,6 +7,7 @@ import { criarApp, SERVICO } from './app.js';
 import { criarClienteAuth0 } from './auth0.js';
 import { lerConfig } from './config.js';
 import { criarClienteUserSapi } from './userSapi.js';
+import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -21,6 +22,12 @@ if (!auth0.configurado) {
   logger.warn('sem AUTH0_MGMT_DOMAIN/AUTH0_M2M_CLIENT_ID/AUTH0_M2M_CLIENT_SECRET: DELETE /me vai responder 502');
 }
 
+// Wardrobe SAPI (PER-02). Sem WARDROBE_SAPI_URL, só a foto de perfil fica indisponível.
+const wardrobeSapi = config.wardrobeSapiUrl
+  ? criarClienteWardrobeSapi({ url: config.wardrobeSapiUrl, chaveInterna: config.chaveInterna })
+  : null;
+if (!wardrobeSapi) logger.warn('sem WARDROBE_SAPI_URL: PUT /me/avatar vai responder 503 e as contas vêm sem foto');
+
 const app = criarApp({
   logger,
   versao,
@@ -28,6 +35,7 @@ const app = criarApp({
   userSapi: criarClienteUserSapi({ url: config.userSapiUrl, chaveInterna: config.chaveInterna }),
   eventos: rabbit,
   auth0,
+  wardrobeSapi,
 });
 
 const servidor = app.listen(config.porta, () => {

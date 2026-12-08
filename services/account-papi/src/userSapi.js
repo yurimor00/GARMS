@@ -65,9 +65,15 @@ export function criarClienteUserSapi({ url, chaveInterna, timeoutMs, fetch }) {
       return utilizadorOuNull('GET /users/{idUtilizador}', resposta);
     },
 
-    /** PER-01: PATCH /users/{idUtilizador} só com o nome → UtilizadorRegisto ou null. */
-    async alterar(idUtilizador, { nome }) {
-      const resposta = await cliente.pedido('PATCH', caminhoUtilizador(idUtilizador), { corpo: { nome } });
+    /**
+     * PER-01 (nome) e PER-02 (fotoPerfil): PATCH /users/{idUtilizador} só com os campos enviados →
+     * UtilizadorRegisto ou null.
+     */
+    async alterar(idUtilizador, { nome, fotoPerfil }) {
+      const corpo = {};
+      if (nome !== undefined) corpo.nome = nome;
+      if (fotoPerfil !== undefined) corpo.fotoPerfil = fotoPerfil;
+      const resposta = await cliente.pedido('PATCH', caminhoUtilizador(idUtilizador), { corpo });
       return utilizadorOuNull('PATCH /users/{idUtilizador}', resposta);
     },
 

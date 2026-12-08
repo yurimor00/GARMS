@@ -31,6 +31,14 @@ export function caminhoDoUtilizador(caminho, idUtilizador) {
   return /^[A-Za-z0-9._-]+$/.test(ficheiro) && !ficheiro.startsWith('.');
 }
 
+/** Caminho da foto de perfil do utilizador: avatares/{idUtilizador}/{ficheiro}, sem subpastas nem «..» (PER-02). */
+export function avatarDoUtilizador(caminho, idUtilizador) {
+  const prefixo = `${PASTAS.avatar}/${idUtilizador}/`;
+  if (typeof caminho !== 'string' || !caminho.startsWith(prefixo)) return false;
+  const ficheiro = caminho.slice(prefixo.length);
+  return /^[A-Za-z0-9._-]+$/.test(ficheiro) && !ficheiro.startsWith('.');
+}
+
 /** Caminho da miniatura de uma foto: a mesma pasta e o mesmo nome, com _thumb.webp. */
 export function caminhoMiniatura(caminho) {
   return `${caminho.replace(/\.[A-Za-z0-9]+$/, '')}_thumb.webp`;

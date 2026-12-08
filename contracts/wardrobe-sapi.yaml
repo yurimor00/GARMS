@@ -363,6 +363,56 @@ paths:
               example:
                 codigo: SERVICO_INDISPONIVEL
                 mensagem: Serviço temporariamente indisponível.
+  /photos/link:
+    get:
+      operationId: getPhotoLink
+      summary: Link assinado da foto de perfil
+      description: '**Usado por:** Account PAPI (PER-02), para pôr o `fotoPerfilUrl` na Conta. Só aceita fotos da
+        pasta `avatares/{idUtilizador}/` do próprio utilizador. O link vale 1 hora. Sem Supabase configurado, responde
+        `{ url: null }` (como as listas, que vêm sem links).'
+      tags:
+      - Peças e fotos
+      parameters:
+      - $ref: '#/components/parameters/IdUtilizador'
+      - name: foto
+        in: query
+        required: true
+        schema:
+          type: string
+          example: avatares/7/2b1f0c.jpg
+        description: Caminho no bucket guardado em Utilizador.fotoPerfil
+      responses:
+        '200':
+          description: Link assinado (ou null, sem Supabase configurado)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type:
+                    - string
+                    - 'null'
+                    format: uri
+                    example: https://storage.exemplo/avatares/7/2b1f0c.jpg?assinatura=…
+                required:
+                - url
+        '401':
+          $ref: '#/components/responses/ChaveInterna'
+        '404':
+          description: Foto fora da pasta de avatares do utilizador (FOTO_INVALIDA)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: FOTO_INVALIDA
+                mensagem: Foto inexistente ou de outro utilizador
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
+
   /outfits:
     get:
       operationId: listOutfits

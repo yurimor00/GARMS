@@ -1,7 +1,10 @@
 // Moldura de todas as páginas: marca GARMS, navegação e o conteúdo da página (<Outlet />).
 // Mobile-first: no telemóvel a navegação fica em baixo; a partir de 900 px passa a barra lateral.
+// No topo do conteúdo, a faixa dos alertas meteorológicos que chegam pelo /ws (SUG-06, SCRUM-103).
 import { NavLink, Outlet } from 'react-router-dom';
 import { config } from '../config.js';
+import { useAlertasMeteo } from '../tempoReal/useAlertasMeteo.js';
+import { FaixaAlertas } from './FaixaAlertas.jsx';
 import estilos from './Layout.module.css';
 
 const ICONES = {
@@ -28,6 +31,7 @@ function Icone({ caminho }) {
 }
 
 export function Layout() {
+  const { alertas, esconder } = useAlertasMeteo();
   return (
     <div className={estilos.app}>
       <a href="#conteudo" className={estilos.saltar}>
@@ -58,6 +62,7 @@ export function Layout() {
       </aside>
 
       <main id="conteudo" className={estilos.conteudo}>
+        <FaixaAlertas alertas={alertas} aoEsconder={esconder} />
         <Outlet />
       </main>
     </div>

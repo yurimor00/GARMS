@@ -1,0 +1,79 @@
+/* Faixa dos alertas: fica presa ao topo do conteúdo ao fazer scroll; vários alertas empilhados. */
+.faixa {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  margin-bottom: var(--espaco-4);
+}
+
+.alerta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco-3);
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-manteiga);
+  color: var(--cor-texto);
+  box-shadow: var(--sombra);
+}
+
+.icone {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--cor-erro);
+}
+
+.texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.texto p {
+  margin: 0;
+}
+
+.rotulo {
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cor-texto-secundario);
+}
+
+.titulo {
+  font-weight: var(--peso-forte);
+}
+
+.descricao {
+  font-size: var(--texto-pequeno);
+  color: var(--cor-texto-secundario);
+  overflow-wrap: anywhere;
+}
+
+/* Alvo de toque de 44 px (acessibilidade no telemóvel) */
+.fechar {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: calc(-1 * var(--espaco-2)) calc(-1 * var(--espaco-3)) 0 0;
+  border: none;
+  border-radius: var(--raio-pequeno);
+  background: transparent;
+  color: var(--cor-texto-secundario);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fechar:hover {
+  background: rgb(31 38 35 / 6%);
+}
+
+.fechar:focus-visible {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 2px;
+}

@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe PAPI (Process API)
-  version: 1.0.3
+  version: 1.0.4
   description: |-
     Process API das peças, fotos e conjuntos, com as regras de posse (cada um só vê e altera o que é seu) e as validações do catálogo.
 
     - **Consumidor:** só a EAPI, que envia o utilizador autenticado em `X-User-Id`.
     - **Dependências:** Wardrobe SAPI.
-    - **Publica:** `wardrobe.piece.changed`, `wardrobe.outfit.changed`, `wardrobe.favourite.changed`.
+    - **Publica:** `wardrobe.piece.changed`, `wardrobe.outfit.changed`, `wardrobe.favourite.changed`,, planner.outfit.worn (HIS-01) .
     - **Consome:** `user.deleted` (apaga as fotos do utilizador no bucket; o resto já saiu por CASCADE).
 
     IDs inteiros e nomes de campos iguais às colunas da base de dados. Erros no formato `Erro`. Todos os pedidos levam `X-Internal-Api-Key`.
@@ -22,6 +22,7 @@ tags:
 - name: Resumos
 - name: Peças
 - name: Conjuntos
+- name: Histórico
 paths:
   /summary:
     parameters:
@@ -641,6 +642,74 @@ paths:
           $ref: '#/components/responses/Validacao'
         '503':
           $ref: '#/components/responses/ServicoIndisponivel'
+
+  /wear-logs:
+    parameters:
+    - $ref: '#/components/parameters/XUserId'
+    post:
+      operationId: createWearLog
+      summary: Registar o conjunto usado num dia
+      description: |-
+        **Usado por:** EAPI (HIS-01, SCRUM-33). Fica na Wardrobe PAPI porque a Planner PAPI não existe (ver ALTERACOES.md).
+
+        **Chama:** Wardrobe SAPI POST /wear-logs (confirma a posse e copia o nome e as peças do conjunto).
+
+        **Publica:** `planner.outfit.worn`.
+      tags:
+      - Histórico
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                idConjunto:
+                  type: integer
+                  minimum: 1
+                  example: 9
+                dataUso:
+                  type: string
+                  format: date
+                  example: '2026-12-09'
+                  description: Hoje (UTC) por omissão; não pode ser futura
+                condicaoMeteo:
+                  type:
+                  - string
+                  - 'null'
+                  example: chuva
+                  description: A EAPI envia-o quando a data é hoje
+                temperatura:
+                  type:
+                  - number
+                  - 'null'
+                  example: 17.5
+                  description: A EAPI envia-a quando a data é hoje
+              required:
+              - idConjunto
+      responses:
+        '201':
+          description: Registo criado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  idRegistoUso:
+                    type: integer
+                    minimum: 1
+                    example: 130
+                required:
+                - idRegistoUso
+        '401':
+          $ref: '#/components/responses/ChaveInterna'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
+
 components:
   securitySchemes:
     chaveInterna:

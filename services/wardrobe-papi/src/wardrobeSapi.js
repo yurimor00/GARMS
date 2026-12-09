@@ -182,6 +182,16 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
       }
       throw respostaInesperada(SERVICO, 'POST /outfits', resposta);
     },
+
+      /** POST /wear-logs (HIS-01) → RegistoUso criado, ou null se o conjunto não existir ou for de outra pessoa. */
+    async registarUso(idUtilizador, dados) {
+      const resposta = await cliente.pedido('POST', '/wear-logs', { corpo: { ...dados, idUtilizador } });
+      const id = resposta.corpo?.idRegistoUso;
+      if (resposta.estado === 201 && Number.isSafeInteger(id) && id >= 1) return resposta.corpo;
+      if (resposta.estado === 404) return null;
+      throw respostaInesperada(SERVICO, 'POST /wear-logs', resposta);
+    },
+
     /** GET /outfits → { itens: Conjunto[], total } (total do X-Total-Count). */
     async listarConjuntos(idUtilizador, filtros = {}) {
       const resposta = await cliente.pedido('GET', '/outfits', { consulta: { ...filtros, idUtilizador } });

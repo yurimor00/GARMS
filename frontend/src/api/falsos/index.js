@@ -249,7 +249,7 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           return null;
         }),
     },
-    
+
     catalogo: {
       obter: () => responder(() => CATALOGO),
     },
@@ -357,6 +357,26 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           const conjunto = encontrarConjunto(idConjunto);
           conjunto.conjuntoFavorito = Boolean(conjuntoFavorito);
           return { conjuntoFavorito: conjunto.conjuntoFavorito };
+        }),
+    },
+
+    historico: {
+      // HIS-01: regista o conjunto usado numa data (hoje por omissão, nunca futura) e conta o uso
+      registar: ({ idConjunto, dataUso } = {}) =>
+        responder(() => {
+          const conjunto = encontrarConjunto(idConjunto);
+          const hoje = new Date().toISOString().slice(0, 10);
+          const data = dataUso ?? hoje;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+            throw validacao([{ campo: 'dataUso', erro: 'tem de ser uma data no formato AAAA-MM-DD' }]);
+          }
+          if (data > hoje) throw validacao([{ campo: 'dataUso', erro: 'não pode ser uma data futura' }]);
+          conjunto.usos += 1;
+          for (const idPeca of conjunto.idsPecas) {
+            const peca = estado.pecas.find((p) => p.idPeca === idPeca);
+            if (peca) peca.usos += 1;
+          }
+          return { idRegistoUso: (estado.proximoId += 1) };
         }),
     },
 

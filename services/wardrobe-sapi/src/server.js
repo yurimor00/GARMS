@@ -11,6 +11,7 @@ import { criarRepositorioExportacao } from './exportacao.js';
 import { criarFotosSemArmazenamento, criarFotosSupabase } from './fotos.js';
 import { criarRepositorioPecas } from './pecas.js';
 import { criarRepositorioConjuntos } from './conjuntos.js';
+import { criarRepositorioRegistosUso } from './registosUso.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -40,6 +41,7 @@ const app = criarApp({
   catalogo: criarRepositorioCatalogo(mysql.pool),
   pecas: criarRepositorioPecas(mysql.pool),
   conjuntos: criarRepositorioConjuntos(mysql.pool),
+  registosUso: criarRepositorioRegistosUso(mysql.pool),
   // Provisório até ao SCRUM-120 (Supabase Storage)
   fotos,
   contadores: criarRepositorioContadores(mysql.pool),

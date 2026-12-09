@@ -1,0 +1,51 @@
+.registar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  margin-top: var(--espaco-2);
+}
+
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  margin-top: var(--espaco-2);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-fundo);
+}
+
+.etiqueta {
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+  color: var(--cor-texto-secundario);
+}
+
+.campo {
+  min-height: 44px; /* área de toque mínima no mobile */
+  padding: 0 var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  font: inherit;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}
+
+.erro {
+  margin: 0;
+  font-size: var(--texto-pequeno);
+  color: var(--cor-erro);
+}
+
+.sucesso {
+  margin: 0;
+  font-size: var(--texto-pequeno);
+  color: var(--cor-primaria);
+}

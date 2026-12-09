@@ -59,6 +59,20 @@ describe('FaixaAlertas', () => {
     expect(within(vento).getByText('Vento forte')).toBeTruthy();
   });
 
+  it('mostra quando é o alerta (fase e horas)', () => {
+    const fim = new Date(Date.now() + 3 * 60 * 60 * 1000);
+    const horaFim = new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit', hour12: false }).format(fim);
+    render(<FaixaAlertas alertas={[CHUVA, { ...VENTO, fase: 'PRIOR' }]} aoEsconder={() => {}} />);
+    const [chuva, vento] = screen.getAllByRole('alert');
+    expect(within(chuva).getByText('Em curso')).toBeTruthy();
+    expect(within(vento).getByText('Previsto')).toBeTruthy();
+    cleanup();
+    render(<FaixaAlertas alertas={[{ ...CHUVA, fim: fim.toISOString() }]} aoEsconder={() => {}} />);
+    // «às 18:00» no mesmo dia, «10/12 às 18:00» se o fim já for amanhã
+    const texto = screen.getByText((conteudo) => conteudo.startsWith('Em curso até ')).textContent;
+    expect(texto.endsWith(`às ${horaFim}`)).toBe(true);
+  });
+
   it('o «×» chama aoEsconder com o alertId', () => {
     const aoEsconder = vi.fn();
     render(<FaixaAlertas alertas={[CHUVA]} aoEsconder={aoEsconder} />);

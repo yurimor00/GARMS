@@ -22,5 +22,8 @@
   },
   "allowScripts": {
     "browser-tabs-lock@1.3.0": true
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }

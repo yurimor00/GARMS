@@ -4,6 +4,7 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import { useApi } from '../../api/ContextoApi.jsx';
 import { usePedido } from '../../api/usePedido.js';
+import { useTerminarSessao } from '../../autenticacao/useTerminarSessao.js';
 import { ACarregar, Botao, CabecalhoPagina, EstadoErro } from '../../componentes';
 import { ContaPerfil } from './ContaPerfil.jsx';
 import { DescarregarDados } from './DescarregarDados.jsx';
@@ -13,7 +14,8 @@ import { NotificacoesPerfil, PreferenciasPerfil } from './PreferenciasPerfil.jsx
 import estilos from './Perfil.module.css';
 
 export function Perfil() {
-  const { user, logout } = useAuth0();
+  const { user } = useAuth0();
+  const terminarSessao = useTerminarSessao();
   const api = useApi();
   const { dados, erro, aCarregar, recarregar } = usePedido(
     () => Promise.all([api.conta.obter(), api.conta.obterPreferencias()]),
@@ -42,8 +44,8 @@ export function Perfil() {
       <DescarregarDados />
       <EliminarConta />
       <div className={estilos.sair}>
-        {/* Logout do Auth0 (termina a sessão lá também) e volta à app, que pede o login outra vez */}
-        <Botao variante="secundario" onClick={() => logout({ logoutParams: { returnTo: window.location.origin } })}>
+        {/* Logout do Auth0 (termina a sessão lá também) e volta à página inicial pública */}
+        <Botao variante="secundario" onClick={terminarSessao}>
           Terminar sessão
         </Botao>
       </div>

@@ -407,7 +407,31 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
             .sort((a, b) => b.dataUso.localeCompare(a.dataUso) || b.idRegistoUso - a.idRegistoUso)
             .map(({ idsPecas, ...registo }) => ({ ...registo, pecas: idsPecas.map(pecaNoConjunto) }));
         }),
-      // HIS-01: regista o conjunto usado numa data (hoje por omissão, nunca futura) e conta o uso
+     
+      // HIS-03: peças mais e menos usadas nos últimos 30 ou 90 dias (no máximo 5 em cada lista, sem repetir)
+      estatisticas: ({ periodo = '30d' } = {}) =>
+        responder(() => {
+          if (periodo !== '30d' && periodo !== '90d') throw validacao([{ campo: 'periodo', erro: 'tem de ser 30d ou 90d' }]);
+          const desde = dataLocal(periodo === '90d' ? -89 : -29);
+          const vezes = new Map();
+          for (const registo of estado.registos) {
+            if (registo.dataUso < desde) continue;
+            for (const idPeca of registo.idsPecas) vezes.set(idPeca, (vezes.get(idPeca) ?? 0) + 1);
+          }
+          const usos = estado.pecas
+            .filter((p) => !p.eliminada)
+            .map(({ idPeca, nome, miniaturaUrl }) => ({ peca: { idPeca, nome, miniaturaUrl }, vezes: vezes.get(idPeca) ?? 0 }));
+          const porNome = (a, b) => a.peca.nome.localeCompare(b.peca.nome, 'pt') || a.peca.idPeca - b.peca.idPeca;
+          const maisUsadas = usos.filter((u) => u.vezes > 0).sort((a, b) => b.vezes - a.vezes || porNome(a, b)).slice(0, 5);
+          const escolhidas = new Set(maisUsadas.map((u) => u.peca.idPeca));
+          const menosUsadas = usos
+            .filter((u) => !escolhidas.has(u.peca.idPeca))
+            .sort((a, b) => a.vezes - b.vezes || porNome(a, b))
+            .slice(0, 5);
+          return { periodo, maisUsadas, menosUsadas };
+        }),   
+        
+        // HIS-01: regista o conjunto usado numa data (hoje por omissão, nunca futura) e conta o uso
       registar: ({ idConjunto, dataUso } = {}) =>
         responder(() => {
           const conjunto = encontrarConjunto(idConjunto);

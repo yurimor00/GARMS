@@ -324,3 +324,61 @@ describe('Histórico de utilização (HIS-02)', () => {
     expect(await screen.findByRole('heading', { name: 'Algo correu mal' })).toBeTruthy();
   });
 });
+
+describe('Estatísticas de utilização (HIS-03)', () => {
+  const nomesDe = (titulo) =>
+    within(screen.getByRole('region', { name: titulo }))
+      .getAllByRole('link')
+      .map((ligacao) => ligacao.textContent);
+
+  it('o histórico tem a ligação para as estatísticas', async () => {
+    abrir('/outfits/history');
+    await screen.findByRole('heading', { level: 1, name: 'Histórico' });
+    expect(screen.getByRole('link', { name: 'Estatísticas' }).getAttribute('href')).toBe('/outfits/stats');
+  });
+
+  it('mostra as peças mais usadas e as menos usadas dos últimos 30 dias, sem repetir peças', async () => {
+    abrir('/outfits/stats');
+    await screen.findByRole('heading', { level: 2, name: 'Mais usadas' });
+
+    expect(screen.getByRole('button', { name: 'Últimos 30 dias' }).getAttribute('aria-pressed')).toBe('true');
+    expect(nomesDe('Mais usadas')).toEqual(['Calças de ganga', 'Sapatilhas', 'Botas de chuva', 'Calções de linho', 'Camisola de lã']);
+    expect(within(screen.getByRole('region', { name: 'Mais usadas' })).getAllByText('2 vezes')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Calças de ganga' }).getAttribute('href')).toBe('/pieces/45');
+
+    expect(nomesDe('Menos usadas')).toEqual([
+      'Blusão de ganga',
+      'Botins de camurça',
+      'Calças de fato de treino',
+      'Camisa de algodão',
+      'Camisola de gola alta',
+    ]);
+    expect(within(screen.getByRole('region', { name: 'Menos usadas' })).getAllByText('Nunca usada')).toHaveLength(5);
+  });
+
+  it('«Últimos 90 dias» conta também os usos mais antigos', async () => {
+    const api = novaApi();
+    await api.historico.registar({ idConjunto: 11, dataUso: somarDias(dataDeHoje(), -40) });
+    const estatisticas = vi.spyOn(api.historico, 'estatisticas');
+    abrir('/outfits/stats', api);
+    await screen.findByRole('heading', { level: 2, name: 'Mais usadas' });
+    expect(nomesDe('Mais usadas')[0]).toBe('Calças de ganga');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Últimos 90 dias' }));
+
+    await waitFor(() => expect(nomesDe('Mais usadas')[0]).toBe('Sapatilhas'));
+    expect(screen.getByText('3 vezes')).toBeTruthy();
+    expect(estatisticas).toHaveBeenLastCalledWith({ periodo: '90d' });
+    expect(screen.getByRole('button', { name: 'Últimos 90 dias' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('sem peças: mostra o estado vazio', async () => {
+    abrir('/outfits/stats', novaApi({ cenario: 'vazio' }));
+    expect(await screen.findByRole('heading', { name: 'Ainda não há peças' })).toBeTruthy();
+  });
+
+  it('se a API falhar: mostra o erro', async () => {
+    abrir('/outfits/stats', novaApi({ cenario: 'erro' }));
+    expect(await screen.findByRole('heading', { name: 'Algo correu mal' })).toBeTruthy();
+  });
+});

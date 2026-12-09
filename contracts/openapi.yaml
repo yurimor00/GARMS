@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.11
+  version: 2.0.12
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -1364,9 +1364,9 @@ paths:
       operationId: getWearStats
       summary: Ver as peças mais e menos usadas
       description: |-
-        **HIS-03** · Conta as peças de cada registo (RegistoUsoPeca), incluindo as das sugestões aceites.
+        **HIS-03** · Conta as peças de cada registo (RegistoUsoPeca), incluindo as das sugestões aceites. Até 5 peças em cada lista; uma peça nunca aparece nas duas. menosUsadas inclui as peças nunca usadas no período (vezes = 0).
 
-        **Fluxo:** EAPI → Planner PAPI → Wardrobe SAPI.
+        **Fluxo:** EAPI → Wardrobe PAPI → Wardrobe SAPI. A Planner PAPI não existe (SCRUM-35). O filtro idPeca ainda não está implementado.
 
         **Rastreabilidade:** US11 · UC-17 · FR-09
       tags:

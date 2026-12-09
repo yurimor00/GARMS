@@ -1,9 +1,11 @@
-// Rotas do histórico da Wardrobe SAPI (contracts/wardrobe-sapi.yaml): HIS-01 (SCRUM-33) e HIS-02 (SCRUM-34).
+// Rotas do histórico da Wardrobe SAPI (contracts/wardrobe-sapi.yaml): HIS-01 (SCRUM-33), HIS-02 (SCRUM-34) e
+// HIS-03 (SCRUM-35).
 // Valida o FORMATO do pedido (as regras, como a data não poder ser futura, são da Wardrobe PAPI), chama o
 // repositório (src/registosUso.js), troca o caminho da foto das peças por miniaturaUrl e responde.
 import express from 'express';
 import { naoEncontrado, validacao } from '@garms/common';
 import { caminhoMiniatura } from '../fotos.js';
+import { ordenarUsos } from '../registosUso.js';
 
 const ORIGENS = Object.freeze(['sugestao', 'manual', 'evento']);
 const FORMATO_DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -68,6 +70,24 @@ export function validarRegistosUsoListar(query = {}) {
   return { idUtilizador, desde: query.from, ate: query.to };
 }
 
+/**
+ * Query do GET /wear-logs/aggregates → { idUtilizador, desde }, ou 422. from é opcional (sem ele, contam-se
+ * todos os registos); o período (30 ou 90 dias) é escolhido pela Wardrobe PAPI.
+ */
+export function validarAgregadosUso(query = {}) {
+  const campos = [];
+  const texto = query.idUtilizador;
+  const idUtilizador = typeof texto === 'string' && /^\d+$/.test(texto) ? Number(texto) : NaN;
+  if (!Number.isSafeInteger(idUtilizador) || idUtilizador < 1) {
+    campos.push({ campo: 'idUtilizador', erro: 'tem de ser um inteiro maior ou igual a 1' });
+  }
+  if (query.from !== undefined && !dataValida(query.from)) {
+    campos.push({ campo: 'from', erro: 'tem de ser uma data no formato AAAA-MM-DD' });
+  }
+  if (campos.length) throw validacao(campos);
+  return { idUtilizador, desde: query.from ?? null };
+}
+
 /** Peças com foto → PecaNoConjunto ({ idPeca, eliminada, miniaturaUrl }). */
 async function anexarMiniaturas(pecas, fotos) {
   const miniaturas = pecas.map((p) => (p.foto ? caminhoMiniatura(p.foto) : null));
@@ -97,6 +117,23 @@ export function rotasRegistosUso(registosUso, fotos) {
     res.json(registos.map((r) => ({ ...r, pecas: r.pecas.map(() => todas[i++]) })));
   });
 
+  // HIS-03: peças mais e menos usadas desde from (AgregadoUso). 200 | 422
+  router.get('/wear-logs/aggregates', async (req, res) => {
+    const { idUtilizador, desde } = validarAgregadosUso(req.query);
+    const { maisUsadas, menosUsadas } = ordenarUsos(await registosUso.contarUsosPecas(idUtilizador, desde));
+    // Miniaturas das duas listas assinadas de uma vez
+    const todas = [...maisUsadas, ...menosUsadas];
+    const miniaturas = await anexarMiniaturas(todas.map((u) => ({ ...u, eliminada: false })), fotos);
+    const usoPeca = (u, i) => ({
+      peca: { idPeca: u.idPeca, nome: u.nome, miniaturaUrl: miniaturas[i].miniaturaUrl },
+      vezes: u.vezes,
+    });
+    res.json({
+      maisUsadas: maisUsadas.map((u, i) => usoPeca(u, i)),
+      menosUsadas: menosUsadas.map((u, i) => usoPeca(u, maisUsadas.length + i)),
+    });
+  });
+  
   // HIS-01: grava RegistoUso + RegistoUsoPeca (copia o nome e as peças do conjunto). 201 | 404 | 422
   router.post('/wear-logs', async (req, res) => {
     const dados = validarRegistoUsoCriar(req.body);

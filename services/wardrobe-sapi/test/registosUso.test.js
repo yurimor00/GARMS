@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { criarLogger } from '@garms/common';
 import { criarApp } from '../src/app.js';
 import { criarFotosSemArmazenamento } from '../src/fotos.js';
-import { criarRepositorioRegistosUso } from '../src/registosUso.js';
-import { validarRegistoUsoCriar, validarRegistosUsoListar } from '../src/rotas/registosUso.js';
+import { criarRepositorioRegistosUso, ordenarUsos } from '../src/registosUso.js';
+import { validarAgregadosUso, validarRegistoUsoCriar, validarRegistosUsoListar } from '../src/rotas/registosUso.js';
 
 const logger = criarLogger({ servico: 'wardrobe-sapi', nivel: 'silent' });
 const CHAVE = 'chave-de-teste';
@@ -306,5 +306,82 @@ describe('Wardrobe SAPI: GET /wear-logs (HIS-02)', () => {
     const res = await pedir('idUtilizador=7');
     expect(res.status).toBe(422);
     expect(registosUso.listar).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('Wardrobe SAPI: estatísticas de uso (HIS-03)', () => {
+  const uso = (idPeca, nome, vezes) => ({ idPeca, nome, foto: null, estadoFoto: 'pendente', vezes });
+
+  it('contarUsosPecas: só peças do utilizador não eliminadas, a contar os registos desde a data', async () => {
+    const pool = {
+      execute: vi.fn(async () => [[{ idPeca: 42, nome: 'Casaco', foto: 'pecas/7/42.jpg', estadoFoto: 'processada', vezes: 3 }]]),
+    };
+    const usos = await criarRepositorioRegistosUso(pool).contarUsosPecas(7, '2026-11-10');
+
+    const [sql, params] = pool.execute.mock.calls[0];
+    expect(sql).toContain('LEFT JOIN RegistoUsoPeca');
+    expect(sql).toContain('r.dataUso >= ?');
+    expect(sql).toContain('p.eliminadaData IS NULL');
+    expect(params).toEqual([7, '2026-11-10', 7]);
+    expect(usos).toEqual([{ idPeca: 42, nome: 'Casaco', foto: 'pecas/7/42.jpg', estadoFoto: 'processada', vezes: 3 }]);
+  });
+
+  it('contarUsosPecas sem data: conta todos os registos', async () => {
+    const pool = { execute: vi.fn(async () => [[]]) };
+    await criarRepositorioRegistosUso(pool).contarUsosPecas(7, null);
+    const [sql, params] = pool.execute.mock.calls[0];
+    expect(sql).not.toContain('dataUso');
+    expect(params).toEqual([7, 7]);
+  });
+
+  it('ordenarUsos: mais usadas só com usos, menos usadas com as restantes (incluindo 0), sem repetir peças', () => {
+    const usos = [uso(1, 'A', 0), uso(2, 'B', 4), uso(3, 'C', 1), uso(4, 'D', 4), uso(5, 'E', 0)];
+    const { maisUsadas, menosUsadas } = ordenarUsos(usos, 2);
+    expect(maisUsadas.map((u) => u.idPeca)).toEqual([2, 4]);
+    expect(menosUsadas.map((u) => u.idPeca)).toEqual([1, 5]);
+  });
+
+  it('ordenarUsos com poucas peças: nenhuma aparece nas duas listas', () => {
+    const { maisUsadas, menosUsadas } = ordenarUsos([uso(1, 'A', 2), uso(2, 'B', 1)]);
+    expect(maisUsadas.map((u) => u.idPeca)).toEqual([1, 2]);
+    expect(menosUsadas).toEqual([]);
+  });
+
+  it('validarAgregadosUso: from opcional; 422 com idUtilizador ou data inválidos', () => {
+    expect(validarAgregadosUso({ idUtilizador: '7', from: '2026-11-10' })).toEqual({ idUtilizador: 7, desde: '2026-11-10' });
+    expect(validarAgregadosUso({ idUtilizador: '7' })).toEqual({ idUtilizador: 7, desde: null });
+    expect(() => validarAgregadosUso({ idUtilizador: '7', from: '2026-02-30' })).toThrow();
+    expect(() => validarAgregadosUso({ idUtilizador: '0' })).toThrow();
+  });
+
+  it('GET /wear-logs/aggregates: 200 com AgregadoUso (peça com idPeca, nome e miniaturaUrl, e vezes)', async () => {
+    const registosUso = {
+      contarUsosPecas: vi.fn(async () => [uso(42, 'Casaco', 3), uso(43, 'Camisola', 0), uso(44, 'T-shirt', 1)]),
+    };
+    const app = criarApp({ logger, chaveInterna: CHAVE, registosUso, fotos: criarFotosSemArmazenamento() });
+    const res = await request(app)
+      .get('/api/v1/wear-logs/aggregates?idUtilizador=7&from=2026-11-10')
+      .set('X-Internal-Api-Key', CHAVE);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      maisUsadas: [
+        { peca: { idPeca: 42, nome: 'Casaco', miniaturaUrl: null }, vezes: 3 },
+        { peca: { idPeca: 44, nome: 'T-shirt', miniaturaUrl: null }, vezes: 1 },
+      ],
+      menosUsadas: [{ peca: { idPeca: 43, nome: 'Camisola', miniaturaUrl: null }, vezes: 0 }],
+    });
+    expect(registosUso.contarUsosPecas).toHaveBeenCalledWith(7, '2026-11-10');
+  });
+
+  it('GET /wear-logs/aggregates: 422 com from inválido, sem chamar o repositório', async () => {
+    const registosUso = { contarUsosPecas: vi.fn() };
+    const app = criarApp({ logger, chaveInterna: CHAVE, registosUso, fotos: criarFotosSemArmazenamento() });
+    const res = await request(app)
+      .get('/api/v1/wear-logs/aggregates?idUtilizador=7&from=ontem')
+      .set('X-Internal-Api-Key', CHAVE);
+    expect(res.status).toBe(422);
+    expect(registosUso.contarUsosPecas).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
-// /api/v1/wear-logs: registar o conjunto usado num dia (POST, HIS-01, SCRUM-33) e consultar o histórico
-// (GET, HIS-02, SCRUM-34). Contrato: contracts/openapi.yaml.
+// /api/v1/wear-logs: registar o conjunto usado num dia (POST, HIS-01, SCRUM-33), consultar o histórico
+// (GET, HIS-02, SCRUM-34) e as estatísticas (GET /wear-logs/stats, HIS-03, SCRUM-35). Contrato: contracts/openapi.yaml.
 //
 // Decisão SCRUM-33: a Planner PAPI não existe, por isso a EAPI encaminha para a Wardrobe PAPI (ver
 // contracts/ALTERACOES.md). A EAPI não tem regras do histórico: a Wardrobe PAPI valida o corpo (data não
@@ -54,6 +54,12 @@ export function rotasRegistosUso({ wardrobePapi, weatherSapi, accountPapi, cache
     res.json(await wardrobePapi.listarRegistosUso(req.idUtilizador, periodo));
   });
 
+  // HIS-03: 200 Estatisticas | 401 | 422 | 503. O periodo (30d ou 90d) é validado pela Wardrobe PAPI.
+  router.get('/wear-logs/stats', async (req, res) => {
+    const { periodo } = req.query;
+    res.json(await wardrobePapi.obterEstatisticasUso(req.idUtilizador, periodo === undefined ? undefined : String(periodo)));
+  });
+ 
   // HIS-01: 201 { idRegistoUso } | 401 | 404 | 422 | 503
   router.post('/wear-logs', async (req, res) => {
     const corpo = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};

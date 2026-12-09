@@ -1,4 +1,5 @@
-// Acesso aos registos de uso (RegistoUso, RegistoUsoPeca, em dw_principal): HIS-01 (SCRUM-33) e HIS-02 (SCRUM-34).
+// Acesso aos registos de uso (RegistoUso, RegistoUsoPeca, em dw_principal): HIS-01 (SCRUM-33), HIS-02 (SCRUM-34)
+// e HIS-03 (SCRUM-35).
 // É o único sítio da Wardrobe SAPI que escreve SQL do histórico: a rota valida o pedido e chama estas funções.
 //
 // - O registo é uma «fotografia» do dia: copia o nome do conjunto e as peças, para o histórico
@@ -15,6 +16,30 @@ const COLUNAS_REGISTO =
 function data(valor) {
   if (valor instanceof Date) return valor.toISOString().slice(0, 10);
   return valor === null || valor === undefined ? null : String(valor).slice(0, 10);
+}
+
+// HIS-03: quantas peças aparecem em cada lista (mais usadas e menos usadas)
+export const LIMITE_ESTATISTICAS = 5;
+
+/**
+ * HIS-03: usos de cada peça → { maisUsadas, menosUsadas }, no máximo `limite` em cada.
+ * - maisUsadas: só peças usadas pelo menos uma vez, da mais usada para a menos usada.
+ * - menosUsadas: as restantes (incluindo as nunca usadas), da menos usada para a mais usada. Uma peça
+ *   nunca aparece nas duas listas, mesmo com poucas peças.
+ * Empates: por nome e depois por idPeca, para a ordem ser sempre a mesma.
+ */
+export function ordenarUsos(usos, limite = LIMITE_ESTATISTICAS) {
+  const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt') || a.idPeca - b.idPeca;
+  const maisUsadas = usos
+    .filter((u) => u.vezes > 0)
+    .sort((a, b) => b.vezes - a.vezes || porNome(a, b))
+    .slice(0, limite);
+  const escolhidas = new Set(maisUsadas.map((u) => u.idPeca));
+  const menosUsadas = usos
+    .filter((u) => !escolhidas.has(u.idPeca))
+    .sort((a, b) => a.vezes - b.vezes || porNome(a, b))
+    .slice(0, limite);
+  return { maisUsadas, menosUsadas };
 }
 
 const numeroOuNull = (valor) => (valor === null || valor === undefined ? null : Number(valor));
@@ -37,6 +62,32 @@ function lerRegisto(linha, pecas) {
  */
 export function criarRepositorioRegistosUso(pool) {
   const repositorio = {
+        /**
+     * HIS-03: quantas vezes cada peça do utilizador (não eliminada) foi usada desde uma data (inclusive),
+     * contando os registos de uso (RegistoUsoPeca), incluindo os das sugestões aceites. As peças nunca
+     * usadas no período vêm com vezes = 0 (é o que mostra as peças esquecidas).
+     * @param {number} idUtilizador
+     * @param {string | null} desde "AAAA-MM-DD", ou null para contar todos os registos
+     * @returns {Promise<Array<{ idPeca: number, nome: string, foto: string | null, estadoFoto: string, vezes: number }>>}
+     */
+    async contarUsosPecas(idUtilizador, desde) {
+      const condicaoData = desde ? ' AND r.dataUso >= ?' : '';
+      const [linhas] = await pool.execute(
+        'SELECT p.idPeca, p.nome, p.foto, p.estadoFoto, COUNT(r.idRegistoUso) AS vezes FROM Peca p ' +
+          'LEFT JOIN RegistoUsoPeca rp ON rp.idPeca = p.idPeca ' +
+          `LEFT JOIN RegistoUso r ON r.idRegistoUso = rp.idRegistoUso AND r.idUtilizador = ?${condicaoData} ` +
+          'WHERE p.idUtilizador = ? AND p.eliminadaData IS NULL ' +
+          'GROUP BY p.idPeca, p.nome, p.foto, p.estadoFoto',
+        desde ? [idUtilizador, desde, idUtilizador] : [idUtilizador, idUtilizador],
+      );
+      return linhas.map((l) => ({
+        idPeca: l.idPeca,
+        nome: l.nome,
+        foto: l.foto,
+        estadoFoto: l.estadoFoto,
+        vezes: Number(l.vezes),
+      }));
+    },
     /**
      * HIS-01: regista que o utilizador usou um conjunto numa data.
      * @param {{ idUtilizador: number, idConjunto: number, dataUso: string, origem: string,

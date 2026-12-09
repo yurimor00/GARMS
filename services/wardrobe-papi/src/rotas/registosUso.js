@@ -1,5 +1,6 @@
-// Rotas do histórico da Wardrobe PAPI: registar (HIS-01, SCRUM-33) e consultar (HIS-02, SCRUM-34). Validam o
-// pedido, chamam as regras (src/registosUso.js) e respondem. O utilizador vem sempre do X-User-Id (req.idUtilizador).
+// Rotas do histórico da Wardrobe PAPI: registar (HIS-01, SCRUM-33), consultar (HIS-02, SCRUM-34) e ver as
+// estatísticas (HIS-03, SCRUM-35). Validam o pedido, chamam as regras (src/registosUso.js) e respondem.
+// O utilizador vem sempre do X-User-Id (req.idUtilizador).
 import express from 'express';
 import { validacao } from '@garms/common';
 import { objetoDoCorpo } from '../validacao.js';
@@ -58,6 +59,21 @@ export function validarPeriodo(query = {}, agora = new Date()) {
   return { desde: from, ate: to };
 }
 
+// HIS-03: períodos das estatísticas e quantos dias tem cada um (contando com hoje)
+export const PERIODOS_ESTATISTICAS = Object.freeze({ '30d': 30, '90d': 90 });
+
+/**
+ * Query do GET /wear-logs/stats → { periodo, desde }, ou 422. periodo: 30d (por omissão) ou 90d.
+ * desde é o primeiro dia do período, em UTC: com 30d, hoje e os 29 dias antes.
+ */
+export function validarPeriodoEstatisticas(query = {}, agora = new Date()) {
+  const { periodo = '30d' } = query;
+  if (typeof periodo !== 'string' || !Object.hasOwn(PERIODOS_ESTATISTICAS, periodo)) {
+    throw validacao([{ campo: 'periodo', erro: 'tem de ser 30d ou 90d' }]);
+  }
+  return { periodo, desde: somarDias(hojeUtc(agora), -(PERIODOS_ESTATISTICAS[periodo] - 1)) };
+}
+
 /**
  * Corpo do POST /wear-logs → { idConjunto, dataUso, condicaoMeteo, temperatura }, ou 422 com os campos errados.
  * - dataUso: hoje por omissão; não pode ser futura (US09: «numa determinada data»).
@@ -104,6 +120,15 @@ export function rotasRegistosUso(registosUso) {
     }),
   );
 
+   // HIS-03: peças mais e menos usadas nos últimos 30 ou 90 dias. 200 | 422 | 503
+  router.get(
+    '/wear-logs/stats',
+    asyncRoute(async (req, res) => {
+      const periodo = validarPeriodoEstatisticas(req.query);
+      res.json(await registosUso.estatisticas(req.idUtilizador, periodo));
+    }),
+  );
+  
   // HIS-01: regista o conjunto usado numa data e publica planner.outfit.worn. 201 | 404 | 422 | 503
   router.post(
     '/wear-logs',

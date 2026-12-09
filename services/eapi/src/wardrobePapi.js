@@ -275,6 +275,17 @@ export function criarClienteWardrobePapi({
       return corpo;
     },
     
+    /** HIS-03: GET /wear-logs/stats?periodo. @returns {Promise<object>} Estatisticas */
+    async obterEstatisticasUso(idUtilizador, periodo) {
+      const { corpo } = await pedidoWardrobe('GET', '/wear-logs/stats', 'GET /wear-logs/stats', {
+        idUtilizador,
+        consulta: periodo === undefined ? undefined : { periodo },
+        estadoOk: 200,
+        corpoValido: (c) => Array.isArray(c?.maisUsadas) && Array.isArray(c?.menosUsadas),
+      });
+      return corpo;
+    },
+    
     /** OTF-04: PATCH /outfits/{idConjunto}. @returns {Promise<object>} Conjunto alterado */
     async alterarConjunto(idUtilizador, idConjunto, alteracoes) {
       const { corpo } = await pedidoWardrobe('PATCH', caminhoConjunto(idConjunto), 'PATCH /outfits/{idConjunto}', {

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FornecedorApi } from '../src/api/ContextoApi.jsx';
 import { criarApiFalsa } from '../src/api/falsos/index.js';
 import { Conjuntos } from '../src/paginas/Conjuntos/Conjuntos.jsx';
+import { dataDeHoje } from '../src/paginas/Conjuntos/datas.js';
 
 // A API é injetada: o Auth0 não é usado nestes testes
 vi.mock('@auth0/auth0-react', () => ({ useAuth0: () => ({}) }));
@@ -170,5 +171,79 @@ describe('Editar conjunto (OTF-04)', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Dia de tempestade' })).toBeTruthy();
     expect((await api.conjuntos.obter(10)).nome).toBe('Dia de tempestade');
+  });
+});
+
+
+describe('Registar uso na lista de conjuntos (HIS-01)', () => {
+  /** Abre o formulário «Registar uso» do conjunto «Dia de chuva» (idConjunto 10). */
+  async function abrirRegisto(api) {
+    abrir('/outfits', api);
+    await screen.findByRole('heading', { level: 2, name: 'Dia de chuva' });
+    fireEvent.click(screen.getByRole('button', { name: 'Registar uso de Dia de chuva' }));
+    return screen.getByLabelText('Data de uso');
+  }
+
+  it('regista o conjunto usado hoje (data por omissão) e mostra a confirmação', async () => {
+    const api = novaApi();
+    const registar = vi.spyOn(api.historico, 'registar');
+    const campo = await abrirRegisto(api);
+    expect(campo.value).toBe(dataDeHoje());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registar' }));
+
+    const hojeLegivel = dataDeHoje().split('-').reverse().join('/');
+    expect(await screen.findByText(`Uso registado a ${hojeLegivel}.`)).toBeTruthy();
+    expect(registar).toHaveBeenCalledWith({ idConjunto: 10, dataUso: dataDeHoje() });
+    expect((await api.conjuntos.obter(10)).usos).toBe(3);
+  });
+
+  it('regista numa data passada escolhida pela pessoa', async () => {
+    const api = novaApi();
+    const registar = vi.spyOn(api.historico, 'registar');
+    const campo = await abrirRegisto(api);
+
+    fireEvent.change(campo, { target: { value: '2026-12-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registar' }));
+
+    expect(await screen.findByText('Uso registado a 01/12/2026.')).toBeTruthy();
+    expect(registar).toHaveBeenCalledWith({ idConjunto: 10, dataUso: '2026-12-01' });
+  });
+
+  it('não deixa registar numa data futura', async () => {
+    const api = novaApi();
+    const registar = vi.spyOn(api.historico, 'registar');
+    const campo = await abrirRegisto(api);
+
+    fireEvent.change(campo, { target: { value: '2999-01-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registar' }));
+
+    expect(await screen.findByText('A data não pode ser no futuro.')).toBeTruthy();
+    expect(registar).not.toHaveBeenCalled();
+  });
+
+  it('«Cancelar» fecha o formulário sem registar', async () => {
+    const api = novaApi();
+    const registar = vi.spyOn(api.historico, 'registar');
+    await abrirRegisto(api);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(screen.queryByLabelText('Data de uso')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Registar uso de Dia de chuva' })).toBeTruthy();
+    expect(registar).not.toHaveBeenCalled();
+  });
+
+  it('se a API falhar: mostra o erro e deixa tentar outra vez', async () => {
+    const api = novaApi();
+    api.historico.registar = vi.fn(async () => {
+      throw new Error('falhou');
+    });
+    await abrirRegisto(api);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registar' }));
+
+    expect(await screen.findByText('Não foi possível registar o uso. Tenta de novo.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Registar' }).disabled).toBe(false);
   });
 });

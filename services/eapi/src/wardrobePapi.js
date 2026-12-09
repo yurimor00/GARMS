@@ -253,6 +253,17 @@ export function criarClienteWardrobePapi({
       return corpo;
     },
 
+    /** HIS-01: POST /wear-logs. @returns {Promise<{ idRegistoUso: number }>} */
+    async registarUso(idUtilizador, dados) {
+      const { corpo } = await pedidoWardrobe('POST', '/wear-logs', 'POST /wear-logs', {
+        idUtilizador,
+        corpo: dados,
+        estadoOk: 201,
+        corpoValido: (c) => ehObjeto(c) && Number.isSafeInteger(c.idRegistoUso) && c.idRegistoUso >= 1,
+      });
+      return corpo;
+    },  
+    
     /** OTF-04: PATCH /outfits/{idConjunto}. @returns {Promise<object>} Conjunto alterado */
     async alterarConjunto(idUtilizador, idConjunto, alteracoes) {
       const { corpo } = await pedidoWardrobe('PATCH', caminhoConjunto(idConjunto), 'PATCH /outfits/{idConjunto}', {

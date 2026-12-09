@@ -12,6 +12,7 @@ import {
   EstadoVazio,
 } from '../../componentes';
 import { BotaoFavorito } from './BotaoFavorito.jsx';
+import { RegistarUso } from './RegistarUso.jsx';
 import estilos from './ListaConjuntos.module.css';
 
 const TAMANHO_PAGINA = 24;
@@ -142,6 +143,7 @@ export function ListaConjuntos() {
                         {totalPecas} {totalPecas === 1 ? 'peça' : 'peças'}
                         {conjunto.codigoEstilo ? ` · ${conjunto.codigoEstilo}` : ''}
                       </p>
+                      <RegistarUso conjunto={conjunto} />
                     </div>
                   </li>
                 );

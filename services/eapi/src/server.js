@@ -19,6 +19,7 @@ import { criarCacheUtilizadores, idUtilizadorDoToken, resolverUtilizador } from 
 import { criarClienteWardrobePapi } from './wardrobePapi.js';
 import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
 import { rotasConjuntos } from './rotas/conjuntos.js';
+import { rotasRegistosUso } from './rotas/registosUso.js';
 import { criarClienteWeatherSapi } from './weatherSapi.js';
 import { rotaWebhookAlertas } from './webhookAlertas.js';
 
@@ -79,6 +80,7 @@ const app = criarApp({
     rotasCatalogo({ catalogo }),
     rotasPecas({ wardrobePapi }),
     rotasConjuntos({ wardrobePapi }),
+    rotasRegistosUso({ wardrobePapi, weatherSapi, accountPapi, cache }),
     rotasMeteorologia({ weatherSapi, accountPapi, cache }),
     rotasHoje({ weatherSapi, accountPapi, cache }),
   ],

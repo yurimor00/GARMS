@@ -1,0 +1,214 @@
+// Testes do registo de uso na Wardrobe SAPI (SCRUM-33 / HIS-01): repositório com um pool do MySQL falso
+// e rota POST /wear-logs com um repositório falso.
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { criarLogger } from '@garms/common';
+import { criarApp } from '../src/app.js';
+import { criarFotosSemArmazenamento } from '../src/fotos.js';
+import { criarRepositorioRegistosUso } from '../src/registosUso.js';
+import { validarRegistoUsoCriar } from '../src/rotas/registosUso.js';
+
+const logger = criarLogger({ servico: 'wardrobe-sapi', nivel: 'silent' });
+const CHAVE = 'chave-de-teste';
+
+const DADOS = {
+  idUtilizador: 7,
+  idConjunto: 9,
+  dataUso: '2026-12-09',
+  origem: 'manual',
+  condicaoMeteo: 'chuva',
+  temperatura: 17.5,
+};
+
+const LINHA_REGISTO = {
+  idRegistoUso: 130,
+  dataUso: new Date('2026-12-09T00:00:00Z'),
+  idConjunto: 9,
+  nomeConjunto: 'Ida à faculdade',
+  origem: 'manual',
+  condicaoMeteo: 'chuva',
+  temperatura: '17.5',
+};
+
+const REGISTO = {
+  idRegistoUso: 130,
+  dataUso: '2026-12-09',
+  idConjunto: 9,
+  nomeConjunto: 'Ida à faculdade',
+  origem: 'manual',
+  condicaoMeteo: 'chuva',
+  temperatura: 17.5,
+  pecas: [
+    { idPeca: 42, foto: 'pecas/7/42.jpg', estadoFoto: 'processada', eliminada: false },
+    { idPeca: 45, foto: null, estadoFoto: 'pendente', eliminada: false },
+  ],
+};
+
+/** Ligação falsa: cada execute devolve a próxima resposta da fila. */
+function ligacaoFalsa(respostas) {
+  const fila = [...respostas];
+  return {
+    beginTransaction: vi.fn(async () => {}),
+    commit: vi.fn(async () => {}),
+    rollback: vi.fn(async () => {}),
+    release: vi.fn(),
+    execute: vi.fn(async () => {
+      const r = fila.shift();
+      if (r instanceof Error) throw r;
+      return r;
+    }),
+  };
+}
+
+function montarPool(ligacao) {
+  return {
+    getConnection: vi.fn(async () => ligacao),
+    execute: vi.fn(async (sql) =>
+      sql.includes('FROM RegistoUsoPeca')
+        ? [[
+            { idPeca: 42, foto: 'pecas/7/42.jpg', estadoFoto: 'processada', eliminadaData: null },
+            { idPeca: 45, foto: null, estadoFoto: 'pendente', eliminadaData: null },
+          ]]
+        : [[LINHA_REGISTO]],
+    ),
+  };
+}
+
+describe('Wardrobe SAPI: repositório dos registos de uso, criar (HIS-01)', () => {
+  it('copia o nome e as peças ativas do conjunto, grava numa transação e devolve o registo', async () => {
+    const ligacao = ligacaoFalsa([
+      [[{ nome: 'Ida à faculdade' }]],
+      [[
+        { idPeca: 42, eliminadaData: null },
+        { idPeca: 45, eliminadaData: null },
+        { idPeca: 50, eliminadaData: new Date() },
+      ]],
+      [{ insertId: 130 }],
+      [{ affectedRows: 2 }],
+    ]);
+    const pool = montarPool(ligacao);
+
+    const registo = await criarRepositorioRegistosUso(pool).criar(DADOS);
+
+    expect(registo).toEqual(REGISTO);
+    expect(ligacao.beginTransaction).toHaveBeenCalled();
+    expect(ligacao.commit).toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+
+    const [sqlConjunto, paramsConjunto] = ligacao.execute.mock.calls[0];
+    expect(sqlConjunto).toContain('idUtilizador = ?');
+    expect(paramsConjunto).toEqual([9, 7]);
+
+    const [, paramsRegisto] = ligacao.execute.mock.calls[2];
+    expect(paramsRegisto).toEqual([7, 9, '2026-12-09', 'Ida à faculdade', 'chuva', 17.5, 'manual']);
+
+    // A peça eliminada (50) não entra no registo
+    const [sqlPecas, paramsPecas] = ligacao.execute.mock.calls[3];
+    expect(sqlPecas).toContain('INSERT INTO RegistoUsoPeca');
+    expect(paramsPecas).toEqual([130, 42, 130, 45]);
+  });
+
+  it('se todas as peças estiverem eliminadas, copia-as todas (o registo nunca fica sem peças)', async () => {
+    const eliminada = new Date();
+    const ligacao = ligacaoFalsa([
+      [[{ nome: 'Antigo' }]],
+      [[
+        { idPeca: 42, eliminadaData: eliminada },
+        { idPeca: 45, eliminadaData: eliminada },
+      ]],
+      [{ insertId: 131 }],
+      [{ affectedRows: 2 }],
+    ]);
+    await criarRepositorioRegistosUso(montarPool(ligacao)).criar(DADOS);
+    expect(ligacao.execute.mock.calls[3][1]).toEqual([131, 42, 131, 45]);
+  });
+
+  it('conjunto inexistente ou de outra pessoa: devolve null, sem gravar nada', async () => {
+    const ligacao = ligacaoFalsa([[[]]]);
+    const registo = await criarRepositorioRegistosUso(montarPool(ligacao)).criar(DADOS);
+
+    expect(registo).toBeNull();
+    expect(ligacao.execute).toHaveBeenCalledTimes(1);
+    expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.commit).not.toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+
+  it('se o INSERT falhar: rollback, liberta a ligação e o erro sobe', async () => {
+    const falha = new Error('ligação perdida');
+    const ligacao = ligacaoFalsa([[[{ nome: 'X' }]], [[{ idPeca: 42, eliminadaData: null }]], falha]);
+    await expect(criarRepositorioRegistosUso(montarPool(ligacao)).criar(DADOS)).rejects.toBe(falha);
+    expect(ligacao.rollback).toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalled();
+  });
+});
+
+describe('Wardrobe SAPI: validação do POST /wear-logs', () => {
+  it('aceita o pedido mínimo e põe origem manual e o tempo a null', () => {
+    expect(validarRegistoUsoCriar({ idUtilizador: 7, idConjunto: 9, dataUso: '2026-12-09' })).toEqual({
+      idUtilizador: 7,
+      idConjunto: 9,
+      dataUso: '2026-12-09',
+      origem: 'manual',
+      condicaoMeteo: null,
+      temperatura: null,
+    });
+  });
+
+  it('junta todos os campos errados num só 422', () => {
+    let erro;
+    try {
+      validarRegistoUsoCriar({ idUtilizador: 0, idConjunto: 'x', dataUso: '2026-02-30', origem: 'outra', temperatura: '20' });
+    } catch (e) {
+      erro = e;
+    }
+    expect(erro).toMatchObject({ estado: 422, codigo: 'VALIDACAO' });
+    expect(erro.campos.map((c) => c.campo)).toEqual(['idUtilizador', 'idConjunto', 'dataUso', 'origem', 'temperatura']);
+  });
+});
+
+describe('Wardrobe SAPI: POST /wear-logs (HIS-01)', () => {
+  function montar(criar) {
+    const registosUso = { criar: vi.fn(criar) };
+    const app = criarApp({ logger, chaveInterna: CHAVE, registosUso, fotos: criarFotosSemArmazenamento() });
+    const enviar = (corpo) => request(app).post('/api/v1/wear-logs').set('X-Internal-Api-Key', CHAVE).send(corpo);
+    return { registosUso, enviar };
+  }
+
+  it('201 com o RegistoUso e as peças no formato PecaNoConjunto', async () => {
+    const { enviar, registosUso } = montar(async () => REGISTO);
+    const res = await enviar(DADOS);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({
+      ...REGISTO,
+      pecas: [
+        { idPeca: 42, eliminada: false, miniaturaUrl: null },
+        { idPeca: 45, eliminada: false, miniaturaUrl: null },
+      ],
+    });
+    expect(registosUso.criar).toHaveBeenCalledWith(DADOS);
+  });
+
+  it('404 se o conjunto não existir ou for de outra pessoa', async () => {
+    const { enviar } = montar(async () => null);
+    const res = await enviar(DADOS);
+    expect(res.status).toBe(404);
+    expect(res.body.codigo).toBe('NAO_ENCONTRADO');
+  });
+
+  it('422 com o corpo inválido, sem chamar o repositório', async () => {
+    const { enviar, registosUso } = montar(async () => REGISTO);
+    const res = await enviar({ idUtilizador: 7 });
+    expect(res.status).toBe(422);
+    expect(res.body.campos.map((c) => c.campo)).toEqual(['idConjunto', 'dataUso']);
+    expect(registosUso.criar).not.toHaveBeenCalled();
+  });
+
+  it('401 sem a chave interna', async () => {
+    const { registosUso } = montar(async () => REGISTO);
+    const app = criarApp({ logger, chaveInterna: CHAVE, registosUso, fotos: criarFotosSemArmazenamento() });
+    const res = await request(app).post('/api/v1/wear-logs').send(DADOS);
+    expect(res.status).toBe(401);
+  });
+});

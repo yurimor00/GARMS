@@ -14,6 +14,8 @@ import { rotasFotos } from './rotas/fotos.js';
 import { criarServicoConjuntos} from './conjuntos.js'
 import { rotasPecas } from './rotas/pecas.js';
 import { rotasConjuntos} from './rotas/conjuntos.js'
+import { criarServicoRegistosUso } from './registosUso.js';
+import { rotasRegistosUso } from './rotas/registosUso.js';
 import { rotasResumos } from './rotas/resumos.js';
 import { exigirIdUtilizador } from './validacao.js';
 
@@ -58,6 +60,7 @@ export function criarApp({ logger, chaveInterna, wardrobeSapi, eventos, versao }
   api.use(rotasFotos(wardrobeSapi));
   api.use(rotasPecas(criarServicoPecas({ wardrobeSapi, eventos })));
   api.use(rotasConjuntos(criarServicoConjuntos({ wardrobeSapi, eventos })));
+  api.use(rotasRegistosUso(criarServicoRegistosUso({ wardrobeSapi, eventos })));
 
   app.use('/api/v1', api);
 

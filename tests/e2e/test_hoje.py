@@ -1,9 +1,8 @@
 """F5 Ecrã Hoje: meteorologia e sugestão do dia (SUG-01, SUG-02, SUG-03, SUG-08, SCRUM-115).
 
-A página ainda mostra só o nome e os contadores (testados em test_autenticacao.py) e o ecrã «Em construção»
-para o resto: estes testes são saltados até o SCRUM-115 entrar. Na API real precisam do /today (SCRUM-128) e da
-Weather SAPI (SCRUM-125); a sugestão pode vir null se o Recommendation Service não existir (regra 7), e nesse
-caso os testes da sugestão são saltados.
+Na API real precisam do /today (SCRUM-128) e da Weather SAPI (SCRUM-125). A sugestão vem sempre null, porque o
+Recommendation Service ficou fora da entrega (decisão «Today sem Recommendation Service», regra 7): aí o ecrã
+mostra os conjuntos guardados e os testes da sugestão são saltados. Com dados falsos, a sugestão aparece.
 """
 
 import re

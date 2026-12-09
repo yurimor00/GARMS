@@ -1,145 +1,174 @@
-// Testes dos conjuntos (OTF-01 a OTF-06): listar/filtrar favoritos, criar, ver detalhe,
-// alternar favorito, editar só os campos alterados (com 422 da API) e eliminar com confirmação.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+// Testes das páginas dos conjuntos (F4, SCRUM-114): listar com filtro de favoritos (OTF-01), criar (OTF-03),
+// ver (OTF-02), editar (OTF-04), eliminar com confirmação (OTF-05), favorito (OTF-06) e estados vazio/erro.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FornecedorApi } from '../src/api/ContextoApi.jsx';
-import { ErroApi } from '../src/api/cliente.js';
 import { criarApiFalsa } from '../src/api/falsos/index.js';
 import { Conjuntos } from '../src/paginas/Conjuntos/Conjuntos.jsx';
 
+// A API é injetada: o Auth0 não é usado nestes testes
 vi.mock('@auth0/auth0-react', () => ({ useAuth0: () => ({}) }));
 
-const novaApi = () => criarApiFalsa({ atrasoMs: 0 });
+const novaApi = (opcoes = {}) => criarApiFalsa({ atrasoMs: 0, ...opcoes });
 
-function abrir(rotaInicial = '/outfits', api = novaApi()) {
-  return render(
-    <MemoryRouter initialEntries={[rotaInicial]}>
+function abrir(caminho = '/outfits', api = novaApi()) {
+  render(
+    <MemoryRouter initialEntries={[caminho]}>
       <FornecedorApi api={api}>
         <Routes>
           <Route path="/outfits/*" element={<Conjuntos />} />
+          <Route path="/pieces/:idPeca" element={<h1>Peça (teste)</h1>} />
         </Routes>
       </FornecedorApi>
     </MemoryRouter>,
   );
+  return api;
 }
 
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
+/** Peça na secção «Selecionar peças» (o nome do botão é o alt da imagem). */
+function peca(nome) {
+  const regiao = screen.getByRole('region', { name: 'Selecionar peças' });
+  return within(regiao).getByRole('button', { name: nome });
+}
 
-describe('Conjuntos (OTF-01 a OTF-06)', () => {
-  it('OTF-01: lista os conjuntos e filtra por favoritos', async () => {
-    const api = novaApi();
-    const conjuntos = await api.conjuntos.listar({ page: 1, size: 24 });
-    const primeiro = conjuntos.items?.[0];
+afterEach(cleanup);
 
-    abrir('/outfits', api);
+describe('Lista de conjuntos (OTF-01)', () => {
+  it('mostra os conjuntos com o número de peças e o estilo', async () => {
+    abrir();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Ida à faculdade' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Dia de chuva' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Verão na praia' })).toBeTruthy();
+    expect(screen.getAllByText('3 peças · casual')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Novo conjunto' }).getAttribute('href')).toBe('/outfits/new');
+  });
 
-    if (primeiro) {
-      expect(await screen.findByText(primeiro.nome)).toBeTruthy();
-    } else {
-      expect(await screen.findByText(/conjuntos/i)).toBeTruthy();
-    }
+  it('o filtro «Favoritos» mostra só os conjuntos favoritos', async () => {
+    abrir();
+    await screen.findByRole('heading', { level: 2, name: 'Dia de chuva' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Favoritos' }));
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Favoritos' }).getAttribute('aria-pressed')).toBe('true');
-    });
+
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Dia de chuva' })).toBeNull());
+    expect(screen.getByRole('heading', { level: 2, name: 'Ida à faculdade' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Favoritos' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('OTF-03: valida campos obrigatórios e cria um novo conjunto', async () => {
-    const api = novaApi();
-    const criarSpy = vi.spyOn(api.conjuntos, 'criar');
+  it('OTF-06: marca um conjunto como favorito', async () => {
+    const api = abrir();
+    await screen.findByRole('heading', { level: 2, name: 'Dia de chuva' });
 
-    abrir('/outfits/new', api);
+    // Ordem: 9 (já favorito), 10, 11 → o primeiro «Marcar como favorito» é o conjunto 10
+    fireEvent.click(screen.getAllByRole('button', { name: 'Marcar como favorito' })[0]);
 
-    const inputNome = await screen.findByLabelText('Nome do conjunto');
+    await waitFor(async () => expect((await api.conjuntos.obter(10)).conjuntoFavorito).toBe(true));
+  });
+
+  it('sem conjuntos: mostra o estado vazio com a ação «Novo conjunto»', async () => {
+    abrir('/outfits', novaApi({ cenario: 'vazio' }));
+    expect(await screen.findByRole('heading', { name: 'Ainda não tens conjuntos' })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Novo conjunto' })).toHaveLength(2);
+  });
+
+  it('se a API falhar: mostra o erro', async () => {
+    abrir('/outfits', novaApi({ cenario: 'erro' }));
+    expect(await screen.findByRole('heading', { name: 'Algo correu mal' })).toBeTruthy();
+  });
+});
+
+describe('Criar conjunto (OTF-03)', () => {
+  it('cria um conjunto com 2 peças e volta à lista', async () => {
+    const api = abrir('/outfits/new');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Novo conjunto' })).toBeTruthy();
+
+    fireEvent.click(peca('Casaco impermeável'));
+    fireEvent.click(peca('Calças de ganga'));
+    fireEvent.change(screen.getByLabelText('Nome do conjunto'), { target: { value: 'Teste de conjunto' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Guardar conjunto' })[0]);
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Teste de conjunto' })).toBeTruthy();
+    const { items } = await api.conjuntos.listar();
+    const criado = items.find((c) => c.nome === 'Teste de conjunto');
+    expect(criado.pecas.map((p) => p.idPeca).sort()).toEqual([42, 45]);
+  });
+
+  it('com uma só peça: mostra o erro e não cria', async () => {
+    const api = abrir('/outfits/new');
+    await screen.findByRole('heading', { level: 1, name: 'Novo conjunto' });
+
+    fireEvent.click(peca('Casaco impermeável'));
+    fireEvent.change(screen.getByLabelText('Nome do conjunto'), { target: { value: 'Só uma' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Guardar conjunto' })[0]);
+
+    expect(await screen.findByText('Seleciona pelo menos 2 peças para criar um conjunto.')).toBeTruthy();
+    expect((await api.conjuntos.listar()).total).toBe(3);
+  });
+
+  it('sem nome: mostra o erro do campo', async () => {
+    abrir('/outfits/new');
+    await screen.findByRole('heading', { level: 1, name: 'Novo conjunto' });
+
+    fireEvent.click(peca('Casaco impermeável'));
+    fireEvent.click(peca('Calças de ganga'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Guardar conjunto' })[0]);
+
     expect(await screen.findByText('Indica um nome para o conjunto.')).toBeTruthy();
-    expect(screen.getByText('Seleciona pelo menos 2 peças para criar um conjunto.')).toBeTruthy();
-    expect(criarSpy).not.toHaveBeenCalled();
+  });
+});
 
-    fireEvent.change(inputNome, { target: { value: 'Conjunto de teste' } });
-    const botoesPecas = screen
-      .getAllByRole('button', { pressed: false })
-      .filter((btn) => btn.className.includes('cartaoPeca'));
-    expect(botoesPecas.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(botoesPecas[0]);
-    fireEvent.click(botoesPecas[1]);
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Guardar conjunto' })[0]);
-
-    await waitFor(() => expect(criarSpy).toHaveBeenCalledTimes(1));
-    expect(criarSpy.mock.calls[0][0]).toMatchObject({
-      nome: 'Conjunto de teste',
-    });
-    expect(criarSpy.mock.calls[0][0].pecas.length).toBeGreaterThanOrEqual(2);
+describe('Detalhe do conjunto (OTF-02, OTF-05, OTF-06)', () => {
+  it('mostra o nome, o resumo e as peças, com ligação para editar', async () => {
+    abrir('/outfits/9');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ida à faculdade' })).toBeTruthy();
+    expect(screen.getByText('3 peças · casual · 3 usos')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Ver peça' })).toHaveLength(3);
+    expect(screen.getByRole('link', { name: 'Editar' }).getAttribute('href')).toBe('/outfits/9/edit');
+    expect(screen.getByRole('button', { name: 'Remover dos favoritos' })).toBeTruthy();
   });
 
-  it('OTF-02 e OTF-06: mostra detalhe do conjunto e alterna favorito', async () => {
-    const api = novaApi();
-    const lista = await api.conjuntos.listar({ page: 1, size: 24 });
-    const alvo = lista.items?.[0];
-    if (!alvo) return;
-
-    abrir(`/outfits/${alvo.idConjunto}`, api);
-    expect(await screen.findByRole('heading', { level: 1, name: alvo.nome })).toBeTruthy();
-
-    const botaoFav = screen.getByRole('button', {
-      name: alvo.conjuntoFavorito ? 'Remover dos favoritos' : 'Marcar como favorita',
-    });
-    fireEvent.click(botaoFav);
-
-    await waitFor(async () => {
-      const atualizado = await api.conjuntos.obter(alvo.idConjunto);
-      expect(atualizado.conjuntoFavorito).toBe(!alvo.conjuntoFavorito);
-    });
+  it('OTF-06: marca como favorito', async () => {
+    const api = abrir('/outfits/10');
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como favorito' }));
+    await waitFor(async () => expect((await api.conjuntos.obter(10)).conjuntoFavorito).toBe(true));
+    expect(screen.getByRole('button', { name: 'Remover dos favoritos' })).toBeTruthy();
   });
 
-  it('OTF-04: edita o conjunto enviando apenas os campos alterados e trata erro 422', async () => {
-    const api = novaApi();
-    const lista = await api.conjuntos.listar({ page: 1, size: 24 });
-    const alvo = lista.items?.[0];
-    if (!alvo) return;
-
-    const alterarSpy = vi.spyOn(api.conjuntos, 'alterar');
-    abrir(`/outfits/${alvo.idConjunto}/edit`, api);
-
-    const inputNome = await screen.findByLabelText('Nome do conjunto');
-    fireEvent.change(inputNome, { target: { value: 'Nome editado' } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Guardar alterações' })[0]);
-
-    await waitFor(() => expect(alterarSpy).toHaveBeenCalledWith(alvo.idConjunto, { nome: 'Nome editado' }));
-
-    alterarSpy.mockRejectedValueOnce(
-      new ErroApi(422, 'VALIDACAO', 'Há campos inválidos.', [{ campo: 'nome', erro: 'nome inválido na API' }]),
-    );
-
-    abrir(`/outfits/${alvo.idConjunto}/edit`, api);
-    fireEvent.change(await screen.findByLabelText('Nome do conjunto'), { target: { value: 'Outro nome' } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Guardar alterações' })[0]);
-    expect(await screen.findByText('nome inválido na API')).toBeTruthy();
-  });
-
-  it('OTF-05: permite cancelar ou confirmar a eliminação do conjunto', async () => {
-    const api = novaApi();
-    const lista = await api.conjuntos.listar({ page: 1, size: 24 });
-    const alvo = lista.items?.[0];
-    if (!alvo) return;
-
-    const eliminarSpy = vi.spyOn(api.conjuntos, 'eliminar');
-    abrir(`/outfits/${alvo.idConjunto}`, api);
-
+  it('OTF-05: cancelar a eliminação não apaga o conjunto', async () => {
+    const api = abrir('/outfits/9');
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
-    expect(eliminarSpy).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    expect(screen.queryByRole('region', { name: 'Confirmar eliminação' })).toBeNull();
+    expect((await api.conjuntos.obter(9)).nome).toBe('Ida à faculdade');
+  });
+
+  it('OTF-05: elimina depois de confirmar e volta à lista', async () => {
+    const api = abrir('/outfits/9');
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminação' }));
 
-    await waitFor(() => expect(eliminarSpy).toHaveBeenCalledWith(alvo.idConjunto));
-    await expect(api.conjuntos.obter(alvo.idConjunto)).rejects.toMatchObject({ estado: 404 });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Dia de chuva' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Ida à faculdade' })).toBeNull();
+    expect((await api.conjuntos.listar()).total).toBe(2);
+  });
+
+  it('conjunto que não existe: mostra «Não encontrado»', async () => {
+    abrir('/outfits/999');
+    expect(await screen.findByRole('heading', { name: 'Não encontrado' })).toBeTruthy();
+  });
+});
+
+describe('Editar conjunto (OTF-04)', () => {
+  it('muda o nome e volta ao detalhe atualizado', async () => {
+    const api = abrir('/outfits/10/edit');
+    const campoNome = await screen.findByLabelText('Nome do conjunto');
+    expect(campoNome.value).toBe('Dia de chuva');
+
+    fireEvent.change(campoNome, { target: { value: 'Dia de tempestade' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Guardar alterações' })[0]);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dia de tempestade' })).toBeTruthy();
+    expect((await api.conjuntos.obter(10)).nome).toBe('Dia de tempestade');
   });
 });

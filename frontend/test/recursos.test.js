@@ -35,6 +35,7 @@ const CASOS = [
   ['hoje.trocar', [], 'POST', '/today/shuffle'],
   ['hoje.aceitar', [88], 'POST', '/suggestions/88/accept'],
   ['hoje.tentarMeteorologia', [], 'GET', '/weather'],
+  ['meteorologia.procurarCidades', ['Ponta'], 'GET', '/locations', { query: { q: 'Ponta' } }],
 ];
 
 const funcao = (api, nome) => nome.split('.').reduce((obj, parte) => obj[parte], api);

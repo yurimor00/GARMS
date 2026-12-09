@@ -6,20 +6,10 @@ import { useApi } from '../../api/ContextoApi.jsx';
 import { ErroApi } from '../../api/cliente.js';
 import { Botao, Cartao } from '../../componentes';
 import estilos from './Perfil.module.css';
+import { ESTILOS } from './partilhado.js';
 
 export const MAX_ESTILOS = 3;
 const MENSAGEM_ERRO = 'Não foi possível guardar. Tenta de novo.';
-
-/** Estilos do contrato (Estilo) e como aparecem na interface. */
-const ESTILOS = [
-  { valor: 'casual', nome: 'Casual' },
-  { valor: 'minimalista', nome: 'Minimalista' },
-  { valor: 'classico', nome: 'Clássico' },
-  { valor: 'elegante', nome: 'Elegante' },
-  { valor: 'desportivo', nome: 'Desportivo' },
-  { valor: 'streetwear', nome: 'Streetwear' },
-  { valor: 'boho', nome: 'Boho' },
-];
 
 /** Opções das sugestões (PreferenciasEstilo). */
 const OPCOES = [

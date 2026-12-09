@@ -93,7 +93,7 @@ export function CriarConjunto() {
   const [erroEnvio, setErroEnvio] = useState(null);
   const [aGuardar, setAGuardar] = useState(false);
 
-  const pecasDisponiveis = useMemo(() => dados?.items ?? [], [dados?.items]);
+  const pecasDisponiveis = useMemo(() => dados?.items ?? [], [dados]);
   const estilosDisponiveis = catalogo?.estilos ?? [];
 
   const mapaPecasPorId = useMemo(() => {

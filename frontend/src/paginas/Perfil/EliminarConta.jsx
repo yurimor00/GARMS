@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApi } from '../../api/ContextoApi.jsx';
 import { ErroApi, REAUTENTICACAO_NECESSARIA } from '../../api/cliente.js';
+import { useTerminarSessao } from '../../autenticacao/useTerminarSessao.js';
 import { Botao } from '../../componentes';
 import estilos from './Perfil.module.css';
 
@@ -18,7 +19,8 @@ const MENSAGEM_ERRO = 'Não foi possível eliminar a tua conta. Tenta de novo.';
 
 export function EliminarConta() {
   const api = useApi();
-  const { loginWithRedirect, logout } = useAuth0();
+  const { loginWithRedirect } = useAuth0();
+  const terminarSessao = useTerminarSessao();
   const [parametros, setParametros] = useSearchParams();
   const [aConfirmar, setAConfirmar] = useState(false);
   const [aEliminar, setAEliminar] = useState(false);
@@ -55,7 +57,7 @@ export function EliminarConta() {
     setLoginExpirado(false);
     try {
       await api.conta.eliminar();
-      logout({ logoutParams: { returnTo: window.location.origin } });
+      terminarSessao();
     } catch (e) {
       // 401 REAUTENTICACAO_NECESSARIA (login com mais de 5 min), 502 AUTH_INDISPONIVEL (nada foi apagado), 503…
       setErro(e instanceof ErroApi ? e.message : MENSAGEM_ERRO);

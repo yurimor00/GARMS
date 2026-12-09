@@ -6,7 +6,7 @@ import { criarLogger } from '@garms/common';
 import { criarApp } from '../src/app.js';
 import { criarFotosSemArmazenamento } from '../src/fotos.js';
 import { criarRepositorioRegistosUso } from '../src/registosUso.js';
-import { validarRegistoUsoCriar } from '../src/rotas/registosUso.js';
+import { validarRegistoUsoCriar, validarRegistosUsoListar } from '../src/rotas/registosUso.js';
 
 const logger = criarLogger({ servico: 'wardrobe-sapi', nivel: 'silent' });
 const CHAVE = 'chave-de-teste';
@@ -210,5 +210,101 @@ describe('Wardrobe SAPI: POST /wear-logs (HIS-01)', () => {
     const app = criarApp({ logger, chaveInterna: CHAVE, registosUso, fotos: criarFotosSemArmazenamento() });
     const res = await request(app).post('/api/v1/wear-logs').send(DADOS);
     expect(res.status).toBe(401);
+  });
+});
+
+
+describe('Wardrobe SAPI: repositório dos registos de uso, listar (HIS-02)', () => {
+  it('filtra pelo utilizador e pelo período, do mais recente para o mais antigo, com as peças de cada registo', async () => {
+    const pool = {
+      execute: vi.fn(async (sql) =>
+        sql.includes('FROM RegistoUsoPeca')
+          ? [[
+              { idRegistoUso: 131, idPeca: 44, foto: null, estadoFoto: 'pendente', eliminadaData: null },
+              { idRegistoUso: 130, idPeca: 42, foto: 'pecas/7/42.jpg', estadoFoto: 'processada', eliminadaData: new Date() },
+            ]]
+          : [[
+              { ...LINHA_REGISTO, idRegistoUso: 131, dataUso: new Date('2026-12-10T00:00:00Z'), condicaoMeteo: null, temperatura: null },
+              LINHA_REGISTO,
+            ]],
+      ),
+    };
+
+    const registos = await criarRepositorioRegistosUso(pool).listar(7, { desde: '2026-12-07', ate: '2026-12-13' });
+
+    const [sql, params] = pool.execute.mock.calls[0];
+    expect(sql).toContain('r.idUtilizador = ?');
+    expect(sql).toContain('BETWEEN ? AND ?');
+    expect(sql).toContain('ORDER BY r.dataUso DESC');
+    expect(params).toEqual([7, '2026-12-07', '2026-12-13']);
+    expect(pool.execute.mock.calls[1][1]).toEqual([131, 130]);
+
+    expect(registos.map((r) => r.idRegistoUso)).toEqual([131, 130]);
+    expect(registos[0]).toMatchObject({ dataUso: '2026-12-10', condicaoMeteo: null, temperatura: null });
+    expect(registos[0].pecas).toEqual([{ idPeca: 44, foto: null, estadoFoto: 'pendente', eliminada: false }]);
+    expect(registos[1].pecas).toEqual([{ idPeca: 42, foto: 'pecas/7/42.jpg', estadoFoto: 'processada', eliminada: true }]);
+  });
+
+  it('sem registos no período: [] e não procura peças', async () => {
+    const pool = { execute: vi.fn(async () => [[]]) };
+    expect(await criarRepositorioRegistosUso(pool).listar(7, { desde: '2026-12-07', ate: '2026-12-13' })).toEqual([]);
+    expect(pool.execute).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Wardrobe SAPI: validação do GET /wear-logs', () => {
+  it('aceita idUtilizador, from e to', () => {
+    expect(validarRegistosUsoListar({ idUtilizador: '7', from: '2026-12-07', to: '2026-12-13' })).toEqual({
+      idUtilizador: 7,
+      desde: '2026-12-07',
+      ate: '2026-12-13',
+    });
+  });
+
+  it('422 sem datas, com datas inválidas ou com from depois de to', () => {
+    expect(() => validarRegistosUsoListar({ idUtilizador: '7' })).toThrow();
+    expect(() => validarRegistosUsoListar({ idUtilizador: '7', from: '2026-02-30', to: '2026-03-01' })).toThrow();
+    expect(() => validarRegistosUsoListar({ idUtilizador: '7', from: '2026-12-13', to: '2026-12-07' })).toThrow();
+    expect(() => validarRegistosUsoListar({ idUtilizador: 'x', from: '2026-12-07', to: '2026-12-13' })).toThrow();
+  });
+});
+
+describe('Wardrobe SAPI: GET /wear-logs (HIS-02)', () => {
+  function montar(listar) {
+    const registosUso = { listar: vi.fn(listar) };
+    const app = criarApp({ logger, chaveInterna: CHAVE, registosUso, fotos: criarFotosSemArmazenamento() });
+    const pedir = (query) => request(app).get(`/api/v1/wear-logs?${query}`).set('X-Internal-Api-Key', CHAVE);
+    return { registosUso, pedir };
+  }
+
+  it('200 com a lista de RegistoUso e as peças no formato PecaNoConjunto', async () => {
+    const { pedir, registosUso } = montar(async () => [REGISTO]);
+    const res = await pedir('idUtilizador=7&from=2026-12-07&to=2026-12-13');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      {
+        ...REGISTO,
+        pecas: [
+          { idPeca: 42, eliminada: false, miniaturaUrl: null },
+          { idPeca: 45, eliminada: false, miniaturaUrl: null },
+        ],
+      },
+    ]);
+    expect(registosUso.listar).toHaveBeenCalledWith(7, { desde: '2026-12-07', ate: '2026-12-13' });
+  });
+
+  it('sem registos: 200 com []', async () => {
+    const { pedir } = montar(async () => []);
+    const res = await pedir('idUtilizador=7&from=2026-12-07&to=2026-12-13');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it('422 sem o período, sem chamar o repositório', async () => {
+    const { pedir, registosUso } = montar(async () => []);
+    const res = await pedir('idUtilizador=7');
+    expect(res.status).toBe(422);
+    expect(registosUso.listar).not.toHaveBeenCalled();
   });
 });

@@ -51,7 +51,17 @@ export function ListaConjuntos() {
 
   return (
     <div className={estilos.pagina}>
-      <CabecalhoPagina titulo="Conjuntos" acao={<BotaoNovoConjunto />} />
+      <CabecalhoPagina
+        titulo="Conjuntos"
+        acao={
+          <div className={estilos.acoesCabecalho}>
+            <Botao variante="secundario" para="/outfits/history">
+              Histórico
+            </Botao>
+            <BotaoNovoConjunto />
+          </div>
+        }
+      />
 
       {aCarregar && !dados && <ACarregar />}
       {erro && !dados && <EstadoErro erro={erro} aoTentarDeNovo={recarregar} />}

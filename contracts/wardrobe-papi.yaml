@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe PAPI (Process API)
-  version: 1.0.4
+  version: 1.0.5
   description: |-
     Process API das peças, fotos e conjuntos, com as regras de posse (cada um só vê e altera o que é seu) e as validações do catálogo.
 
@@ -646,6 +646,47 @@ paths:
   /wear-logs:
     parameters:
     - $ref: '#/components/parameters/XUserId'
+    get:
+      operationId: listWearLogs
+      summary: Consultar o histórico
+      description: |-
+        **Usado por:** EAPI (HIS-02, SCRUM-34).
+
+        **Chama:** Wardrobe SAPI GET /wear-logs?idUtilizador&from&to.
+
+        Sem from nem to: a semana atual (segunda a domingo, em UTC). Só com um deles: os 7 dias que começam (from) ou acabam (to) nessa data. Máximo 92 dias.
+      tags:
+      - Histórico
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+          example: '2026-12-07'
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+          example: '2026-12-13'
+      responses:
+        '200':
+          description: Registos de uso, do mais recente para o mais antigo
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RegistoUso'
+        '401':
+          $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
     post:
       operationId: createWearLog
       summary: Registar o conjunto usado num dia

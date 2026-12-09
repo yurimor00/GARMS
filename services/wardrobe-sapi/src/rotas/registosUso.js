@@ -1,4 +1,4 @@
-// Rotas do histórico da Wardrobe SAPI (contracts/wardrobe-sapi.yaml): HIS-01 (SCRUM-33).
+// Rotas do histórico da Wardrobe SAPI (contracts/wardrobe-sapi.yaml): HIS-01 (SCRUM-33) e HIS-02 (SCRUM-34).
 // Valida o FORMATO do pedido (as regras, como a data não poder ser futura, são da Wardrobe PAPI), chama o
 // repositório (src/registosUso.js), troca o caminho da foto das peças por miniaturaUrl e responde.
 import express from 'express';
@@ -53,6 +53,21 @@ export function validarRegistoUsoCriar(corpo) {
   };
 }
 
+/** Query do GET /wear-logs → { idUtilizador, desde, ate }, ou 422. As regras do período são da Wardrobe PAPI. */
+export function validarRegistosUsoListar(query = {}) {
+  const campos = [];
+  const texto = query.idUtilizador;
+  const idUtilizador = typeof texto === 'string' && /^\d+$/.test(texto) ? Number(texto) : NaN;
+  if (!Number.isSafeInteger(idUtilizador) || idUtilizador < 1) {
+    campos.push({ campo: 'idUtilizador', erro: 'tem de ser um inteiro maior ou igual a 1' });
+  }
+  if (!dataValida(query.from)) campos.push({ campo: 'from', erro: 'tem de ser uma data no formato AAAA-MM-DD' });
+  if (!dataValida(query.to)) campos.push({ campo: 'to', erro: 'tem de ser uma data no formato AAAA-MM-DD' });
+  if (!campos.length && query.from > query.to) campos.push({ campo: 'from', erro: 'não pode ser depois de to' });
+  if (campos.length) throw validacao(campos);
+  return { idUtilizador, desde: query.from, ate: query.to };
+}
+
 /** Peças com foto → PecaNoConjunto ({ idPeca, eliminada, miniaturaUrl }). */
 async function anexarMiniaturas(pecas, fotos) {
   const miniaturas = pecas.map((p) => (p.foto ? caminhoMiniatura(p.foto) : null));
@@ -71,6 +86,16 @@ async function anexarMiniaturas(pecas, fotos) {
  */
 export function rotasRegistosUso(registosUso, fotos) {
   const router = express.Router();
+
+  // HIS-02: registos do utilizador entre from e to (inclusive), do mais recente para o mais antigo. 200 | 422
+  router.get('/wear-logs', async (req, res) => {
+    const { idUtilizador, desde, ate } = validarRegistosUsoListar(req.query);
+    const registos = await registosUso.listar(idUtilizador, { desde, ate });
+    // Todas as miniaturas assinadas de uma vez (um só pedido ao bucket)
+    const todas = await anexarMiniaturas(registos.flatMap((r) => r.pecas), fotos);
+    let i = 0;
+    res.json(registos.map((r) => ({ ...r, pecas: r.pecas.map(() => todas[i++]) })));
+  });
 
   // HIS-01: grava RegistoUso + RegistoUsoPeca (copia o nome e as peças do conjunto). 201 | 404 | 422
   router.post('/wear-logs', async (req, res) => {

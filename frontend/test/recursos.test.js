@@ -31,6 +31,7 @@ const CASOS = [
   ['conjuntos.alterar', [9, { nome: 'w' }], 'PATCH', '/outfits/9', { corpo: { nome: 'w' } }],
   ['conjuntos.eliminar', [9], 'DELETE', '/outfits/9'],
   ['conjuntos.marcarFavorito', [9, false], 'PUT', '/outfits/9/favourite', { corpo: { conjuntoFavorito: false } }],
+  ['historico.listar', [{ from: '2026-12-07', to: '2026-12-13' }], 'GET', '/wear-logs', { query: { from: '2026-12-07', to: '2026-12-13' } }],
   ['historico.registar', [{ idConjunto: 9, dataUso: '2026-12-01' }], 'POST', '/wear-logs', { corpo: { idConjunto: 9, dataUso: '2026-12-01' } }],
   ['hoje.obter', [], 'GET', '/today'],
   ['hoje.trocar', [], 'POST', '/today/shuffle'],

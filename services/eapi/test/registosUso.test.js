@@ -1,5 +1,5 @@
-// Rota POST /api/v1/wear-logs (SCRUM-33 / HIS-01) pela app inteira (supertest), com a Wardrobe PAPI, a
-// Weather SAPI e a Account PAPI falsas. A autenticação falsa põe o idUtilizador no pedido, como a verdadeira.
+// Rotas POST e GET /api/v1/wear-logs (SCRUM-33 / HIS-01, SCRUM-34 / HIS-02) pela app inteira (supertest), com a
+// Wardrobe PAPI, a Weather SAPI e a Account PAPI falsas. A autenticação falsa põe o idUtilizador no pedido.
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { ErroApi, criarLogger, servicoIndisponivel, validacao } from '@garms/common';
@@ -15,8 +15,23 @@ const PREVISAO = {
   atualizadoEm: '2026-12-09T08:00:00Z',
 };
 
+const REGISTO = {
+  idRegistoUso: 130,
+  dataUso: '2026-12-09',
+  idConjunto: 9,
+  nomeConjunto: 'Ida à faculdade',
+  origem: 'manual',
+  condicaoMeteo: 'chuva',
+  temperatura: 17.5,
+  pecas: [{ idPeca: 42, eliminada: false, miniaturaUrl: null }],
+};
+
 function montar(metodos = {}) {
-  const wardrobePapi = { registarUso: vi.fn(async () => ({ idRegistoUso: 130 })), ...metodos.wardrobePapi };
+  const wardrobePapi = {
+    registarUso: vi.fn(async () => ({ idRegistoUso: 130 })),
+    listarRegistosUso: vi.fn(async () => [REGISTO]),
+    ...metodos.wardrobePapi,
+  };
   const weatherSapi = { obterPrevisao: vi.fn(async () => PREVISAO), ...metodos.weatherSapi };
   const accountPapi = {
     obterPreferencias: vi.fn(async () => ({ cidade: 'Ponta Delgada', latitude: null, longitude: null })),
@@ -34,7 +49,8 @@ function montar(metodos = {}) {
     rotas: [rotasRegistosUso({ wardrobePapi, weatherSapi, accountPapi, cache })],
   });
   const enviar = (corpo) => request(app).post('/api/v1/wear-logs').send(corpo);
-  return { enviar, wardrobePapi, weatherSapi, accountPapi };
+  const consultar = (query = '') => request(app).get(`/api/v1/wear-logs${query}`);
+  return { enviar, consultar, wardrobePapi, weatherSapi, accountPapi };
 }
 
 describe('HIS-01 POST /api/v1/wear-logs', () => {
@@ -130,5 +146,47 @@ describe('HIS-01 POST /api/v1/wear-logs', () => {
     });
     const res = await enviar({ idConjunto: 9, dataUso: '2026-12-01' });
     expect(res.status).toBe(503);
+  });
+});
+
+describe('HIS-02 GET /api/v1/wear-logs', () => {
+  it('200 com os registos, pedidos em nome do utilizador do token e com o período da query', async () => {
+    const { consultar, wardrobePapi } = montar();
+    const res = await consultar('?from=2026-12-07&to=2026-12-13');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([REGISTO]);
+    expect(wardrobePapi.listarRegistosUso).toHaveBeenCalledWith(7, { from: '2026-12-07', to: '2026-12-13' });
+  });
+
+  it('sem período: deixa a Wardrobe PAPI escolher a semana atual', async () => {
+    const { consultar, wardrobePapi } = montar();
+    const res = await consultar();
+    expect(res.status).toBe(200);
+    expect(wardrobePapi.listarRegistosUso).toHaveBeenCalledWith(7, {});
+  });
+
+  it('422 da Wardrobe PAPI (mais de 92 dias) chega à app com os campos', async () => {
+    const { consultar } = montar({
+      wardrobePapi: {
+        listarRegistosUso: vi.fn(async () => {
+          throw validacao([{ campo: 'to', erro: 'o período tem no máximo 92 dias' }]);
+        }),
+      },
+    });
+    const res = await consultar('?from=2026-01-01&to=2026-12-31');
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'to', erro: 'o período tem no máximo 92 dias' }]);
+  });
+
+  it('503 se a Wardrobe PAPI não responder', async () => {
+    const { consultar } = montar({
+      wardrobePapi: {
+        listarRegistosUso: vi.fn(async () => {
+          throw servicoIndisponivel();
+        }),
+      },
+    });
+    expect((await consultar()).status).toBe(503);
   });
 });

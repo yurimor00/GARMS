@@ -157,3 +157,10 @@
     font-size: 0.875rem;
   }
 }
+
+/* Botões «Histórico» e «Novo conjunto» no cabeçalho (HIS-02) */
+.acoesCabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}

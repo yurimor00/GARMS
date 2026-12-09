@@ -1,4 +1,4 @@
-// Acesso aos registos de uso (RegistoUso, RegistoUsoPeca, em dw_principal), HIS-01 (SCRUM-33).
+// Acesso aos registos de uso (RegistoUso, RegistoUsoPeca, em dw_principal): HIS-01 (SCRUM-33) e HIS-02 (SCRUM-34).
 // É o único sítio da Wardrobe SAPI que escreve SQL do histórico: a rota valida o pedido e chama estas funções.
 //
 // - O registo é uma «fotografia» do dia: copia o nome do conjunto e as peças, para o histórico
@@ -90,6 +90,41 @@ export function criarRepositorioRegistosUso(pool) {
       }
 
       return repositorio.obter(idUtilizador, idRegistoUso);
+    },
+
+    /**
+     * HIS-02: registos do utilizador entre duas datas (inclusive), do mais recente para o mais antigo.
+     * As peças de todos os registos vêm numa só consulta.
+     * @param {number} idUtilizador
+     * @param {{ desde: string, ate: string }} periodo datas "AAAA-MM-DD"
+     * @returns {Promise<object[]>}
+     */
+    async listar(idUtilizador, { desde, ate }) {
+      const [linhas] = await pool.execute(
+        `SELECT ${COLUNAS_REGISTO} FROM RegistoUso r ` +
+          'WHERE r.idUtilizador = ? AND r.dataUso BETWEEN ? AND ? ' +
+          'ORDER BY r.dataUso DESC, r.idRegistoUso DESC',
+        [idUtilizador, desde, ate],
+      );
+      if (!linhas.length) return [];
+
+      const ids = linhas.map((l) => l.idRegistoUso);
+      const [pecas] = await pool.execute(
+        'SELECT rp.idRegistoUso, p.idPeca, p.foto, p.estadoFoto, p.eliminadaData FROM RegistoUsoPeca rp ' +
+          `JOIN Peca p ON p.idPeca = rp.idPeca WHERE rp.idRegistoUso IN (${ids.map(() => '?').join(', ')}) ` +
+          'ORDER BY rp.idRegistoUso, p.idPeca ASC',
+        ids,
+      );
+      const porRegisto = new Map(ids.map((id) => [id, []]));
+      for (const p of pecas) {
+        porRegisto.get(p.idRegistoUso)?.push({
+          idPeca: p.idPeca,
+          foto: p.foto,
+          estadoFoto: p.estadoFoto,
+          eliminada: p.eliminadaData !== null,
+        });
+      }
+      return linhas.map((linha) => lerRegisto(linha, porRegisto.get(linha.idRegistoUso) ?? []));
     },
 
     /**

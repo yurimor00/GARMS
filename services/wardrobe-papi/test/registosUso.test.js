@@ -4,7 +4,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { criarLogger, servicoIndisponivel } from '@garms/common';
 import { criarApp } from '../src/app.js';
-import { hojeUtc, validarRegistoUsoCriar } from '../src/rotas/registosUso.js';
+import { hojeUtc, semanaUtc, validarPeriodo, validarRegistoUsoCriar } from '../src/rotas/registosUso.js';
 
 const logger = criarLogger({ servico: 'wardrobe-papi', nivel: 'silent' });
 const CHAVE = 'chave-de-teste';
@@ -123,5 +123,79 @@ describe('validarRegistoUsoCriar', () => {
 
   it('recusa uma data que não existe no calendário', () => {
     expect(() => validarRegistoUsoCriar({ idConjunto: 9, dataUso: '2026-02-30' })).toThrow();
+  });
+});
+
+
+describe('GET /wear-logs (HIS-02)', () => {
+  function montarLista(listarRegistosUso = async () => [REGISTO_SAPI]) {
+    const wardrobeSapi = { listarRegistosUso: vi.fn(listarRegistosUso) };
+    const eventos = { publicarSemFalhar: vi.fn() };
+    const app = criarApp({ logger, chaveInterna: CHAVE, wardrobeSapi, eventos });
+    const pedir = (query = '', idUtilizador = '7') =>
+      request(app)
+        .get(`/api/v1/wear-logs${query}`)
+        .set('X-Internal-Api-Key', CHAVE)
+        .set('X-User-Id', idUtilizador);
+    return { wardrobeSapi, pedir };
+  }
+
+  it('200 com os registos do X-User-Id no período pedido', async () => {
+    const { pedir, wardrobeSapi } = montarLista();
+    const res = await pedir('?from=2026-12-01&to=2026-12-07');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([REGISTO_SAPI]);
+    expect(wardrobeSapi.listarRegistosUso).toHaveBeenCalledWith(7, { desde: '2026-12-01', ate: '2026-12-07' });
+  });
+
+  it('sem from nem to: pede a semana atual (segunda a domingo)', async () => {
+    const { pedir, wardrobeSapi } = montarLista();
+    const res = await pedir();
+
+    expect(res.status).toBe(200);
+    expect(wardrobeSapi.listarRegistosUso).toHaveBeenCalledWith(7, semanaUtc());
+  });
+
+  it('422 com mais de 92 dias, sem chamar a Wardrobe SAPI', async () => {
+    const { pedir, wardrobeSapi } = montarLista();
+    const res = await pedir('?from=2026-01-01&to=2026-12-31');
+
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'to', erro: 'o período tem no máximo 92 dias' }]);
+    expect(wardrobeSapi.listarRegistosUso).not.toHaveBeenCalled();
+  });
+
+  it('422 com from depois de to ou com uma data inválida', async () => {
+    const { pedir } = montarLista();
+    expect((await pedir('?from=2026-12-07&to=2026-12-01')).status).toBe(422);
+    expect((await pedir('?from=ontem')).status).toBe(422);
+  });
+
+  it('se a Wardrobe SAPI falhar: 503', async () => {
+    const { pedir } = montarLista(async () => {
+      throw servicoIndisponivel();
+    });
+    expect((await pedir()).status).toBe(503);
+  });
+});
+
+describe('validarPeriodo e semanaUtc', () => {
+  it('a semana de quarta-feira, 9 de dezembro de 2026, vai de 7 a 13', () => {
+    expect(semanaUtc(new Date('2026-12-09T15:00:00Z'))).toEqual({ desde: '2026-12-07', ate: '2026-12-13' });
+  });
+
+  it('ao domingo, a semana ainda é a que começou na segunda anterior', () => {
+    expect(semanaUtc(new Date('2026-12-13T23:00:00Z'))).toEqual({ desde: '2026-12-07', ate: '2026-12-13' });
+  });
+
+  it('só com from (ou só com to): 7 dias a partir (ou até) dessa data', () => {
+    expect(validarPeriodo({ from: '2026-12-01' })).toEqual({ desde: '2026-12-01', ate: '2026-12-07' });
+    expect(validarPeriodo({ to: '2026-12-07' })).toEqual({ desde: '2026-12-01', ate: '2026-12-07' });
+  });
+
+  it('92 dias é o máximo aceite', () => {
+    expect(validarPeriodo({ from: '2026-09-01', to: '2026-12-01' })).toEqual({ desde: '2026-09-01', ate: '2026-12-01' });
+    expect(() => validarPeriodo({ from: '2026-09-01', to: '2026-12-02' })).toThrow();
   });
 });

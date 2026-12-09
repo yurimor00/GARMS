@@ -4,6 +4,7 @@ import { NaoEncontrada } from '../NaoEncontrada/NaoEncontrada.jsx';
 import { CriarConjunto } from './CriarConjunto.jsx';
 import { DetalheConjunto } from './DetalheConjunto.jsx';
 import { EditarConjunto } from './EditarConjunto.jsx';
+import { Historico } from './Historico.jsx';
 import { ListaConjuntos } from './ListaConjuntos.jsx';
 
 export function Conjuntos() {
@@ -11,6 +12,7 @@ export function Conjuntos() {
     <Routes>
       <Route index element={<ListaConjuntos />} />
       <Route path="new" element={<CriarConjunto />} />
+      <Route path="history" element={<Historico />} />
       <Route path=":idConjunto/edit" element={<EditarConjunto />} />
       <Route path=":idConjunto" element={<DetalheConjunto />} />
       <Route path="*" element={<NaoEncontrada />} />

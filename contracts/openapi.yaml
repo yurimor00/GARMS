@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.9
+  version: 2.0.10
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -1244,9 +1244,9 @@ paths:
       operationId: listWearLogs
       summary: Consultar o histórico
       description: |-
-        **HIS-02** · Ordenado por data. Semana atual por omissão; máximo 92 dias.
+        **HIS-02** · Ordenado por data, do dia mais recente para o mais antigo. Semana atual (segunda a domingo) por omissão; máximo 92 dias.
 
-        **Fluxo:** EAPI → Planner PAPI → Wardrobe SAPI.
+        **Fluxo:** EAPI → Wardrobe PAPI → Wardrobe SAPI. A Planner PAPI não existe (SCRUM-34).
 
         **Rastreabilidade:** US10 · UC-16 · FR-09
       tags:

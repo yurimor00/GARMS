@@ -217,6 +217,20 @@ Decisão «Today sem Recommendation Service».
 - **`GET /today`, 422 igual ao do `GET /weather`:** `SEM_LOCALIZACAO` (sem parâmetros e nada guardado, ou cidade não encontrada) e `VALIDACAO` (coordenadas fora do intervalo). A localização resolve-se pela mesma ordem: parâmetros → coordenadas guardadas → cidade guardada.
 - **Só na implementação:** `proximosEventos` é sempre `[]`, porque a Planner PAPI não existe. Uma falha da Weather SAPI (sem resposta em 10 s ou 503 `METEO_INDISPONIVEL`) dá `meteorologia: null`; um 422 passa para a app.
 
+### Registar o conjunto usado (SCRUM-33, HIS-01): openapi.yaml 2.0.9, wardrobe-papi.yaml 1.0.4, wardrobe-sapi.yaml 1.0.4
+
+- **Decisão:** o contrato punha o histórico na Planner PAPI, que não existe. Para não criar um serviço novo (Dockerfile, compose, Kubernetes) antes do congelamento do código, o histórico fica na **Wardrobe PAPI**, que já fala com a Wardrobe SAPI, onde estão `RegistoUso` e `RegistoUsoPeca`. Os caminhos públicos (`/wear-logs`) e as respostas da EAPI não mudam.
+- **openapi.yaml:** só muda o «Fluxo» do `POST /wear-logs`: EAPI → Wardrobe PAPI → Wardrobe SAPI. Quando a data é hoje, é a EAPI que obtém o tempo (localização guardada → Weather SAPI, como no `GET /today`) e o envia; se falhar, o registo faz-se sem tempo.
+- **wardrobe-papi.yaml:** novo `POST /wear-logs` (`idConjunto`, `dataUso` opcional e não futura, `condicaoMeteo` e `temperatura` opcionais) → 201 `{ idRegistoUso }`, 404, 422, 503. Publica `planner.outfit.worn`.
+- **wardrobe-sapi.yaml:** o `POST /wear-logs` passa a receber `idConjunto` (obrigatório) e a copiar o nome e as peças não eliminadas do conjunto na mesma transação; deixa de receber `nomeConjunto` e `pecas`. Novo 404 se o conjunto não for do utilizador.
+
+### Consultar o histórico (SCRUM-34, HIS-02): openapi.yaml 2.0.10, wardrobe-papi.yaml 1.0.5, wardrobe-sapi.yaml 1.0.5
+
+- **openapi.yaml:** o «Fluxo» do `GET /wear-logs` passa a EAPI → Wardrobe PAPI → Wardrobe SAPI (mesma decisão da SCRUM-33). Fica escrito que a ordem é do dia mais recente para o mais antigo e que a semana por omissão vai de segunda a domingo.
+- **wardrobe-papi.yaml:** novo `GET /wear-logs?from&to` → 200 `RegistoUso[]`, 422 (data inválida, `from` depois de `to`, mais de 92 dias), 503. Sem `from` nem `to`, a semana atual em UTC; só com um deles, os 7 dias que começam ou acabam nessa data.
+- **wardrobe-sapi.yaml:** no `GET /wear-logs`, `from` e `to` passam a obrigatórios (as regras do período são da Wardrobe PAPI).
+- **Por fazer:** HIS-03 (estatísticas) e HIS-04 (anular um registo).
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

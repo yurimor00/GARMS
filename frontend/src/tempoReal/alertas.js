@@ -68,3 +68,37 @@ export function reduzirAlertas(estado, acao) {
 export function alertasVisiveis(estado) {
   return estado.alertas.filter((a) => estado.escondidos[a.alertId] !== a.fase);
 }
+
+function dataValida(texto) {
+  if (typeof texto !== 'string' || texto === '') return null;
+  const data = new Date(texto);
+  return Number.isNaN(data.getTime()) ? null : data;
+}
+
+/**
+ * Quando é o alerta, em texto para a faixa: «Previsto a partir das 15:00» ou «Em curso até às 18:00».
+ * PRIOR é um aviso antes do início; START é o início; PUBLISH é uma atualização, por isso decide-se pelas horas
+ * (antes do início conta como previsto, depois como em curso). Noutro dia junta-se a data («a partir de 10/12 às 15:00»).
+ * Sem a hora necessária, fica só «Previsto» ou «Em curso».
+ * @param {{ fase: string, inicio: string | null, fim: string | null }} alerta
+ * @param {Date} [agora]
+ * @param {string} [fusoHorario] só para os testes; por omissão, o do browser
+ */
+export function descreverQuando(alerta, agora = new Date(), fusoHorario = undefined) {
+  const inicio = dataValida(alerta.inicio);
+  const fim = dataValida(alerta.fim);
+  const previsto = alerta.fase === 'PRIOR' || (alerta.fase === 'PUBLISH' && inicio !== null && inicio > agora);
+
+  const dia = (d) =>
+    new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', timeZone: fusoHorario }).format(d);
+  const hora = (d) =>
+    new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: fusoHorario }).format(d);
+  const mesmoDia = (d) => dia(d) === dia(agora);
+
+  if (previsto) {
+    if (!inicio) return 'Previsto';
+    return mesmoDia(inicio) ? `Previsto a partir das ${hora(inicio)}` : `Previsto a partir de ${dia(inicio)} às ${hora(inicio)}`;
+  }
+  if (!fim) return 'Em curso';
+  return mesmoDia(fim) ? `Em curso até às ${hora(fim)}` : `Em curso até ${dia(fim)} às ${hora(fim)}`;
+}

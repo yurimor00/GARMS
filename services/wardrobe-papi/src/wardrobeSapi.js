@@ -219,7 +219,7 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
       throw respostaInesperada(SERVICO, 'DELETE /outfits/{idConjunto}', resposta);
     },
 
-    /** PUT /outfits/{idConjunto}/favourite → { conjuntoFavorito }, ou null se 404. */
+    /** PATCH /outfits/{idConjunto}/favourite → { conjuntoFavorito }, ou null se 404. */
     async marcarConjuntoFavorito(idUtilizador, idConjunto, conjuntoFavorito) {
       const resposta = await cliente.pedido('PATCH', caminhoConjunto(idConjunto), {
         consulta: { idUtilizador },

@@ -208,7 +208,7 @@ def test_OTF01_OTF02_OTF03_OTF04_OTF05_OTF06_fluxo_completo(
     assert len(eventos.esperar("wardrobe.outfit.changed", dono, quantos=3)) >= 3
 
 
-def test_EAPI_outfits_401_sem_token(eapi):
+def test_OTF01_401_sem_token(eapi):
     resposta = eapi.get(OUTFITS_EAPI)
     assert resposta.status == 401
     validar_formato_erro(resposta.json())

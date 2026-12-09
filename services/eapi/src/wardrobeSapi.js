@@ -1,66 +1,32 @@
-import { servicoIndisponivel } from '@garms/common';
+// Cliente da Wardrobe SAPI (contracts/wardrobe-sapi.yaml 1.0.1). Só o GET /catalog (WDB-02): é das poucas
+// leituras que a EAPI faz diretamente a uma SAPI (regra 2: listas iguais para todos, sem regras de negócio).
+// Não leva X-User-Id: o catálogo não é de ninguém.
+import { criarClienteInterno, respostaInesperada } from '@garms/common';
 
-const CAMPOS_CATALOGO = ['categorias', 'estacoes', 'estilos', 'etiquetasMeteo'];
+const SERVICO = 'wardrobe-sapi';
 
-function validarCatalogo(dados) {
-  if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
-    return false;
-  }
-  return CAMPOS_CATALOGO.every((campo) => Array.isArray(dados[campo]));
-}
-
-export function criarClienteWardrobeSapi({ url, chaveInterna, fetch = globalThis.fetch }) {
-  const baseUrl = String(url || '').replace(/\/+$/, '');
+/**
+ * @param {{ url: string, chaveInterna: string, timeoutMs?: number, fetch?: typeof fetch }} opcoes
+ *   url: WARDROBE_SAPI_URL (ex.: http://wardrobe-sapi:3002/api/v1)
+ */
+export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, fetch }) {
+  const cliente = criarClienteInterno({ servico: SERVICO, url, chaveInterna, timeoutMs, fetch });
 
   return {
+    /**
+     * GET /catalog: categorias, estações, estilos e etiquetas meteorológicas.
+     * @returns {Promise<{ categorias: object[], estacoes: string[], estilos: string[], etiquetasMeteo: object[] }>}
+     *   só os quatro campos do schema Catalogo
+     */
     async obterCatalogo() {
-      const endpoint = `${baseUrl}/catalog`;
-      const cabecalhos = {
-        Accept: 'application/json',
-      };
-      if (chaveInterna) {
-        cabecalhos['X-Internal-Api-Key'] = chaveInterna;
+      const resposta = await cliente.pedido('GET', '/catalog');
+      const { estado, corpo } = resposta;
+      const listas = [corpo?.categorias, corpo?.estacoes, corpo?.estilos, corpo?.etiquetasMeteo];
+      if (estado === 200 && listas.every(Array.isArray)) {
+        const [categorias, estacoes, estilos, etiquetasMeteo] = listas;
+        return { categorias, estacoes, estilos, etiquetasMeteo };
       }
-
-      let resposta;
-      try {
-        resposta = await fetch(endpoint, {
-          method: 'GET',
-          headers: cabecalhos,
-        });
-      } catch (err) {
-        const erro = servicoIndisponivel();
-        erro.causa = `wardrobe-sapi não respondeu a GET /catalog: ${err?.message ?? String(err)}`;
-        throw erro;
-      }
-
-      if (!resposta.ok) {
-        const erro = servicoIndisponivel();
-        erro.causa = `wardrobe-sapi respondeu ${resposta.status} a GET /catalog`;
-        throw erro;
-      }
-
-      let corpo;
-      try {
-        corpo = await resposta.json();
-      } catch (err) {
-        const erro = servicoIndisponivel();
-        erro.causa = `wardrobe-sapi devolveu JSON inválido em GET /catalog: ${err?.message ?? String(err)}`;
-        throw erro;
-      }
-
-      if (!validarCatalogo(corpo)) {
-        const erro = servicoIndisponivel();
-        erro.causa = 'wardrobe-sapi devolveu payload incompleto em GET /catalog';
-        throw erro;
-      }
-
-      return {
-        categorias: corpo.categorias,
-        estacoes: corpo.estacoes,
-        estilos: corpo.estilos,
-        etiquetasMeteo: corpo.etiquetasMeteo,
-      };
+      throw respostaInesperada(SERVICO, 'GET /catalog', resposta);
     },
   };
 }

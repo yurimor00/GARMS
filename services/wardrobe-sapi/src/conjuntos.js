@@ -99,9 +99,11 @@ export function criarRepositorioConjuntos(pool) {
       const limite = Math.max(1, Number(size));
       const deslocamento = Math.max(0, (Number(page) - 1) * limite);
 
+      // LIMIT/OFFSET como parâmetros em texto: com prepared statements, o MySQL 8
+      // recusa números do mysql2 nestes dois lugares (ER_WRONG_ARGUMENTS).
       const [linhas] = await pool.execute(
-        `SELECT ${COLUNAS_CONJUNTO} FROM Conjunto c ${where} ORDER BY c.idConjunto DESC LIMIT ${limite} OFFSET ${deslocamento}`,
-        params,
+        `SELECT ${COLUNAS_CONJUNTO} FROM Conjunto c ${where} ORDER BY c.idConjunto DESC LIMIT ? OFFSET ?`,
+        [...params, String(limite), String(deslocamento)],
       );
 
       const ids = linhas.map((l) => l.idConjunto);

@@ -1,3 +1,9 @@
+// Rotas dos conjuntos (OTF-01 a OTF-06). Contrato: contracts/openapi.yaml (tag Conjuntos).
+//
+// A EAPI não tem regras dos conjuntos: encaminha para a Wardrobe PAPI com o utilizador do token
+// (req.idUtilizador) e devolve a resposta. A validação dos filtros e dos corpos é da Wardrobe PAPI;
+// os 404 e 422 dela chegam à app sem mudanças (ver wardrobePapi.js)
+
 import express from 'express';
 import { naoEncontrado } from '@garms/common';
 

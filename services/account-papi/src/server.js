@@ -8,6 +8,7 @@ import { criarClienteAuth0 } from './auth0.js';
 import { lerConfig } from './config.js';
 import { criarClienteUserSapi } from './userSapi.js';
 import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
+import { criarClienteWeatherSapi } from './weatherSapi.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -28,6 +29,12 @@ const wardrobeSapi = config.wardrobeSapiUrl
   : null;
 if (!wardrobeSapi) logger.warn('sem WARDROBE_SAPI_URL: PUT /me/avatar vai responder 503 e as contas vêm sem foto');
 
+// Weather SAPI (SUG-05, só cidades com alertas). Sem WEATHER_SAPI_URL, só a gravação da localização fica indisponível.
+const weatherSapi = config.weatherSapiUrl
+  ? criarClienteWeatherSapi({ url: config.weatherSapiUrl, chaveInterna: config.chaveInterna })
+  : null;
+if (!weatherSapi) logger.warn('sem WEATHER_SAPI_URL: PUT /me/location vai responder 503');
+
 const app = criarApp({
   logger,
   versao,
@@ -36,6 +43,7 @@ const app = criarApp({
   eventos: rabbit,
   auth0,
   wardrobeSapi,
+  weatherSapi,
 });
 
 const servidor = app.listen(config.porta, () => {

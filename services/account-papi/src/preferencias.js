@@ -1,7 +1,7 @@
 // Regras das preferências (SCRUM-124). Como em src/contas.js, não sabe nada de HTTP: recebe o cliente
 // da User SAPI (funções que devolvem dados ou null) e lança 404 quando a conta já não existe (por
 // exemplo, apagada enquanto a EAPI ainda tinha o sub → idUtilizador no Redis).
-import { naoEncontrado } from '@garms/common';
+import { naoEncontrado, servicoIndisponivel, validacao } from '@garms/common';
 
 const EVENTO_PREFERENCIAS = 'user.preferences.updated';
 const EVENTO_LOCALIZACAO = 'user.location.updated';
@@ -9,10 +9,12 @@ const EVENTO_LOCALIZACAO = 'user.location.updated';
 /**
  * @param {{
  *   userSapi: ReturnType<typeof import('./userSapi.js').criarClienteUserSapi>,
+ *   weatherSapi?: ReturnType<typeof import('./weatherSapi.js').criarClienteWeatherSapi> | null,
  *   eventos: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
  * }} dependencias
+ *   weatherSapi: só para a localização (SUG-05). Sem ela (WEATHER_SAPI_URL), o PUT /me/location responde 503.
  */
-export function criarServicoPreferencias({ userSapi, eventos }) {
+export function criarServicoPreferencias({ userSapi, weatherSapi = null, eventos }) {
   const ouNaoEncontrado = (valor) => {
     if (!valor) throw naoEncontrado();
     return valor;
@@ -47,10 +49,23 @@ export function criarServicoPreferencias({ userSapi, eventos }) {
 
     /**
      * SUG-05 (PUT /me/location): a localização já vem validada e arredondada (validarLocalizacao).
+     * Decisão «Só cidades com alertas» (SCRUM-103): só se grava uma cidade com alertas. A Weather SAPI dá a
+     * mais próxima (até 30 km) e grava-se essa, com o nome e as coordenadas do local do alerta, para o aviso
+     * bater sempre certo; mais longe, 422. Com GPS, localizacaoAtiva continua true.
      * Substitui os quatro campos na User SAPI e publica user.location.updated: a Weather SAPI passa a
-     * seguir o local (se houver coordenadas). Se o RabbitMQ falhar, a localização fica gravada na mesma.
+     * seguir o local. Se o RabbitMQ falhar, a localização fica gravada na mesma.
      */
-    async guardarLocalizacao(idUtilizador, localizacao) {
+    async guardarLocalizacao(idUtilizador, { localizacaoAtiva, latitude, longitude }) {
+      if (!weatherSapi) throw servicoIndisponivel();
+      const coberta = await weatherSapi.cidadeMaisProxima(latitude, longitude);
+      if (!coberta) throw validacao([{ campo: 'latitude', erro: 'fora das zonas com alertas' }]);
+
+      const localizacao = {
+        localizacaoAtiva,
+        cidade: coberta.cidade,
+        latitude: coberta.latitude,
+        longitude: coberta.longitude,
+      };
       const prefs = ouNaoEncontrado(await userSapi.alterarPreferencias(idUtilizador, localizacao));
       const guardada = {
         localizacaoAtiva: prefs.localizacaoAtiva,

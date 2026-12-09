@@ -1,6 +1,7 @@
-// Rotas da Weather SAPI (contracts/weather-sapi.yaml 2.0.1). Só validam o pedido e chamam o serviço.
+// Rotas da Weather SAPI (contracts/weather-sapi.yaml 2.0.2). Só validam o pedido e chamam o serviço.
 import { Router } from 'express';
 import { ErroApi, validacao } from '@garms/common';
+import { RAIO_KM } from './cobertura.js';
 import { coordenadasValidas } from './locais.js';
 
 const semLocalizacao = (mensagem = 'Sem localização.') => new ErroApi(422, 'SEM_LOCALIZACAO', mensagem);
@@ -14,8 +15,9 @@ function numero(valor) {
 /**
  * @param {ReturnType<typeof import('./meteorologia.js').criarServicoMeteorologia>} meteorologia
  * @param {ReturnType<typeof import('./alertas.js').criarServicoAlertas>} alertas
+ * @param {ReturnType<typeof import('./cobertura.js').criarCobertura>} cobertura
  */
-export function rotasMeteorologia(meteorologia, alertas) {
+export function rotasMeteorologia(meteorologia, alertas, cobertura) {
   const router = Router();
 
   // SUG-03 (via EAPI), SUG-01/02 (Recommendation Service), HIS-01 (Planner PAPI)
@@ -43,11 +45,30 @@ export function rotasMeteorologia(meteorologia, alertas) {
     throw semLocalizacao();
   });
 
-  // SUG-04 (via EAPI): ecrã «Choose city»
-  router.get('/geocoding', async (req, res) => {
+  // SUG-04 (via EAPI): ecrã «Choose city». Decisão «Só cidades com alertas»: procura só nas cidades com alertas
+  // (TOMORROW_LOCAIS), não no geocoding do Open-Meteo
+  router.get('/geocoding', (req, res) => {
     const texto = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     if (texto.length < 2) throw new ErroApi(422, 'PESQUISA_CURTA', 'Pesquisa com menos de 2 letras.');
-    res.json(await meteorologia.procurarCidades(texto));
+    res.json(cobertura.procurar(texto));
+  });
+
+  // SUG-05 (Account PAPI, antes de gravar a localização): a cidade com alertas mais próxima, até RAIO_KM
+  router.get('/locations/nearest', (req, res) => {
+    const latitude = numero(req.query.latitude);
+    const longitude = numero(req.query.longitude);
+    const campos = [];
+    if (latitude === undefined) campos.push({ campo: 'latitude', erro: 'obrigatória' });
+    else if (!coordenadasValidas(latitude, 0)) campos.push({ campo: 'latitude', erro: 'tem de ser um número entre -90 e 90' });
+    if (longitude === undefined) campos.push({ campo: 'longitude', erro: 'obrigatória' });
+    else if (!coordenadasValidas(0, longitude)) {
+      campos.push({ campo: 'longitude', erro: 'tem de ser um número entre -180 e 180' });
+    }
+    if (campos.length) throw validacao(campos);
+
+    const cidade = cobertura.maisProxima(latitude, longitude);
+    if (!cidade) throw new ErroApi(404, 'NAO_ENCONTRADO', `Não há alertas meteorológicos a menos de ${RAIO_KM} km.`);
+    res.json(cidade);
   });
 
   // SUG-07 (via EAPI, depois de validar a assinatura): alerta do Tomorrow.io → weather.alert

@@ -1,5 +1,16 @@
 // Funções e listas do Perfil que outros ecrãs também usam (ex.: o ecrã Hoje, SCRUM-115). Ficam fora dos
 // ficheiros dos componentes para o Fast Refresh do Vite continuar a funcionar (react-refresh/only-export-components).
+import { ErroApi } from '../../api/cliente.js';
+
+// Decisão «Só cidades com alertas» (SCRUM-103): só se pode escolher uma cidade com alertas meteorológicos.
+export const MENSAGEM_SEM_ALERTAS = 'Ainda não há alertas meteorológicos na tua zona. Escolhe uma das cidades disponíveis.';
+export const MENSAGEM_CIDADE_SEM_ALERTAS = 'Ainda não há alertas meteorológicos para essa cidade.';
+export const AJUDA_CIDADES = 'Só aparecem as cidades com alertas meteorológicos (por agora, Ponta Delgada).';
+
+/** 422 do PUT /me/location quando a posição fica a mais de 30 km de uma cidade com alertas. */
+export function foraDasZonasComAlertas(erro) {
+  return erro instanceof ErroApi && erro.erroDoCampo('latitude') === 'fora das zonas com alertas';
+}
 
 /** Estilos do contrato (Estilo) e como aparecem na interface. */
 export const ESTILOS = [

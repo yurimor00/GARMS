@@ -2,6 +2,7 @@
 // Falha logo no arranque se faltar alguma obrigatória, em vez de rebentar no primeiro pedido.
 // Não tem MySQL: a previsão vem do Open-Meteo e fica em cache no Redis.
 import { lerLocaisTomorrow } from './alertas.js';
+import { lerEntradasTomorrow } from './cobertura.js';
 
 const NIVEIS_LOG = ['error', 'warn', 'info', 'debug'];
 
@@ -44,8 +45,10 @@ export function lerConfig(env = process.env) {
     redisUrl: env.REDIS_URL,
     rabbitmqUrl: env.RABBITMQ_URL,
     openMeteo: { urlPrevisao, urlGeocoding },
-    // SUG-07: id do local no Tomorrow.io → locationKey (ex.: garms-ponta-delgada=37.74,-25.67). Opcional:
-    // sem ele todos os alertas são ignorados com um warn
+    // SUG-07: id do local no Tomorrow.io → locationKey (ex.: garms-ponta-delgada=37.74,-25.67|Ponta Delgada|Portugal).
+    // Opcional: sem ele todos os alertas são ignorados com um warn
     locaisTomorrow: lerLocaisTomorrow(env.TOMORROW_LOCAIS),
+    // Decisão «Só cidades com alertas»: os mesmos locais, com nome e país, são as únicas cidades que se podem escolher
+    entradasTomorrow: lerEntradasTomorrow(env.TOMORROW_LOCAIS),
   };
 }

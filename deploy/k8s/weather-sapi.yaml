@@ -53,9 +53,10 @@ spec:
                 # INTERNAL_API_KEY, REDIS_URL e RABBITMQ_URL (hosts internos). Criado por deploy/k8s/secrets.mjs
                 name: garms-weather-sapi
           env:
-            # SUG-07: id do local no Tomorrow.io → coordenadas do weather.alert (não é segredo)
+            # SUG-07: id do local no Tomorrow.io → coordenadas do weather.alert, cidade e país (não é segredo).
+            # São as únicas cidades que se podem escolher (decisão «Só cidades com alertas»)
             - name: TOMORROW_LOCAIS
-              value: "garms-ponta-delgada=37.74,-25.67"
+              value: "garms-ponta-delgada=37.74,-25.67|Ponta Delgada|Portugal"
           ports:
             - name: http
               containerPort: 3003

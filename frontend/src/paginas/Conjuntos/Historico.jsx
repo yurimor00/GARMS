@@ -87,9 +87,14 @@ export function Historico() {
         titulo="Histórico"
         subtitulo={`${dataLegivel(semana.desde)} – ${dataLegivel(semana.ate)}`}
         acao={
-          <Botao variante="secundario" para="/outfits">
-            Voltar aos conjuntos
-          </Botao>
+          <div className={estilos.acoesCabecalho}>
+            <Botao variante="secundario" para="/outfits/stats">
+              Estatísticas
+            </Botao>
+            <Botao variante="secundario" para="/outfits">
+              Voltar aos conjuntos
+            </Botao>
+          </div>
         }
       />
 

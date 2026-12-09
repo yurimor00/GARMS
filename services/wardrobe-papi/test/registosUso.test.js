@@ -4,7 +4,13 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { criarLogger, servicoIndisponivel } from '@garms/common';
 import { criarApp } from '../src/app.js';
-import { hojeUtc, semanaUtc, validarPeriodo, validarRegistoUsoCriar } from '../src/rotas/registosUso.js';
+import {
+  hojeUtc,
+  semanaUtc,
+  validarPeriodo,
+  validarPeriodoEstatisticas,
+  validarRegistoUsoCriar,
+} from '../src/rotas/registosUso.js';
 
 const logger = criarLogger({ servico: 'wardrobe-papi', nivel: 'silent' });
 const CHAVE = 'chave-de-teste';
@@ -197,5 +203,68 @@ describe('validarPeriodo e semanaUtc', () => {
   it('92 dias é o máximo aceite', () => {
     expect(validarPeriodo({ from: '2026-09-01', to: '2026-12-01' })).toEqual({ desde: '2026-09-01', ate: '2026-12-01' });
     expect(() => validarPeriodo({ from: '2026-09-01', to: '2026-12-02' })).toThrow();
+  });
+});
+
+
+describe('GET /wear-logs/stats (HIS-03)', () => {
+  const AGREGADO = {
+    maisUsadas: [{ peca: { idPeca: 42, nome: 'Casaco impermeável', miniaturaUrl: null }, vezes: 3 }],
+    menosUsadas: [{ peca: { idPeca: 43, nome: 'Camisola de lã', miniaturaUrl: null }, vezes: 0 }],
+  };
+
+  function montarEstatisticas(obterAgregadosUso = async () => AGREGADO) {
+    const wardrobeSapi = { obterAgregadosUso: vi.fn(obterAgregadosUso) };
+    const eventos = { publicarSemFalhar: vi.fn() };
+    const app = criarApp({ logger, chaveInterna: CHAVE, wardrobeSapi, eventos });
+    const pedir = (query = '') =>
+      request(app).get(`/api/v1/wear-logs/stats${query}`).set('X-Internal-Api-Key', CHAVE).set('X-User-Id', '7');
+    return { wardrobeSapi, pedir };
+  }
+
+  it('sem periodo: 30 dias (hoje e os 29 antes), com o periodo na resposta', async () => {
+    const { pedir, wardrobeSapi } = montarEstatisticas();
+    const res = await pedir();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ periodo: '30d', ...AGREGADO });
+    expect(wardrobeSapi.obterAgregadosUso).toHaveBeenCalledWith(7, validarPeriodoEstatisticas({}).desde);
+  });
+
+  it('periodo=90d: pede os usos dos últimos 90 dias', async () => {
+    const { pedir, wardrobeSapi } = montarEstatisticas();
+    const res = await pedir('?periodo=90d');
+    expect(res.status).toBe(200);
+    expect(res.body.periodo).toBe('90d');
+    expect(wardrobeSapi.obterAgregadosUso).toHaveBeenCalledWith(7, validarPeriodoEstatisticas({ periodo: '90d' }).desde);
+  });
+
+  it('422 com outro periodo, sem chamar a Wardrobe SAPI', async () => {
+    const { pedir, wardrobeSapi } = montarEstatisticas();
+    const res = await pedir('?periodo=7d');
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'periodo', erro: 'tem de ser 30d ou 90d' }]);
+    expect(wardrobeSapi.obterAgregadosUso).not.toHaveBeenCalled();
+  });
+
+  it('se a Wardrobe SAPI falhar: 503', async () => {
+    const { pedir } = montarEstatisticas(async () => {
+      throw servicoIndisponivel();
+    });
+    expect((await pedir()).status).toBe(503);
+  });
+});
+
+describe('validarPeriodoEstatisticas', () => {
+  const agora = new Date('2026-12-09T15:00:00Z');
+
+  it('30d: de 10 de novembro a hoje (30 dias); 90d: de 11 de setembro', () => {
+    expect(validarPeriodoEstatisticas({}, agora)).toEqual({ periodo: '30d', desde: '2026-11-10' });
+    expect(validarPeriodoEstatisticas({ periodo: '90d' }, agora)).toEqual({ periodo: '90d', desde: '2026-09-11' });
+  });
+
+  it('recusa outros valores', () => {
+    expect(() => validarPeriodoEstatisticas({ periodo: 'toString' }, agora)).toThrow();
+    expect(() => validarPeriodoEstatisticas({ periodo: ['30d', '90d'] }, agora)).toThrow();
   });
 });

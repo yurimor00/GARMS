@@ -231,6 +231,13 @@ Decisão «Today sem Recommendation Service».
 - **wardrobe-sapi.yaml:** no `GET /wear-logs`, `from` e `to` passam a obrigatórios (as regras do período são da Wardrobe PAPI).
 - **Por fazer:** HIS-03 (estatísticas) e HIS-04 (anular um registo).
 
+### Estatísticas de utilização (SCRUM-35, HIS-03): openapi.yaml 2.0.11, wardrobe-papi.yaml 1.0.6, wardrobe-sapi.yaml 1.0.6
+
+- **openapi.yaml:** o «Fluxo» do `GET /wear-logs/stats` passa a EAPI → Wardrobe PAPI → Wardrobe SAPI (mesma decisão da SCRUM-33). Fica escrito que cada lista tem até 5 peças, que uma peça nunca aparece nas duas e que `menosUsadas` inclui as peças nunca usadas no período (`vezes = 0`).
+- **wardrobe-papi.yaml:** novo `GET /wear-logs/stats?periodo` (`30d` por omissão, ou `90d`) → 200 `Estatisticas`, 422, 503. Entram os schemas `Estatisticas`, `UsoPeca` e `PecaSugerida` (iguais aos do `openapi.yaml`).
+- **wardrobe-sapi.yaml:** o `GET /wear-logs/aggregates` passa a ser usado pela Wardrobe PAPI e fica descrito como conta e escolhe as peças; novo 422 (idUtilizador ou `from` inválidos).
+- **Por fazer:** o filtro `idPeca` (WDB-03, número de usos no detalhe da peça, que já vem do `GET /pieces/{idPeca}`) e HIS-04 (anular um registo).
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

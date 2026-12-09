@@ -332,3 +332,57 @@ describe('POST /alerts (SUG-07)', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('GET /alerts/active (SUG-06)', () => {
+  const corpo = (tipo) => ({
+    data: {
+      alert: { id: 'garms-simulador-chuva-forte', name: 'Chuva forte (simulado)' },
+      locations: [{ id: 'garms-ponta-delgada' }],
+      notification: { type: tipo, title: 'Chuva forte', description: 'Chuva forte prevista.' },
+      event: { startTime: '2026-12-09T10:00:00.000Z' },
+    },
+  });
+
+  it('200 com os alertas ativos do local, e [] depois do END', async () => {
+    const { pedir } = montar();
+    expect((await pedir('get', '/alerts/active?latitude=37.74&longitude=-25.67')).body).toEqual([]);
+
+    await pedir('post', '/alerts').send(corpo('START'));
+    const res = await pedir('get', '/alerts/active?latitude=37.74&longitude=-25.67');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      {
+        alertId: 'garms-simulador-chuva-forte',
+        fase: 'START',
+        titulo: 'Chuva forte',
+        descricao: 'Chuva forte prevista.',
+        inicio: '2026-12-09T10:00:00.000Z',
+        fim: null,
+      },
+    ]);
+
+    await pedir('post', '/alerts').send(corpo('END'));
+    expect((await pedir('get', '/alerts/active?latitude=37.74&longitude=-25.67')).body).toEqual([]);
+  });
+
+  it('422 VALIDACAO sem coordenadas ou fora do intervalo', async () => {
+    const { pedir } = montar();
+    const res = await pedir('get', '/alerts/active?latitude=91');
+    expect(res.status).toBe(422);
+    expect(res.body.codigo).toBe('VALIDACAO');
+    expect(res.body.campos.map((c) => c.campo)).toEqual(['latitude', 'longitude']);
+  });
+
+  it('503 SERVICO_INDISPONIVEL se o Redis falhar', async () => {
+    const { pedir, redis } = montar();
+    redis.falhar = true;
+    const res = await pedir('get', '/alerts/active?latitude=37.74&longitude=-25.67');
+    expect(res.status).toBe(503);
+    expect(res.body.codigo).toBe('SERVICO_INDISPONIVEL');
+  });
+
+  it('401 sem a chave interna', async () => {
+    const res = await request(montar().app).get('/api/v1/alerts/active?latitude=37.74&longitude=-25.67');
+    expect(res.status).toBe(401);
+  });
+});

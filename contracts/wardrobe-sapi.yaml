@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe SAPI (System API)
-  version: 1.0.5
+  version: 1.0.6
   description: |-
     System API de tudo o que é roupa, em `dw_principal`: Categoria, EtiquetaMeteorologica, Peca, PecaEtiquetaMeteorologica, Conjunto, ConjuntoPeca, RegistoUso, RegistoUsoPeca e Evento. É também a única com acesso ao bucket de fotos.
 
@@ -642,7 +642,7 @@ paths:
     get:
       operationId: getWearAggregates
       summary: Peças mais e menos usadas
-      description: '**Usado por:** Planner PAPI (HIS-03, WDB-03). Conta em RegistoUsoPeca.'
+            description: '**Usado por:** Wardrobe PAPI (HIS-03, SCRUM-35). Conta em RegistoUsoPeca os usos das peças não eliminadas do utilizador desde from (sem from, todos). Até 5 peças em cada lista; maisUsadas só com vezes >= 1; menosUsadas com as restantes, incluindo vezes = 0. idPeca (WDB-03) ainda não está implementado.'
       tags:
       - Histórico
       parameters:
@@ -670,6 +670,8 @@ paths:
                 $ref: '#/components/schemas/AgregadoUso'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
   /calendar-events:
     get:
       operationId: listCalendarEvents

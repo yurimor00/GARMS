@@ -1,83 +1,298 @@
-/* Detalhe da peça (F2, SCRUM-112): foto em cima no mobile, ao lado dos dados no desktop. Cores só dos tokens. */
+/*
+ * Perfil (SCRUM-116, SCRUM-98, SCRUM-99, SCRUM-103): secções em cartões, uma por baixo da outra no mobile
+ * e em duas colunas no desktop. Cores, espaços e raios só dos tokens.
+ */
 
-.favorito {
+.secoes {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: var(--espaco-1);
+  gap: var(--espaco-4);
 }
 
-.detalhe {
+.secao {
   display: flex;
   flex-direction: column;
-  gap: var(--espaco-6);
+  gap: var(--espaco-4);
 }
 
-/* Sem foto, o quadrado fica com a cor da peça (dado da peça, não estilo da app) */
-.foto {
-  width: 100%;
-  max-width: 420px;
-  aspect-ratio: 1;
-  margin: 0 auto;
-  border-radius: var(--raio);
+.secaoTitulo {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: var(--peso-forte);
+}
+
+/* Textos de apoio */
+
+.rotulo {
+  display: block;
+  margin: 0 0 var(--espaco-1);
+  padding: 0;
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+  color: var(--cor-texto-secundario);
+}
+
+.ajuda {
+  margin: 0;
+  font-size: var(--texto-pequeno);
+  color: var(--cor-texto-secundario);
+}
+
+.erroCampo {
+  margin: var(--espaco-1) 0 0;
+  font-size: var(--texto-pequeno);
+  color: var(--cor-erro);
+}
+
+.sucesso {
+  margin: 0;
+  padding: var(--espaco-2) var(--espaco-3);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-primaria-suave);
+  color: var(--cor-primaria-escura);
+  font-size: var(--texto-pequeno);
+}
+
+.contadores {
+  margin: 0;
+  color: var(--cor-texto-secundario);
+}
+
+.vazio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  padding: var(--espaco-4);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-areia);
+}
+
+.vazio p {
+  margin: 0;
+}
+
+/* Conta: foto e nome */
+
+.linhaFoto {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-4);
+}
+
+.avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
   overflow: hidden;
+  border-radius: 50%;
+  background: var(--cor-primaria-suave);
+  color: var(--cor-primaria);
+  font-size: var(--texto-titulo);
+  font-weight: var(--peso-forte);
 }
 
-.foto img {
+.avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.painel {
+.botaoFicheiro {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px; /* área de toque mínima no mobile */
+  padding: 0 var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+  color: var(--cor-primaria);
+  font-weight: var(--peso-forte);
+  cursor: pointer;
+}
+
+.botaoFicheiro:focus-within {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 2px;
+}
+
+.formNome,
+.formulario {
   display: flex;
   flex-direction: column;
   gap: var(--espaco-4);
 }
 
-.aviso {
-  color: var(--cor-texto-secundario);
-  font-size: var(--texto-pequeno);
+.linhaCampo,
+.pesquisaCidade {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
 }
 
-/* Dados da peça: etiqueta à esquerda, valor à direita */
-.dados {
+.linhaCampo .campo,
+.pesquisaCidade .campo {
+  flex: 1 1 200px;
+}
+
+.campo {
+  min-height: 44px;
+  padding: 0 var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  font: inherit;
+}
+
+.campo:focus {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 1px;
+}
+
+.campo[aria-invalid='true'] {
+  border-color: var(--cor-erro);
+}
+
+/* Grupos de opções (fieldset) */
+
+.grupo {
   display: flex;
   flex-direction: column;
+  gap: var(--espaco-2);
+  min-width: 0;
   margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.dados > div {
+/* Estilos: chips com a caixa escondida, marcados a verde */
+
+.chips {
   display: flex;
-  justify-content: space-between;
-  gap: var(--espaco-4);
-  padding: var(--espaco-3) 0;
-  border-bottom: 1px solid var(--cor-borda);
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
 }
 
-.dados > div:last-child {
-  border-bottom: 0;
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: 999px;
+  background: var(--cor-superficie);
+  font-size: var(--texto-pequeno);
+  cursor: pointer;
 }
 
-.dados dt {
-  color: var(--cor-texto-secundario);
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.dados dd {
+.chip:has(input:checked) {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria);
+  color: var(--cor-sobre-primaria);
+}
+
+.chip:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 2px;
+}
+
+/* Interruptores (checkbox) e opções (radio): linha com área de toque de 44 px */
+
+.interruptor {
   display: flex;
   align-items: center;
-  gap: var(--espaco-2);
-  margin: 0;
-  font-weight: var(--peso-forte);
-  text-align: right;
+  gap: var(--espaco-3);
+  min-height: 44px;
+  cursor: pointer;
 }
 
-.amostra {
-  flex: none;
-  width: 16px;
-  height: 16px;
+.interruptor input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--cor-primaria);
+}
+
+/* Localização: cidades com alertas encontradas na pesquisa (SCRUM-103) */
+
+.cidades {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  margin: var(--espaco-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cidade {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--espaco-2) var(--espaco-3);
   border: 1px solid var(--cor-borda);
-  border-radius: 50%;
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cidade[aria-pressed='true'] {
+  border-color: var(--cor-primaria);
+  background: var(--cor-primaria-suave);
+  font-weight: var(--peso-forte);
+}
+
+/* Privacidade, Eliminar conta e Terminar sessão */
+
+.privacidade,
+.sair {
+  margin-top: var(--espaco-8);
+}
+
+.privacidade p,
+.zonaPerigo p {
+  margin: 0 0 var(--espaco-3);
+}
+
+/* Eliminar conta (SCRUM-99): zona de perigo, com as cores de erro dos tokens */
+.zonaPerigo {
+  margin-top: var(--espaco-8);
+  padding: var(--espaco-4);
+  border: 1px solid var(--cor-erro);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+}
+
+.zonaPerigo h2 {
+  margin-top: 0;
+  color: var(--cor-erro);
+}
+
+.zonaPerigo [role='alert'] {
+  color: var(--cor-erro);
+}
+
+.confirmacao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
 }
 
 .acoes {
@@ -86,65 +301,18 @@
   gap: var(--espaco-2);
 }
 
-/* Confirmação de eliminar */
-.confirmacao {
-  display: flex;
-  flex-direction: column;
-  gap: var(--espaco-3);
-  padding: var(--espaco-4);
-  border: 1px solid var(--cor-erro);
-  border-radius: var(--raio-pequeno);
-  background: var(--cor-erro-suave);
-}
-
-.confirmacao h2 {
-  font-size: var(--texto-base);
-  font-weight: var(--peso-forte);
-}
-
-.erro {
-  color: var(--cor-erro);
-  font-size: var(--texto-pequeno);
-}
-
-/* Formulário de edição */
-.formulario {
-  display: flex;
-  flex-direction: column;
-  gap: var(--espaco-4);
-}
-
-.formulario h2 {
-  font-size: var(--texto-base);
-  font-weight: var(--peso-forte);
-}
-
-.voltar {
-  display: flex;
-  justify-content: center;
-  margin-top: var(--espaco-6);
-}
-
 @media (min-width: 900px) {
-  .detalhe {
-    flex-direction: row;
-    align-items: flex-start;
+  .secoes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 
-  .foto {
-    flex: 0 0 360px;
-    margin: 0;
-  }
-
-  .painel {
-    flex: 1;
+  .zonaPerigo {
+    padding: var(--espaco-6);
   }
 
   .acoes {
     flex-direction: row;
-  }
-
-  .voltar {
-    justify-content: flex-start;
   }
 }

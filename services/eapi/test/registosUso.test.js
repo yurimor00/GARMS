@@ -26,10 +26,17 @@ const REGISTO = {
   pecas: [{ idPeca: 42, eliminada: false, miniaturaUrl: null }],
 };
 
+const ESTATISTICAS = {
+  periodo: '30d',
+  maisUsadas: [{ peca: { idPeca: 42, nome: 'Casaco impermeável', miniaturaUrl: null }, vezes: 3 }],
+  menosUsadas: [{ peca: { idPeca: 43, nome: 'Camisola de lã', miniaturaUrl: null }, vezes: 0 }],
+};
+
 function montar(metodos = {}) {
   const wardrobePapi = {
     registarUso: vi.fn(async () => ({ idRegistoUso: 130 })),
     listarRegistosUso: vi.fn(async () => [REGISTO]),
+    obterEstatisticasUso: vi.fn(async () => ESTATISTICAS),
     ...metodos.wardrobePapi,
   };
   const weatherSapi = { obterPrevisao: vi.fn(async () => PREVISAO), ...metodos.weatherSapi };
@@ -188,5 +195,35 @@ describe('HIS-02 GET /api/v1/wear-logs', () => {
       },
     });
     expect((await consultar()).status).toBe(503);
+  });
+});
+
+describe('HIS-03 GET /api/v1/wear-logs/stats', () => {
+  it('200 com as Estatisticas, pedidas em nome do utilizador do token e com o periodo da query', async () => {
+    const { consultar, wardrobePapi } = montar();
+    const res = await consultar('/stats?periodo=90d');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(ESTATISTICAS);
+    expect(wardrobePapi.obterEstatisticasUso).toHaveBeenCalledWith(7, '90d');
+  });
+
+  it('sem periodo: deixa a Wardrobe PAPI usar 30d', async () => {
+    const { consultar, wardrobePapi } = montar();
+    expect((await consultar('/stats')).status).toBe(200);
+    expect(wardrobePapi.obterEstatisticasUso).toHaveBeenCalledWith(7, undefined);
+  });
+
+  it('422 da Wardrobe PAPI (periodo inválido) chega à app com os campos', async () => {
+    const { consultar } = montar({
+      wardrobePapi: {
+        obterEstatisticasUso: vi.fn(async () => {
+          throw validacao([{ campo: 'periodo', erro: 'tem de ser 30d ou 90d' }]);
+        }),
+      },
+    });
+    const res = await consultar('/stats?periodo=7d');
+    expect(res.status).toBe(422);
+    expect(res.body.campos).toEqual([{ campo: 'periodo', erro: 'tem de ser 30d ou 90d' }]);
   });
 });

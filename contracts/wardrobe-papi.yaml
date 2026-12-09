@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe PAPI (Process API)
-  version: 1.0.5
+  version: 1.0.6
   description: |-
     Process API das peças, fotos e conjuntos, com as regras de posse (cada um só vê e altera o que é seu) e as validações do catálogo.
 
@@ -49,6 +49,8 @@ paths:
           $ref: '#/components/responses/Validacao'
         '503':
           $ref: '#/components/responses/ServicoIndisponivel'
+
+
   /favourites/summary:
     parameters:
     - $ref: '#/components/parameters/XUserId'
@@ -687,6 +689,45 @@ paths:
           $ref: '#/components/responses/Validacao'
         '503':
           $ref: '#/components/responses/ServicoIndisponivel'
+
+  /wear-logs/stats:
+    parameters:
+    - $ref: '#/components/parameters/XUserId'
+    get:
+      operationId: getWearStats
+      summary: Ver as peças mais e menos usadas
+      description: |-
+        **Usado por:** EAPI (HIS-03, SCRUM-35).
+
+        **Chama:** Wardrobe SAPI GET /wear-logs/aggregates?idUtilizador&from (from = primeiro dia do período, em UTC: hoje e os 29 ou 89 dias antes).
+
+        Até 5 peças em cada lista. maisUsadas: só peças usadas no período, da mais usada para a menos usada. menosUsadas: as restantes (incluindo as nunca usadas, com vezes = 0), da menos usada para a mais usada. Uma peça nunca aparece nas duas listas.
+      tags:
+      - Histórico
+      parameters:
+      - name: periodo
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          default: 30d
+      responses:
+        '200':
+          description: Estatísticas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Estatisticas'
+        '401':
+          $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          $ref: '#/components/responses/ServicoIndisponivel'
+
     post:
       operationId: createWearLog
       summary: Registar o conjunto usado num dia
@@ -1277,6 +1318,60 @@ components:
       - nomeConjunto
       - origem
       - pecas
+
+    Estatisticas:
+      type: object
+      properties:
+        periodo:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          example: 30d
+        maisUsadas:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsoPeca'
+        menosUsadas:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsoPeca'
+      required:
+      - periodo
+      - maisUsadas
+      - menosUsadas
+    UsoPeca:
+      type: object
+      properties:
+        peca:
+          $ref: '#/components/schemas/PecaSugerida'
+        vezes:
+          type: integer
+          minimum: 0
+          example: 8
+      required:
+      - peca
+      - vezes
+    PecaSugerida:
+      type: object
+      properties:
+        idPeca:
+          type: integer
+          minimum: 1
+          example: 42
+        nome:
+          type: string
+          example: Casaco impermeável
+        miniaturaUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+          example: https://storage.exemplo/pecas/7/thumb_42.webp?assinatura=…
+      required:
+      - idPeca
+      - nome
+
   responses:
     NaoEncontrado:
       description: Não existe ou não pertence ao utilizador (404 em vez de 403, NFR-05)

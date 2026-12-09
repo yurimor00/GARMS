@@ -1,5 +1,6 @@
-// Regras do registo de uso (HIS-01, SCRUM-33) e do histórico (HIS-02, SCRUM-34) na Wardrobe PAPI. Não sabe
-// nada de HTTP: recebe o cliente da Wardrobe SAPI e a publicação de eventos, e devolve os registos ou lança
+// Regras do registo de uso (HIS-01, SCRUM-33), do histórico (HIS-02, SCRUM-34) e das estatísticas (HIS-03,
+// SCRUM-35) na Wardrobe PAPI. Não sabe nada de HTTP: recebe o cliente da Wardrobe SAPI e a publicação de
+// eventos, e devolve os registos ou lança
 // os erros do contrato.
 //
 // Decisão SCRUM-33: o contrato põe o HIS-01 na Planner PAPI, que não existe. Para não criar um serviço
@@ -32,6 +33,18 @@ export function criarServicoRegistosUso({ wardrobeSapi, eventos }) {
       return wardrobeSapi.listarRegistosUso(idUtilizador, periodo);
     },
 
+    /**
+     * HIS-03: peças mais e menos usadas no período (30 ou 90 dias, já validado pela rota). A Wardrobe SAPI
+     * conta os registos de uso desde a data e escolhe as peças de cada lista.
+     * @param {number} idUtilizador
+     * @param {{ periodo: string, desde: string }} periodo
+     * @returns {Promise<{ periodo: string, maisUsadas: object[], menosUsadas: object[] }>} Estatisticas
+     */
+    async estatisticas(idUtilizador, { periodo, desde }) {
+      const { maisUsadas, menosUsadas } = await wardrobeSapi.obterAgregadosUso(idUtilizador, desde);
+      return { periodo, maisUsadas, menosUsadas };
+    },
+    
     /**
      * HIS-01: regista o conjunto usado numa data (origem manual). A Wardrobe SAPI copia o nome e as peças
      * do conjunto e confirma a posse (404 se não for do utilizador). Publica planner.outfit.worn.

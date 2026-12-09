@@ -104,3 +104,10 @@
   color: var(--cor-texto-secundario);
 }
 
+
+/* Botões «Estatísticas» e «Voltar aos conjuntos» no cabeçalho (HIS-03) */
+.acoesCabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}

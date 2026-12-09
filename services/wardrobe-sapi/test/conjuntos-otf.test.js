@@ -36,8 +36,9 @@ function criarPoolFake(estadoInicial = {}) {
     if (q.startsWith('SELECT c.idConjunto') && q.includes('FROM Conjunto c WHERE')) {
       const filtrados = filtrarConjuntos(conjuntos, q, params).sort((a, b) => b.idConjunto - a.idConjunto);
       const matchLimit = q.match(/LIMIT\s+(\d+)\s+OFFSET\s+(\d+)/i);
-      const limite = matchLimit ? Number(matchLimit[1]) : filtrados.length;
-      const offset = matchLimit ? Number(matchLimit[2]) : 0;
+      const hasParamLimit = /\bLIMIT\s+\?\s+OFFSET\s+\?/i.test(q);
+      const limite = matchLimit ? Number(matchLimit[1]) : (hasParamLimit ? Number(params[params.length - 2]) : filtrados.length);
+      const offset = matchLimit ? Number(matchLimit[2]) : (hasParamLimit ? Number(params[params.length - 1]) : 0);
       const pagina = filtrados.slice(offset, offset + limite).map((c) => ({
         ...c,
         usos: registosUso.filter((r) => r.idConjunto === c.idConjunto).length,

@@ -1,8 +1,9 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { criarLogger } from '@garms/common';
-import { criarServicoAlertas } from '../src/alertas.js';
+import { criarServicoAlertas, lerLocaisTomorrow } from '../src/alertas.js';
 import { criarApp } from '../src/app.js';
+import { criarCobertura, lerEntradasTomorrow } from '../src/cobertura.js';
 import { lerConfig } from '../src/config.js';
 import { criarTratamentoEventos } from '../src/eventos.js';
 import { criarServicoMeteorologia } from '../src/meteorologia.js';
@@ -11,14 +12,16 @@ import { PREVISAO, eventosFalsos, openMeteoFalso, redisFalso } from './falsos.js
 
 const logger = criarLogger({ servico: 'weather-sapi', nivel: 'silent' });
 const CHAVE = 'chave-de-teste';
+const TOMORROW_LOCAIS = 'garms-ponta-delgada=37.74,-25.67|Ponta Delgada|Portugal';
 
 function montar() {
   const openMeteo = openMeteoFalso();
   const redis = redisFalso();
   const eventos = eventosFalsos();
   const meteorologia = criarServicoMeteorologia({ openMeteo, redis, eventos, logger });
-  const alertas = criarServicoAlertas({ locais: new Map([['garms-ponta-delgada', '37.74,-25.67']]), redis, eventos, logger });
-  const app = criarApp({ logger, chaveInterna: CHAVE, meteorologia, alertas, versao: '0.1.0' });
+  const alertas = criarServicoAlertas({ locais: lerLocaisTomorrow(TOMORROW_LOCAIS), redis, eventos, logger });
+  const cobertura = criarCobertura(lerEntradasTomorrow(TOMORROW_LOCAIS));
+  const app = criarApp({ logger, chaveInterna: CHAVE, meteorologia, alertas, cobertura, versao: '0.1.0' });
   const pedir = (metodo, caminho) => request(app)[metodo](`/api/v1${caminho}`).set('X-Internal-Api-Key', CHAVE);
   return { app, openMeteo, redis, eventos, pedir };
 }
@@ -103,17 +106,55 @@ describe('GET /forecast', () => {
   });
 });
 
-describe('GET /geocoding', () => {
-  it('200 com a lista de cidades', async () => {
-    const res = await montar().pedir('get', '/geocoding?q=Ponta');
+describe('GET /geocoding (SUG-04, só cidades com alertas)', () => {
+  it('200 com as cidades cobertas, sem chamar o Open-Meteo', async () => {
+    const { pedir, openMeteo } = montar();
+    const res = await pedir('get', '/geocoding?q=ponta');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([{ cidade: 'Ponta Delgada', pais: 'Portugal', latitude: 37.7412, longitude: -25.6756 }]);
+    expect(res.body).toEqual([{ cidade: 'Ponta Delgada', pais: 'Portugal', latitude: 37.74, longitude: -25.67 }]);
+    expect(openMeteo.procurarCidades).not.toHaveBeenCalled();
+  });
+
+  it('cidade sem alertas: 200 com a lista vazia', async () => {
+    const res = await montar().pedir('get', '/geocoding?q=Lisboa');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
   });
 
   it.each(['', '?q=P', '?q=%20P%20'])('%s: 422 PESQUISA_CURTA', async (query) => {
     const res = await montar().pedir('get', `/geocoding${query}`);
     expect(res.status).toBe(422);
     expect(res.body).toEqual({ codigo: 'PESQUISA_CURTA', mensagem: 'Pesquisa com menos de 2 letras.' });
+  });
+});
+
+describe('GET /locations/nearest (SUG-05, só cidades com alertas)', () => {
+  it('GPS em Ponta Delgada (37.75,-25.66): 200 com a cidade e as coordenadas do local do alerta', async () => {
+    const res = await montar().pedir('get', '/locations/nearest?latitude=37.75&longitude=-25.66');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ cidade: 'Ponta Delgada', pais: 'Portugal', latitude: 37.74, longitude: -25.67 });
+  });
+
+  it('a mais de 30 km (Porto): 404 NAO_ENCONTRADO', async () => {
+    const res = await montar().pedir('get', '/locations/nearest?latitude=41.15&longitude=-8.61');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ codigo: 'NAO_ENCONTRADO', mensagem: 'Não há alertas meteorológicos a menos de 30 km.' });
+  });
+
+  it('sem coordenadas: 422 VALIDACAO com os dois campos', async () => {
+    const res = await montar().pedir('get', '/locations/nearest');
+    expect(res.status).toBe(422);
+    expect(res.body.codigo).toBe('VALIDACAO');
+    expect(res.body.campos).toEqual([
+      { campo: 'latitude', erro: 'obrigatória' },
+      { campo: 'longitude', erro: 'obrigatória' },
+    ]);
+  });
+
+  it('coordenadas fora do intervalo: 422 VALIDACAO', async () => {
+    const res = await montar().pedir('get', '/locations/nearest?latitude=91&longitude=abc');
+    expect(res.status).toBe(422);
+    expect(res.body.campos.map((c) => c.campo)).toEqual(['latitude', 'longitude']);
   });
 });
 
@@ -196,7 +237,23 @@ describe('Weather SAPI: config', () => {
         urlGeocoding: 'https://geocoding-api.open-meteo.com/v1/search',
       },
       locaisTomorrow: new Map(),
+      entradasTomorrow: [],
     });
+  });
+
+  it('TOMORROW_LOCAIS com nome: o mesmo local serve os alertas e as cidades para escolher', () => {
+    const config = lerConfig({ ...base, TOMORROW_LOCAIS: TOMORROW_LOCAIS });
+    expect(config.locaisTomorrow).toEqual(new Map([['garms-ponta-delgada', '37.74,-25.67']]));
+    expect(config.entradasTomorrow).toEqual([
+      {
+        id: 'garms-ponta-delgada',
+        locationKey: '37.74,-25.67',
+        latitude: 37.74,
+        longitude: -25.67,
+        cidade: 'Ponta Delgada',
+        pais: 'Portugal',
+      },
+    ]);
   });
 
   it('aceita PORT, LOG_LEVEL e os endereços completos do Open-Meteo', () => {

@@ -202,9 +202,11 @@ paths:
       operationId: updateLocation
       summary: Guardar a localização ou a cidade
       description: |-
-        **SUG-05** · localizacaoAtiva = true usa o GPS (latitude e longitude obrigatórias); false usa a cidade escolhida. As coordenadas são arredondadas a 2 casas.
+        **SUG-05** · localizacaoAtiva = true usa o GPS; false usa a cidade escolhida na lista do `GET /locations`. Em ambos os casos `latitude` e `longitude` são obrigatórias e arredondadas a 2 casas.
 
-        **Fluxo:** EAPI → Account PAPI → User SAPI (PreferenciaUtilizador).
+        **Só cidades com alertas:** grava-se a cidade com alertas mais próxima (até 30 km), com o nome e as coordenadas do local do alerta. Mais longe, 422 com `campos: [{ campo: latitude, erro: fora das zonas com alertas }]`.
+
+        **Fluxo:** EAPI → Account PAPI → Weather SAPI (cidade com alertas mais próxima) → User SAPI (PreferenciaUtilizador).
 
         **Rastreabilidade:** US16 · UC-20 · FR-07, NFR-05
 
@@ -216,7 +218,11 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Localizacao'
+              allOf:
+              - $ref: '#/components/schemas/Localizacao'
+              - required:
+                - latitude
+                - longitude
             example:
               localizacaoAtiva: false
               cidade: Ponta Delgada
@@ -1152,9 +1158,11 @@ paths:
       operationId: searchLocations
       summary: Procurar uma cidade
       description: |-
-        **SUG-04** · Ecrã «Location denied» → «Choose city».
+        **SUG-04** · Ecrã «Location denied» → «Choose city» e secção «Localização» do Perfil.
 
-        **Fluxo:** EAPI → Weather SAPI (leitura direta: geocoding do Open-Meteo).
+        **Só cidades com alertas:** devolve só as cidades com alertas meteorológicos (as do `TOMORROW_LOCAIS` da Weather SAPI) cujo nome contém `q`, sem distinguir maiúsculas nem acentos. Uma cidade sem alertas dá uma lista vazia.
+
+        **Fluxo:** EAPI → Weather SAPI (leitura direta, `GET /geocoding`).
 
         **Rastreabilidade:** US16 · UC-20 · FR-07
       tags:

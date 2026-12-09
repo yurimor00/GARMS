@@ -231,7 +231,23 @@ Decisão «Today sem Recommendation Service».
 - **wardrobe-sapi.yaml:** no `GET /wear-logs`, `from` e `to` passam a obrigatórios (as regras do período são da Wardrobe PAPI).
 - **Por fazer:** HIS-03 (estatísticas) e HIS-04 (anular um registo).
 
-### Estatísticas de utilização (SCRUM-35, HIS-03): openapi.yaml 2.0.11, wardrobe-papi.yaml 1.0.6, wardrobe-sapi.yaml 1.0.6
+### Só cidades com alertas (SCRUM-103, SUG-04 e SUG-05): openapi.yaml 2.0.11, account-papi.yaml 2.0.4, weather-sapi.yaml 2.0.2
+
+Decisão «Só cidades com alertas».
+
+- **Porquê:** os alertas vêm do webhook do Tomorrow.io, e o plano gratuito só tem um local (Ponta Delgada). Até aqui podia escolher-se qualquer cidade: a meteorologia funcionava, mas os alertas nunca chegavam. Uma cidade escrita à mão ficava sem coordenadas e um GPS raramente coincidia com o local do alerta (comparação exata a 2 casas). O grupo decidiu que só se pode escolher uma cidade com alertas.
+- **weather-sapi.yaml:**
+  - **`GET /geocoding`:** procura só nas cidades com alertas (`TOMORROW_LOCAIS`, que passa a ter o nome e o país: `id=lat,lon|Cidade|País`) e já não chama o Open-Meteo. Sai o 503.
+  - **Novo `GET /locations/nearest?latitude&longitude`:** a cidade com alertas mais próxima até 30 km (200 `Cidade`), 404 `NAO_ENCONTRADO` mais longe, 422 `VALIDACAO`. Só a Account PAPI o usa.
+- **account-papi.yaml e openapi.yaml, `PUT /me/location`:**
+  - **Coordenadas obrigatórias:** `latitude` e `longitude` passam a ser sempre obrigatórias (a cidade escrita à mão, sem coordenadas, deixa de ser aceite).
+  - **O que se grava:** a cidade devolvida pelo `GET /locations/nearest`, com o nome e as coordenadas do local do alerta (a `cidade` enviada é ignorada). Com o GPS, `localizacaoAtiva` continua `true`.
+  - **Fora de cobertura:** 422 `VALIDACAO` com `campos: [{ campo: 'latitude', erro: 'fora das zonas com alertas' }]`.
+  - **Weather SAPI em baixo:** 503 sem gravar (o 503 já existia).
+- **openapi.yaml, `GET /locations`:** só a descrição muda (só cidades com alertas). O esquema `Cidade` fica igual.
+- **Só na implementação:** as localizações já gravadas fora da lista ficam até a pessoa as mudar; o `/weather` e o `/today` continuam a funcionar com elas.
+
+### Estatísticas de utilização (SCRUM-35, HIS-03): openapi.yaml 2.0.12, wardrobe-papi.yaml 1.0.6, wardrobe-sapi.yaml 1.0.6
 
 - **openapi.yaml:** o «Fluxo» do `GET /wear-logs/stats` passa a EAPI → Wardrobe PAPI → Wardrobe SAPI (mesma decisão da SCRUM-33). Fica escrito que cada lista tem até 5 peças, que uma peça nunca aparece nas duas e que `menosUsadas` inclui as peças nunca usadas no período (`vezes = 0`).
 - **wardrobe-papi.yaml:** novo `GET /wear-logs/stats?periodo` (`30d` por omissão, ou `90d`) → 200 `Estatisticas`, 422, 503. Entram os schemas `Estatisticas`, `UsoPeca` e `PecaSugerida` (iguais aos do `openapi.yaml`).

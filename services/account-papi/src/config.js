@@ -38,6 +38,12 @@ export function lerConfig(env = process.env) {
     throw new Error(`WARDROBE_SAPI_URL inválido: "${wardrobeSapiUrl}" (ex.: http://wardrobe-sapi:3002/api/v1)`);
   }
 
+  // Weather SAPI (SUG-05, só cidades com alertas). Opcional: sem ela, o PUT /me/location responde 503.
+  const weatherSapiUrl = env.WEATHER_SAPI_URL || undefined;
+  if (weatherSapiUrl && !/^https?:\/\/\S+$/.test(weatherSapiUrl)) {
+    throw new Error(`WEATHER_SAPI_URL inválido: "${weatherSapiUrl}" (ex.: http://weather-sapi:3003/api/v1)`);
+  }
+
   // Management API do Auth0 (PER-08, eliminar conta). Opcionais: sem elas a Account PAPI arranca na
   // mesma e só o DELETE /me responde 502 AUTH_INDISPONIVEL (com um aviso no arranque).
   const auth0Dominio = (env.AUTH0_MGMT_DOMAIN ?? '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
@@ -52,6 +58,7 @@ export function lerConfig(env = process.env) {
     userSapiUrl: env.USER_SAPI_URL,
     rabbitmqUrl: env.RABBITMQ_URL,
     wardrobeSapiUrl,
+    weatherSapiUrl,
     auth0: {
       dominio: auth0Dominio || undefined,
       clientId: env.AUTH0_M2M_CLIENT_ID || undefined,

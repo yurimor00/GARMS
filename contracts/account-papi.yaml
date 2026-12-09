@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Account PAPI (Process API)
-  version: 2.0.3
+  version: 2.0.4
   description: |-
     Process API da conta: ligação à conta do Auth0, perfil, preferências, localização, notificações e eliminação da conta (RGPD).
 
@@ -229,7 +229,9 @@ paths:
       description: |-
         **Usado por:** EAPI (SUG-05).
 
-        Arredonda as coordenadas a 2 casas (NFR-05). **Chama:** User SAPI PATCH /users/{idUtilizador}/preferences.
+        Arredonda as coordenadas a 2 casas (NFR-05). **Só cidades com alertas:** `latitude` e `longitude` são obrigatórias (com o GPS vêm do browser; com a cidade escolhida, da lista do `GET /locations`). Pede à Weather SAPI a cidade com alertas mais próxima (`GET /locations/nearest`, até 30 km) e grava essa cidade, com o nome e as coordenadas do local do alerta; a `cidade` enviada é ignorada. Mais longe, responde 422 com `campos: [{ campo: latitude, erro: fora das zonas com alertas }]`.
+
+        **Chama:** Weather SAPI `GET /locations/nearest` e User SAPI `PATCH /users/{idUtilizador}/preferences`. Se a Weather SAPI falhar, 503 sem gravar.
 
         **Publica:** `user.location.updated`.
       tags:
@@ -239,7 +241,11 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Localizacao'
+              allOf:
+              - $ref: '#/components/schemas/Localizacao'
+              - required:
+                - latitude
+                - longitude
       responses:
         '200':
           description: Localização guardada

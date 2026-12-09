@@ -3,11 +3,19 @@
 // Decisão «Today sem Recommendation Service»:
 // - meteorologia = null → «Meteorologia indisponível»; «Tentar de novo» chama o /weather (SUG-03) e só troca este cartão;
 // - 422 SEM_LOCALIZACAO → «Localização desligada», com «Permitir localização» (GPS) e «Escolher cidade» (SUG-04 + SUG-05).
+// Decisão «Só cidades com alertas» (SCRUM-103): a pesquisa só tem cidades com alertas; um GPS longe de todas
+// (422 no campo latitude) passa para «Escolher cidade».
 import { useState } from 'react';
 import { useApi } from '../../api/ContextoApi.jsx';
 import { ErroApi } from '../../api/cliente.js';
 import { Botao } from '../../componentes';
-import { obterPosicao } from '../Perfil/partilhado.js';
+import {
+  AJUDA_CIDADES,
+  MENSAGEM_CIDADE_SEM_ALERTAS,
+  MENSAGEM_SEM_ALERTAS,
+  foraDasZonasComAlertas,
+  obterPosicao,
+} from '../Perfil/partilhado.js';
 import iconeAlerta from './icones/alerta.svg';
 import iconeChuva from './icones/chuva.svg';
 import iconeNeve from './icones/neve.svg';
@@ -128,7 +136,12 @@ export function SemLocalizacao({ aoGuardar }) {
       await api.conta.guardarLocalizacao(localizacao);
       aoGuardar();
     } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : MENSAGEM_ERRO);
+      if (foraDasZonasComAlertas(e)) {
+        setErro(MENSAGEM_SEM_ALERTAS);
+        setEscolherCidade(true);
+      } else {
+        setErro(e instanceof ErroApi ? e.message : MENSAGEM_ERRO);
+      }
       setATrabalhar(false);
     }
   }
@@ -218,7 +231,8 @@ export function SemLocalizacao({ aoGuardar }) {
               Procurar
             </Botao>
           </form>
-          {cidades?.length === 0 && <p className={estilos.avisoTexto}>Nenhuma cidade encontrada.</p>}
+          <p className={estilos.avisoTexto}>{AJUDA_CIDADES}</p>
+          {cidades?.length === 0 && <p className={estilos.avisoTexto}>{MENSAGEM_CIDADE_SEM_ALERTAS}</p>}
           {cidades?.length > 0 && (
             <ul className={estilos.cidades} aria-label="Cidades encontradas">
               {cidades.map((c) => (

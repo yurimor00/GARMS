@@ -65,6 +65,9 @@ services:
       # PER-02 (SCRUM-116): a foto de perfil vai para o bucket pela Wardrobe SAPI. Sem depends_on: sem ela,
       # só o PUT /me/avatar falha (503) e o GET /me mostra a conta sem foto
       WARDROBE_SAPI_URL: http://wardrobe-sapi:3002/api/v1
+      # SUG-05 (SCRUM-103, só cidades com alertas): a cidade com alertas mais próxima antes de gravar a localização.
+      # Sem depends_on: sem ela, só o PUT /me/location falha (503)
+      WEATHER_SAPI_URL: http://weather-sapi:3003/api/v1
       # SCRUM-124: publica user.preferences.updated no exchange dw.events
       RABBITMQ_URL: amqp://${RABBITMQ_USER:?Falta RABBITMQ_USER no .env}:${RABBITMQ_PASSWORD:?Falta RABBITMQ_PASSWORD no .env}@rabbitmq:5672/garms
     ports:
@@ -210,8 +213,9 @@ services:
       # Opcionais: vazios = os endereços públicos do Open-Meteo
       OPEN_METEO_FORECAST_URL: ${OPEN_METEO_FORECAST_URL:-}
       OPEN_METEO_GEOCODING_URL: ${OPEN_METEO_GEOCODING_URL:-}
-      # SUG-07: id do local no Tomorrow.io → coordenadas (o simulador usa garms-ponta-delgada)
-      TOMORROW_LOCAIS: ${TOMORROW_LOCAIS:-garms-ponta-delgada=37.74,-25.67}
+      # SUG-07: id do local no Tomorrow.io → coordenadas (o simulador usa garms-ponta-delgada), cidade e país
+      # (as únicas cidades que se podem escolher: decisão «Só cidades com alertas»)
+      TOMORROW_LOCAIS: ${TOMORROW_LOCAIS:-garms-ponta-delgada=37.74,-25.67|Ponta Delgada|Portugal}
     ports:
       - "127.0.0.1:${WEATHER_SAPI_PORT:-3003}:3003"
     # O /health não verifica o Redis nem o RabbitMQ (decisão «Meteorologia sem cache se o Redis falhar»); o

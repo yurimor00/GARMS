@@ -1,5 +1,5 @@
-// Consulta de um conjunto (rota /outfits/:idConjunto), SCRUM-75: obtém os dados
-// via api.conjuntos.obter(idConjunto) e apresenta o conjunto e as respetivas peças.
+// Detalhe de um conjunto (rota /outfits/:idConjunto), F4 (SCRUM-114): OTF-02 (ver), OTF-06 (favorito),
+// ligação para editar (OTF-04) e eliminar com confirmação (OTF-05).
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApi } from '../../api/ContextoApi.jsx';
@@ -55,6 +55,7 @@ export function DetalheConjunto() {
   if (!conjunto) return null;
 
   const pecas = conjunto.pecas ?? [];
+  const usos = typeof conjunto.usos === 'number' ? conjunto.usos : null;
 
   return (
     <div className={estilos.pagina}>
@@ -73,7 +74,7 @@ export function DetalheConjunto() {
             <p className={estilos.submeta}>
               {pecas.length} {pecas.length === 1 ? 'peça' : 'peças'}
               {conjunto.codigoEstilo ? ` · ${conjunto.codigoEstilo}` : ''}
-              {typeof conjunto.usos === 'number' ? ` · ${conjunto.usos} usos` : ''}
+              {usos !== null ? ` · ${usos} ${usos === 1 ? 'uso' : 'usos'}` : ''}
             </p>
           </div>
         </div>
@@ -85,23 +86,15 @@ export function DetalheConjunto() {
               api.conjuntos.marcarFavorito(conjunto.idConjunto, proximoFavorito)
             }
           />
-          <Link to={`/outfits/${conjunto.idConjunto}/edit`}>
-            <Botao type="button" disabled={aEliminar}>
-              Editar
-            </Botao>
-          </Link>
+          <Botao variante="secundario" para={`/outfits/${conjunto.idConjunto}/edit`}>
+            Editar
+          </Botao>
           {!aConfirmarEliminacao && (
-            <Botao
-              type="button"
-              disabled={aEliminar}
-              onClick={pedirConfirmacao}
-            >
+            <Botao variante="perigo" disabled={aEliminar} onClick={pedirConfirmacao}>
               Eliminar
             </Botao>
           )}
-          <Link to="/outfits/new" className={estilos.linkNovo}>
-            <Botao type="button">Novo Conjunto</Botao>
-          </Link>
+          <Botao para="/outfits/new">Novo conjunto</Botao>
         </div>
       </header>
 
@@ -111,18 +104,10 @@ export function DetalheConjunto() {
             Tens a certeza de que queres eliminar «{conjunto.nome}»?
           </p>
           <div className={estilos.acoesConfirmacao}>
-            <Botao
-              type="button"
-              disabled={aEliminar}
-              onClick={cancelarEliminacao}
-            >
+            <Botao variante="secundario" disabled={aEliminar} onClick={cancelarEliminacao}>
               Cancelar
             </Botao>
-            <Botao
-              type="button"
-              disabled={aEliminar}
-              onClick={confirmarEliminacao}
-            >
+            <Botao variante="perigo" disabled={aEliminar} onClick={confirmarEliminacao}>
               {aEliminar ? 'A eliminar…' : 'Confirmar eliminação'}
             </Botao>
           </div>
@@ -146,11 +131,7 @@ export function DetalheConjunto() {
             >
               <div className={estilos.moldura}>
                 {peca.miniaturaUrl ? (
-                  <img
-                    src={peca.miniaturaUrl}
-                    alt={`Peça #${peca.idPeca}`}
-                    className={estilos.imagem}
-                  />
+                  <img src={peca.miniaturaUrl} alt={`Peça #${peca.idPeca}`} className={estilos.imagem} />
                 ) : (
                   <span className={estilos.semImagem}>Peça #{peca.idPeca}</span>
                 )}

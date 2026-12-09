@@ -112,6 +112,14 @@ export function preferenciasIniciais() {
   };
 }
 
+/** Cidades do «Escolher cidade» (schema Cidade do GET /locations). */
+export const CIDADES = [
+  { cidade: 'Ponta Delgada', pais: 'Portugal', latitude: 37.74, longitude: -25.67 },
+  { cidade: 'Angra do Heroísmo', pais: 'Portugal', latitude: 38.65, longitude: -27.22 },
+  { cidade: 'Lisboa', pais: 'Portugal', latitude: 38.72, longitude: -9.14 },
+  { cidade: 'Porto', pais: 'Portugal', latitude: 41.15, longitude: -8.61 },
+];
+
 export const METEOROLOGIA = {
   temperatura: 17.5,
   estado: 'chuva',

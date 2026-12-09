@@ -1,9 +1,9 @@
+// Conjuntos (rota /outfits/*), F4 (SCRUM-114): lista, criar, detalhe e editar, cada um na sua sub-rota.
 import { Route, Routes } from 'react-router-dom';
-import { CabecalhoPagina, EmConstrucao } from '../../componentes';
-import { CriarConjunto } from './CriarConjunto.jsx';
 import { NaoEncontrada } from '../NaoEncontrada/NaoEncontrada.jsx';
-import { EditarConjunto } from './EditarConjunto.jsx';
+import { CriarConjunto } from './CriarConjunto.jsx';
 import { DetalheConjunto } from './DetalheConjunto.jsx';
+import { EditarConjunto } from './EditarConjunto.jsx';
 import { ListaConjuntos } from './ListaConjuntos.jsx';
 
 export function Conjuntos() {
@@ -11,10 +11,9 @@ export function Conjuntos() {
     <Routes>
       <Route index element={<ListaConjuntos />} />
       <Route path="new" element={<CriarConjunto />} />
-      <Route path=":idConjunto/edit" element={<EditarConjunto />} />  
+      <Route path=":idConjunto/edit" element={<EditarConjunto />} />
       <Route path=":idConjunto" element={<DetalheConjunto />} />
       <Route path="*" element={<NaoEncontrada />} />
     </Routes>
   );
 }
-

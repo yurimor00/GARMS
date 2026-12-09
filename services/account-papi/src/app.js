@@ -25,10 +25,12 @@ export const SERVICO = 'account-papi';
  *   eventos: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
  *   auth0?: ReturnType<typeof import('./auth0.js').criarClienteAuth0>,
  *   wardrobeSapi?: ReturnType<typeof import('./wardrobeSapi.js').criarClienteWardrobeSapi> | null,
+ *   weatherSapi?: ReturnType<typeof import('./weatherSapi.js').criarClienteWeatherSapi> | null,
  *   versao?: string,
  * }} opcoes
  *   auth0: Management API do Auth0, só para a eliminação da conta (PER-08). Sem ela, o DELETE /me responde 502.
  *   wardrobeSapi: só para a foto de perfil (PER-02). Sem ela, o PUT /me/avatar responde 503 e fotoPerfilUrl vem a null.
+ *   weatherSapi: só para a localização (SUG-05, cidade com alertas mais próxima). Sem ela, o PUT /me/location responde 503.
  */
 export function criarApp({
   logger,
@@ -37,6 +39,7 @@ export function criarApp({
   eventos,
   auth0 = criarClienteAuth0({}),
   wardrobeSapi = null,
+  weatherSapi = null,
   versao,
 }) {
   const app = express();
@@ -59,7 +62,7 @@ export function criarApp({
   // Rotas do contrato (contracts/account-papi.yaml)
   const contas = criarServicoContas(userSapi, { auth0, eventos, wardrobeSapi, logger });
   app.use('/api/v1', rotasContas(contas));
-  app.use('/api/v1', rotasMe({ contas, preferencias: criarServicoPreferencias({ userSapi, eventos }) }));
+  app.use('/api/v1', rotasMe({ contas, preferencias: criarServicoPreferencias({ userSapi, weatherSapi, eventos }) }));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

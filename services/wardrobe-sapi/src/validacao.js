@@ -8,6 +8,7 @@ import { validacao } from '@garms/common';
 import { ESTACOES, ESTILOS } from './dominio.js';
 
 const TAMANHO_PAGINA = { omissao: 24, maximo: 100 };
+const TAMANHO_PAGINA_CONJUNTOS = { omissao: 15, maximo: 100 };
 // Limite de ids por pedido em GET /pieces?ids= (validar a posse das peças de um conjunto, OTF-03/04)
 const MAXIMO_IDS = 100;
 
@@ -271,6 +272,47 @@ function validarListaPecasConjunto(valor, campos) {
   return [...valor];
 }
 
+/** GET /outfits: idUtilizador, filtros opcionais (codigoEstilo, conjuntoFavorito) e paginação. */
+export function validarFiltrosConjuntos(query) {
+  const campos = [];
+  const filtros = {
+    idUtilizador: inteiroPositivo(query?.idUtilizador, 'idUtilizador', campos),
+  };
+
+  if (query?.codigoEstilo !== undefined) {
+    if (typeof query.codigoEstilo === 'string' && ESTILOS.includes(query.codigoEstilo)) {
+      filtros.codigoEstilo = query.codigoEstilo;
+    } else {
+      campos.push({ campo: 'codigoEstilo', erro: `tem de ser um de: ${ESTILOS.join(', ')}` });
+    }
+  }
+
+  if (query?.conjuntoFavorito !== undefined) {
+    if (query.conjuntoFavorito === 'true' || query.conjuntoFavorito === 'false') {
+      filtros.conjuntoFavorito = query.conjuntoFavorito === 'true';
+    } else {
+      campos.push({ campo: 'conjuntoFavorito', erro: 'tem de ser true ou false' });
+    }
+  }
+
+  filtros.page = 1;
+  if (query?.page !== undefined) {
+    filtros.page = inteiroPositivo(query.page, 'page', campos);
+  }
+
+  filtros.size = TAMANHO_PAGINA_CONJUNTOS.omissao;
+  if (query?.size !== undefined) {
+    const size = inteiroPositivo(query.size, 'size', campos);
+    if (size !== undefined && size > TAMANHO_PAGINA_CONJUNTOS.maximo) {
+      campos.push({ campo: 'size', erro: `máximo ${TAMANHO_PAGINA_CONJUNTOS.maximo}` });
+    }
+    filtros.size = size;
+  }
+
+  if (campos.length) throw validacao(campos);
+  return filtros;
+}
+
 /** POST /outfits (ConjuntoCriarRegisto): idUtilizador + nome + pecas + codigoEstilo opcional. */
 export function validarConjuntoCriar(corpo) {
   const dados = objetoDoCorpo(corpo);
@@ -313,7 +355,7 @@ export function validarIdConjunto(params) {
   return idConjunto;
 }
 
-/** PATCH /outfits/{idConjunto} (ConjuntoAlterar): só os campos enviados, pelo menos um. */
+/** PATCH /outfits/{idConjunto} (ConjuntoAlterarRegisto): só os campos enviados, pelo menos um. */
 export function validarConjuntoAlterar(corpo) {
   const dados = objetoDoCorpo(corpo);
   const campos = [];
@@ -335,6 +377,14 @@ export function validarConjuntoAlterar(corpo) {
 
   if (dados.pecas !== undefined) {
     alteracoes.pecas = validarListaPecasConjunto(dados.pecas, campos);
+  }
+
+  if (dados.conjuntoFavorito !== undefined) {
+    if (typeof dados.conjuntoFavorito === 'boolean') {
+      alteracoes.conjuntoFavorito = dados.conjuntoFavorito;
+    } else {
+      campos.push({ campo: 'conjuntoFavorito', erro: 'tem de ser true ou false' });
+    }
   }
 
   if (!campos.length && !Object.keys(alteracoes).length) {

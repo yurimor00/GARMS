@@ -6,11 +6,13 @@ export function redisFalso() {
   const valores = new Map();
   const ttls = new Map();
   const conjuntos = new Map(); // sorted sets: chave → Map(membro → pontuação)
+  const hashes = new Map(); // hashes: chave → Map(campo → valor)
   const redis = {
     falhar: false,
     valores,
     ttls,
     conjuntos,
+    hashes,
   };
   const verificar = () => {
     if (redis.falhar) throw new Error('The client is closed');
@@ -31,7 +33,29 @@ export function redisFalso() {
       return 1;
     }),
     del: vi.fn(async (chave) => (verificar(), valores.delete(chave) ? 1 : 0)),
-    expire: vi.fn(async (chave, segundos) => (verificar(), ttls.set(chave, segundos), 1)),
+    // Com NX só põe prazo se não houver; com GT só o aumenta (sem prazo conta como infinito, como no Redis)
+    expire: vi.fn(async (chave, segundos, modo) => {
+      verificar();
+      const atual = ttls.get(chave);
+      if (modo === 'NX' && atual !== undefined) return 0;
+      if (modo === 'GT' && (atual === undefined || segundos <= atual)) return 0;
+      ttls.set(chave, segundos);
+      return 1;
+    }),
+    hSet: vi.fn(async (chave, campo, valor) => {
+      verificar();
+      if (!hashes.has(chave)) hashes.set(chave, new Map());
+      hashes.get(chave).set(campo, valor);
+      return 1;
+    }),
+    hDel: vi.fn(async (chave, campo) => {
+      verificar();
+      const hash = hashes.get(chave);
+      const apagou = hash?.delete(campo) ? 1 : 0;
+      if (hash && hash.size === 0) hashes.delete(chave);
+      return apagou;
+    }),
+    hGetAll: vi.fn(async (chave) => (verificar(), Object.fromEntries(hashes.get(chave) ?? new Map()))),
     zRemRangeByScore: vi.fn(async (chave, _min, max) => {
       verificar();
       const conjunto = conjuntos.get(chave) ?? new Map();

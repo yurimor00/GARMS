@@ -254,6 +254,17 @@ Decisão «Só cidades com alertas».
 - **wardrobe-sapi.yaml:** o `GET /wear-logs/aggregates` passa a ser usado pela Wardrobe PAPI e fica descrito como conta e escolhe as peças; novo 422 (idUtilizador ou `from` inválidos).
 - **Por fazer:** o filtro `idPeca` (WDB-03, número de usos no detalhe da peça, que já vem do `GET /pieces/{idPeca}`) e HIS-04 (anular um registo).
 
+### Alertas ativos ao ligar (SCRUM-103, SUG-06): openapi.yaml 2.0.13, weather-sapi.yaml 2.0.3
+
+Decisão «Alertas ativos guardados no Redis».
+
+- **Porquê:** o alerta não ficava guardado em lado nenhum. Quem recarregasse a página ou abrisse a app depois de o alerta chegar não via a faixa, mesmo com o alerta ainda a decorrer.
+- **weather-sapi.yaml:**
+  - **`POST /alerts`:** guarda o alerta como ativo no local até à hora do `fim` (sem `fim`, 24 h); o END apaga-o.
+  - **Novo `GET /alerts/active?latitude&longitude`:** os alertas ativos do local (200 lista de `AlertaAtivo`, vazia se não houver), 422 `VALIDACAO`, 503 se o Redis falhar. Só a EAPI o usa.
+- **openapi.yaml:** só a descrição do `/ws` muda. Ao ligar, quem tem notificações ativas e localização recebe logo um `weather:alert` por cada alerta ainda ativo.
+- **Falhas:** se a Account PAPI ou a Weather SAPI falharem ao ligar, a ligação continua, só sem os alertas antigos.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

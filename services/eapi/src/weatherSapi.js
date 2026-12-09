@@ -1,4 +1,4 @@
-// Cliente da Weather SAPI (contracts/weather-sapi.yaml 2.0.1): GET /forecast (SUG-03) e GET /geocoding
+// Cliente da Weather SAPI (contracts/weather-sapi.yaml 2.0.3): GET /forecast (SUG-03) e GET /geocoding
 // (SUG-04) são leituras diretas da EAPI a uma SAPI (regra 2: sem regras de negócio). POST /alerts (SUG-07)
 // reencaminha o webhook de alertas. Não leva X-User-Id: a previsão e os alertas são de um sítio, não de uma pessoa.
 //
@@ -18,6 +18,8 @@ function previsaoValida(corpo) {
     typeof corpo.atualizadoEm === 'string'
   );
 }
+
+const alertaAtivoValido = (a) => typeof a?.alertId === 'string' && typeof a.fase === 'string';
 
 const cidadeValida = (c) =>
   typeof c?.cidade === 'string' && typeof c.pais === 'string' && typeof c.latitude === 'number' && typeof c.longitude === 'number';
@@ -75,6 +77,23 @@ export function criarClienteWeatherSapi({ url, chaveInterna, timeoutMs, fetch })
     async procurarCidades(q) {
       const lista = await ler('/geocoding', { q }, (corpo) => Array.isArray(corpo) && corpo.every(cidadeValida));
       return lista.map(({ cidade, pais, latitude, longitude }) => ({ cidade, pais, latitude, longitude }));
+    },
+
+    /**
+     * SUG-06: alertas ainda ativos no local (GET /alerts/active), para os mandar a quem se liga ao /ws.
+     * Decisão «Alertas ativos guardados no Redis». Lança 503 METEO_INDISPONIVEL se a Weather SAPI falhar.
+     * @returns {Promise<object[]>} só os campos do AlertaAtivo
+     */
+    async alertasAtivos(latitude, longitude) {
+      const lista = await ler('/alerts/active', { latitude, longitude }, (corpo) => Array.isArray(corpo) && corpo.every(alertaAtivoValido));
+      return lista.map(({ alertId, fase, titulo, descricao, inicio, fim }) => ({
+        alertId,
+        fase,
+        titulo: titulo ?? '',
+        descricao: descricao ?? null,
+        inicio: inicio ?? null,
+        fim: fim ?? null,
+      }));
     },
 
     /**

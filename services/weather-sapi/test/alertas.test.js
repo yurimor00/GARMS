@@ -1,7 +1,14 @@
 // SCRUM-103 (SUG-07): tradução do alerta do Tomorrow.io, repetidos no Redis e falhas (Redis, RabbitMQ).
 import { describe, expect, it, vi } from 'vitest';
 import { criarLogger } from '@garms/common';
-import { TTL_REPETIDOS_S, criarServicoAlertas, lerAlertaTomorrow, lerLocaisTomorrow } from '../src/alertas.js';
+import {
+  TTL_ATIVO_SEM_FIM_S,
+  TTL_REPETIDOS_S,
+  chaveAtivos,
+  criarServicoAlertas,
+  lerAlertaTomorrow,
+  lerLocaisTomorrow,
+} from '../src/alertas.js';
 import { eventosFalsos, redisFalso } from './falsos.js';
 
 const logger = criarLogger({ servico: 'weather-sapi', nivel: 'silent' });
@@ -138,5 +145,125 @@ describe('criarServicoAlertas.registar', () => {
     await expect(alertas.registar(alerta())).rejects.toMatchObject({ estado: 503 });
     expect(redis.valores.size).toBe(0);
     await expect(alertas.registar(alerta())).resolves.toMatchObject({ estado: 'aceite' });
+  });
+});
+
+// Decisão «Alertas ativos guardados no Redis» (SUG-06): guardar até ao fim, END apaga, GET /alerts/active lê
+describe('alertas ativos', () => {
+  const AGORA = Date.parse('2026-12-09T12:00:00.000Z');
+  const CHAVE_PD = chaveAtivos('37.74,-25.67');
+
+  function montarComRelogio(agora = AGORA) {
+    const redis = redisFalso();
+    const eventos = eventosFalsos();
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+    const relogio = vi.fn(() => agora);
+    return {
+      redis,
+      log,
+      relogio,
+      alertas: criarServicoAlertas({ locais: LOCAIS, redis, eventos, logger: log, relogio }),
+    };
+  }
+
+  it('START com fim: guarda no hash do local até à hora do fim', async () => {
+    const { alertas, redis } = montarComRelogio();
+    await alertas.registar(alerta({ fim: '2026-12-09T15:00:00.000Z' }));
+
+    expect(redis.ttls.get(CHAVE_PD)).toBe(3 * 60 * 60);
+    expect(await alertas.ativos(37.74, -25.67)).toEqual([
+      {
+        alertId: 'a1',
+        fase: 'START',
+        titulo: 'Chuva forte',
+        descricao: 'Chuva forte prevista em Ponta Delgada.',
+        inicio: '2026-12-09T10:00:00.000Z',
+        fim: '2026-12-09T15:00:00.000Z',
+      },
+    ]);
+  });
+
+  it('sem fim: fica 24 horas', async () => {
+    const { alertas, redis } = montarComRelogio();
+    await alertas.registar(alerta());
+    expect(redis.ttls.get(CHAVE_PD)).toBe(TTL_ATIVO_SEM_FIM_S);
+  });
+
+  it('as coordenadas arredondam a 2 casas, como o locationKey', async () => {
+    const { alertas } = montarComRelogio();
+    await alertas.registar(alerta());
+    expect(await alertas.ativos(37.7412, -25.6716)).toHaveLength(1);
+    expect(await alertas.ativos(38.72, -9.14)).toEqual([]);
+  });
+
+  it('uma fase nova substitui a anterior no mesmo alertId', async () => {
+    const { alertas } = montarComRelogio();
+    await alertas.registar(alerta({ tipo: 'PRIOR' }));
+    await alertas.registar(alerta({ tipo: 'START' }));
+    const ativos = await alertas.ativos(37.74, -25.67);
+    expect(ativos.map((a) => a.fase)).toEqual(['START']);
+  });
+
+  it('END apaga o alerta ativo', async () => {
+    const { alertas, redis } = montarComRelogio();
+    await alertas.registar(alerta({ tipo: 'START' }));
+    await alertas.registar(alerta({ tipo: 'END' }));
+    expect(await alertas.ativos(37.74, -25.67)).toEqual([]);
+    expect(redis.hashes.has(CHAVE_PD)).toBe(false);
+  });
+
+  it('com o fim já passado não guarda', async () => {
+    const { alertas, redis } = montarComRelogio();
+    await alertas.registar(alerta({ inicio: '2026-12-09T08:00:00.000Z', fim: '2026-12-09T11:00:00.000Z' }));
+    expect(redis.hashes.has(CHAVE_PD)).toBe(false);
+  });
+
+  it('o prazo do hash só aumenta (NX e depois GT): um alerta curto não encurta um longo', async () => {
+    const { alertas, redis } = montarComRelogio();
+    await alertas.registar(alerta({ fim: '2026-12-09T18:00:00.000Z' }));
+    const curto = {
+      data: { ...alerta().data, alert: { id: 'a2', name: 'Vento' }, event: { endTime: '2026-12-09T13:00:00.000Z' } },
+    };
+    await alertas.registar(curto);
+    expect(redis.ttls.get(CHAVE_PD)).toBe(6 * 60 * 60);
+    expect(await alertas.ativos(37.74, -25.67)).toHaveLength(2);
+  });
+
+  it('os que já passaram do fim não saem na leitura, mesmo antes de o Redis os apagar', async () => {
+    const { alertas, relogio } = montarComRelogio();
+    await alertas.registar(alerta({ fim: '2026-12-09T13:00:00.000Z' }));
+    relogio.mockReturnValue(Date.parse('2026-12-09T13:00:01.000Z'));
+    expect(await alertas.ativos(37.74, -25.67)).toEqual([]);
+  });
+
+  it('ordena pelo início (sem início, no fim)', async () => {
+    const { alertas } = montarComRelogio();
+    const com = (id, inicio) => ({
+      data: { ...alerta().data, alert: { id, name: id }, event: inicio ? { startTime: inicio } : {} },
+    });
+    await alertas.registar(com('sem-inicio', null));
+    await alertas.registar(com('tarde', '2026-12-09T14:00:00.000Z'));
+    await alertas.registar(com('cedo', '2026-12-09T09:00:00.000Z'));
+    expect((await alertas.ativos(37.74, -25.67)).map((a) => a.alertId)).toEqual(['cedo', 'tarde', 'sem-inicio']);
+  });
+
+  it('Redis falha ao guardar: publica na mesma, não lança e avisa', async () => {
+    const { alertas, redis, log } = montarComRelogio();
+    redis.hSet.mockRejectedValueOnce(new Error('The client is closed'));
+    await expect(alertas.registar(alerta())).resolves.toMatchObject({ estado: 'aceite' });
+    expect(log.warn).toHaveBeenCalledWith(expect.objectContaining({ alertId: 'a1' }), expect.stringContaining('não guardado'));
+  });
+
+  it('Redis falha ao ler: 503 SERVICO_INDISPONIVEL', async () => {
+    const { alertas, redis } = montarComRelogio();
+    redis.falhar = true;
+    await expect(alertas.ativos(37.74, -25.67)).rejects.toMatchObject({ estado: 503, codigo: 'SERVICO_INDISPONIVEL' });
+  });
+
+  it('um valor estragado no hash é ignorado', async () => {
+    const { alertas, redis } = montarComRelogio();
+    await alertas.registar(alerta());
+    redis.hashes.get(CHAVE_PD).set('lixo', '{não é json');
+    expect(await alertas.ativos(37.74, -25.67)).toHaveLength(1);
   });
 });

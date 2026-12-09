@@ -11,12 +11,31 @@
 // - chave de repetidos (só no Redis, 24 h) = alert.id + início (ou fim) + fase + local.
 // Decisão «Falhas e detalhes dos alertas»: se o Redis falhar, publica na mesma (um aviso repetido é melhor do que
 // um perdido; a app ignora um alertId que já mostra).
+//
+// Decisão «Alertas ativos guardados no Redis»: cada alerta publicado fica num hash por local,
+// meteo:alertas-ativos:{locationKey} (campo = alertId), até à hora do fim (sem fim, 24 h); o END apaga-o.
+// O GET /alerts/active lê-o, para a EAPI mandar os alertas ainda ativos a quem se liga ao /ws.
 import { ErroApi, validacao } from '@garms/common';
 import { lerEntradasTomorrow } from './cobertura.js';
+import { chaveLocal } from './locais.js';
 
 export const FASES = ['PRIOR', 'START', 'END', 'PUBLISH'];
 export const TTL_REPETIDOS_S = 24 * 60 * 60;
+export const TTL_ATIVO_SEM_FIM_S = 24 * 60 * 60;
 const chaveRepetido = (texto) => `meteo:alerta:${texto}`;
+export const chaveAtivos = (locationKey) => `meteo:alertas-ativos:${locationKey}`;
+
+/** Segundos até o alerta deixar de estar ativo: até ao fim, ou 24 h sem fim. 0 ou menos se já acabou. */
+export function segundosAtivo(fim, agora) {
+  return fim ? Math.ceil((Date.parse(fim) - agora) / 1000) : TTL_ATIVO_SEM_FIM_S;
+}
+
+/** Ordem do GET /alerts/active: pelo início (sem início, no fim), e depois pelo alertId. */
+function porInicio(a, b) {
+  const ia = a.inicio ? Date.parse(a.inicio) : Infinity;
+  const ib = b.inicio ? Date.parse(b.inicio) : Infinity;
+  return ia === ib ? a.alertId.localeCompare(b.alertId) : ia - ib;
+}
 
 /**
  * TOMORROW_LOCAIS → Map id do local no Tomorrow.io → locationKey. Vários locais separados por ";".
@@ -67,9 +86,10 @@ export function lerAlertaTomorrow(corpo) {
  *   redis: import('redis').RedisClientType,
  *   eventos: { publicar: (tipo: string, evento: object) => Promise<object> },
  *   logger: import('pino').Logger,
+ *   relogio?: () => number,
  * }} opcoes
  */
-export function criarServicoAlertas({ locais, redis, eventos, logger }) {
+export function criarServicoAlertas({ locais, redis, eventos, logger, relogio = Date.now }) {
   /** true se é a primeira vez (ou se o Redis falhou: na dúvida, publica). */
   async function primeiraVez(chave) {
     try {
@@ -80,7 +100,60 @@ export function criarServicoAlertas({ locais, redis, eventos, logger }) {
     }
   }
 
+  /** Guarda (ou apaga, no END) o alerta ativo do local. Nunca lança: sem Redis, só fica um aviso no log. */
+  async function guardarAtivo(locationKey, { alertId, fase, titulo, descricao, inicio, fim }) {
+    const chave = chaveAtivos(locationKey);
+    try {
+      const agora = relogio();
+      const segundos = segundosAtivo(fim, agora);
+      if (fase === 'END' || segundos <= 0) {
+        await redis.hDel(chave, alertId);
+        return;
+      }
+      const expiraEm = agora + segundos * 1000;
+      await redis.hSet(chave, alertId, JSON.stringify({ alertId, fase, titulo, descricao, inicio, fim, expiraEm }));
+      // O hash dura até ao fim do alerta mais longo: NX dá o primeiro prazo, GT só o aumenta
+      await redis.expire(chave, segundos, 'NX');
+      await redis.expire(chave, segundos, 'GT');
+    } catch (erro) {
+      logger.warn({ erro: erro.message, alertId }, 'Redis indisponível: alerta ativo não guardado');
+    }
+  }
+
   return {
+    /**
+     * GET /alerts/active: alertas ainda ativos no local destas coordenadas (os que já passaram do fim saem).
+     * @returns {Promise<object[]>} lança 503 SERVICO_INDISPONIVEL se o Redis falhar
+     */
+    async ativos(latitude, longitude) {
+      let guardados;
+      try {
+        guardados = await redis.hGetAll(chaveAtivos(chaveLocal(latitude, longitude)));
+      } catch (erro) {
+        logger.warn({ erro: erro.message }, 'Redis indisponível ao ler os alertas ativos');
+        throw new ErroApi(503, 'SERVICO_INDISPONIVEL', 'Não foi possível ler os alertas ativos.');
+      }
+      const agora = relogio();
+      return Object.values(guardados ?? {})
+        .map((texto) => {
+          try {
+            return JSON.parse(texto);
+          } catch {
+            return null;
+          }
+        })
+        .filter((a) => a && typeof a.alertId === 'string' && a.expiraEm > agora)
+        .map(({ alertId, fase, titulo, descricao, inicio, fim }) => ({
+          alertId,
+          fase,
+          titulo,
+          descricao: descricao ?? null,
+          inicio: inicio ?? null,
+          fim: fim ?? null,
+        }))
+        .sort(porInicio);
+    },
+
     /**
      * POST /alerts: traduz o corpo do Tomorrow.io e publica um weather.alert por local conhecido.
      * @returns {Promise<{ alertId: string, estado: 'aceite' | 'repetido_ignorado' | 'local_desconhecido' }>}
@@ -118,6 +191,7 @@ export function criarServicoAlertas({ locais, redis, eventos, logger }) {
         }
         publicados += 1;
         logger.info({ alertId, fase }, 'weather.alert publicado');
+        await guardarAtivo(locationKey, alerta);
       }
 
       return { alertId, estado: publicados > 0 ? 'aceite' : 'repetido_ignorado' };

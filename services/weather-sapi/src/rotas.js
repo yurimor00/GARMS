@@ -1,4 +1,4 @@
-// Rotas da Weather SAPI (contracts/weather-sapi.yaml 2.0.2). Só validam o pedido e chamam o serviço.
+// Rotas da Weather SAPI (contracts/weather-sapi.yaml 2.0.3). Só validam o pedido e chamam o serviço.
 import { Router } from 'express';
 import { ErroApi, validacao } from '@garms/common';
 import { RAIO_KM } from './cobertura.js';
@@ -10,6 +10,21 @@ const semLocalizacao = (mensagem = 'Sem localização.') => new ErroApi(422, 'SE
 function numero(valor) {
   if (valor === undefined || valor === '') return undefined;
   return typeof valor === 'string' && valor.trim() !== '' ? Number(valor) : Number.NaN;
+}
+
+/** latitude e longitude obrigatórias e no intervalo; senão 422 VALIDACAO com os campos. */
+function coordenadasObrigatorias(consulta) {
+  const latitude = numero(consulta.latitude);
+  const longitude = numero(consulta.longitude);
+  const campos = [];
+  if (latitude === undefined) campos.push({ campo: 'latitude', erro: 'obrigatória' });
+  else if (!coordenadasValidas(latitude, 0)) campos.push({ campo: 'latitude', erro: 'tem de ser um número entre -90 e 90' });
+  if (longitude === undefined) campos.push({ campo: 'longitude', erro: 'obrigatória' });
+  else if (!coordenadasValidas(0, longitude)) {
+    campos.push({ campo: 'longitude', erro: 'tem de ser um número entre -180 e 180' });
+  }
+  if (campos.length) throw validacao(campos);
+  return { latitude, longitude };
 }
 
 /**
@@ -55,17 +70,7 @@ export function rotasMeteorologia(meteorologia, alertas, cobertura) {
 
   // SUG-05 (Account PAPI, antes de gravar a localização): a cidade com alertas mais próxima, até RAIO_KM
   router.get('/locations/nearest', (req, res) => {
-    const latitude = numero(req.query.latitude);
-    const longitude = numero(req.query.longitude);
-    const campos = [];
-    if (latitude === undefined) campos.push({ campo: 'latitude', erro: 'obrigatória' });
-    else if (!coordenadasValidas(latitude, 0)) campos.push({ campo: 'latitude', erro: 'tem de ser um número entre -90 e 90' });
-    if (longitude === undefined) campos.push({ campo: 'longitude', erro: 'obrigatória' });
-    else if (!coordenadasValidas(0, longitude)) {
-      campos.push({ campo: 'longitude', erro: 'tem de ser um número entre -180 e 180' });
-    }
-    if (campos.length) throw validacao(campos);
-
+    const { latitude, longitude } = coordenadasObrigatorias(req.query);
     const cidade = cobertura.maisProxima(latitude, longitude);
     if (!cidade) throw new ErroApi(404, 'NAO_ENCONTRADO', `Não há alertas meteorológicos a menos de ${RAIO_KM} km.`);
     res.json(cidade);
@@ -74,6 +79,13 @@ export function rotasMeteorologia(meteorologia, alertas, cobertura) {
   // SUG-07 (via EAPI, depois de validar a assinatura): alerta do Tomorrow.io → weather.alert
   router.post('/alerts', async (req, res) => {
     res.status(202).json(await alertas.registar(req.body));
+  });
+
+  // SUG-06 (EAPI, quando alguém se liga ao /ws): alertas ainda ativos no local (decisão «Alertas ativos guardados
+  // no Redis»)
+  router.get('/alerts/active', async (req, res) => {
+    const { latitude, longitude } = coordenadasObrigatorias(req.query);
+    res.json(await alertas.ativos(latitude, longitude));
   });
 
   // CronJob do Kubernetes, de 30 em 30 min (deploy/k8s/weather-sapi.yaml)

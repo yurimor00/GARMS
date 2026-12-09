@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.12
+  version: 2.0.13
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -20,7 +20,7 @@ info:
     - Erros no formato `Erro` (`codigo`, `mensagem`, `campos`).
     - Rate limiting em todos os endpoints (resposta 429 `DemasiadosPedidos`), com contadores partilhados no Redis.
 
-    **Tempo real (SUG-06, fora do âmbito do OpenAPI):** WebSocket em `/ws`, com o access token do Auth0 no handshake (`auth.token`). Cada utilizador fica na sala `user:{idUtilizador}` e recebe `suggestion:updated` e, se tiver notificações ativas, `weather:alert`. A app só recebe; todas as ações são REST. Os eventos do broker estão na folha de endpoints (separador «Eventos e WebSocket»).
+    **Tempo real (SUG-06, fora do âmbito do OpenAPI):** WebSocket em `/ws`, com o access token do Auth0 no handshake (`auth.token`). Cada utilizador fica na sala `user:{idUtilizador}` e recebe `suggestion:updated` e, se tiver notificações ativas, `weather:alert`. Ao ligar, quem tem notificações ativas e localização recebe logo um `weather:alert` por cada alerta ainda ativo no seu local (Weather SAPI, `GET /alerts/active`). A app só recebe; todas as ações são REST. Os eventos do broker estão na folha de endpoints (separador «Eventos e WebSocket»).
 servers:
 - url: https://{dominio}/api/v1
   description: Demo (atrás do Traefik e do Cloudflare Tunnel, só HTTPS). Mesmo domínio do frontend; o Traefik encaminha `/api` e `/ws` para a EAPI

@@ -1,0 +1,49 @@
+{
+  "index_patterns": ["garms-logs-*"],
+  "priority": 200,
+  "_meta": {
+    "descricao": "GARMS (SCRUM-129): mapeamento dos logs do pino. dynamic=false: os campos não listados ficam no _source mas não são indexados, para um campo com tipos diferentes entre serviços não fazer o Elasticsearch recusar a linha."
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "index.lifecycle.name": "garms-logs"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "level": { "type": "keyword" },
+        "servico": { "type": "keyword" },
+        "msg": { "type": "text", "fields": { "keyword": { "type": "keyword", "ignore_above": 512 } } },
+        "correlationId": { "type": "keyword" },
+        "idUtilizador": { "type": "keyword" },
+        "req": {
+          "properties": {
+            "method": { "type": "keyword" },
+            "path": { "type": "keyword" }
+          }
+        },
+        "res": {
+          "properties": {
+            "statusCode": { "type": "integer" }
+          }
+        },
+        "duracaoMs": { "type": "float" },
+        "erro": { "type": "text" },
+        "causa": { "type": "text" },
+        "dependencia": { "type": "keyword" },
+        "stream": { "type": "keyword" },
+        "tags": { "type": "keyword" },
+        "kubernetes": {
+          "properties": {
+            "namespace": { "type": "keyword" },
+            "pod": { "properties": { "name": { "type": "keyword" } } },
+            "container": { "properties": { "name": { "type": "keyword" } } }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# Job de configuração do ELK (idempotente: pode correr várias vezes):
+#  1. no Elasticsearch, a política ILM (3 dias) e o index template de garms-logs-*;
+#  2. no Kibana, o data view, as pesquisas e o painel (kibana/garms.ndjson, com overwrite).
+# Para voltar a correr depois de mudar a configuração: kubectl -n logging delete job elk-configurar && kubectl apply -k deploy/elk/
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: elk-configurar
+spec:
+  backoffLimit: 20 # espera pelo Elasticsearch e pelo Kibana, que demoram a arrancar
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: configurar
+          image: curlimages/curl:8.11.1
+          command:
+            - sh
+            - -ec
+            - |
+              ES=http://elasticsearch:9200
+              KB=http://kibana:5601
+              echo "à espera do Elasticsearch…"
+              until curl -sf "$ES/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null; do sleep 5; done
+              curl -sf -X PUT "$ES/_ilm/policy/garms-logs" -H 'Content-Type: application/json' --data-binary @/config/ilm-garms-logs.json
+              echo
+              curl -sf -X PUT "$ES/_index_template/garms-logs" -H 'Content-Type: application/json' --data-binary @/config/template-garms-logs.json
+              echo
+              echo "à espera do Kibana…"
+              until curl -sf "$KB/api/status" | grep -q '"level":"available"'; do sleep 5; done
+              curl -sf -X POST "$KB/api/saved_objects/_import?overwrite=true" -H 'kbn-xsrf: garms' \
+                --form file=@/config/garms.ndjson
+              echo
+              echo "ELK configurado"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: elk-configuracao

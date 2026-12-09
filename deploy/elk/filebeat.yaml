@@ -1,0 +1,129 @@
+# Filebeat: um por nó (DaemonSet). Lê os ficheiros de log dos containers do namespace garms, junta os dados
+# do pod (nome, container, namespace) e envia para o Logstash. Os serviços não mudam: continuam a escrever no
+# stdout, como já faziam.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: filebeat
+---
+# Só leitura dos pods, namespaces e nós: para o add_kubernetes_metadata saber de que pod é cada linha
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: garms-filebeat
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "namespaces", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: garms-filebeat
+subjects:
+  - kind: ServiceAccount
+    name: filebeat
+    namespace: logging
+roleRef:
+  kind: ClusterRole
+  name: garms-filebeat
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: filebeat-config
+data:
+  filebeat.yml: |
+    filebeat.inputs:
+      - type: filestream
+        id: garms-containers
+        # Só os pods da app (namespace garms); o próprio ELK não se envia a si mesmo
+        paths:
+          - /var/log/containers/*_garms_*.log
+        parsers:
+          - container: ~
+        prospector.scanner.symlinks: true
+        processors:
+          - add_kubernetes_metadata:
+              host: ${NODE_NAME}
+              matchers:
+                - logs_path:
+                    logs_path: /var/log/containers/
+          # Só o que interessa dos metadados do Kubernetes (os labels e as anotações ocupam muito espaço)
+          - drop_fields:
+              fields: ["kubernetes.labels", "kubernetes.annotations", "kubernetes.node", "kubernetes.replicaset", "kubernetes.namespace_uid", "kubernetes.namespace_labels", "kubernetes.pod.uid", "kubernetes.pod.ip", "container.id", "container.image", "container.runtime"]
+              ignore_missing: true
+
+    output.logstash:
+      hosts: ["logstash:5044"]
+
+    logging.level: warning
+    monitoring.enabled: false
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: filebeat
+spec:
+  selector:
+    matchLabels:
+      app: filebeat
+  template:
+    metadata:
+      labels:
+        app: filebeat
+    spec:
+      serviceAccountName: filebeat
+      enableServiceLinks: false
+      containers:
+        - name: filebeat
+          image: docker.elastic.co/beats/filebeat:8.15.3
+          args: ["-c", "/etc/filebeat.yml", "-e"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 200Mi
+          securityContext:
+            runAsUser: 0 # os ficheiros de log do nó só são legíveis pelo root
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+          volumeMounts:
+            - name: config
+              mountPath: /etc/filebeat.yml
+              subPath: filebeat.yml
+              readOnly: true
+            - name: varlog
+              mountPath: /var/log
+              readOnly: true
+            # /var/log/containers são ligações para os ficheiros do Docker (Docker Desktop usa o runtime docker)
+            - name: docker-containers
+              mountPath: /var/lib/docker/containers
+              readOnly: true
+            - name: registo
+              mountPath: /usr/share/filebeat/data
+      volumes:
+        - name: config
+          configMap:
+            name: filebeat-config
+        - name: varlog
+          hostPath:
+            path: /var/log
+        - name: docker-containers
+          hostPath:
+            path: /var/lib/docker/containers
+        # Onde o Filebeat guarda até onde já leu cada ficheiro (sobrevive a reinícios do pod)
+        - name: registo
+          hostPath:
+            path: /var/lib/filebeat-garms
+            type: DirectoryOrCreate

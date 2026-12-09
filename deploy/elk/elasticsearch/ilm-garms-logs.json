@@ -1,0 +1,19 @@
+{
+  "policy": {
+    "_meta": {
+      "descricao": "GARMS (SCRUM-129): apaga os índices diários garms-logs-* com mais de 3 dias"
+    },
+    "phases": {
+      "hot": {
+        "min_age": "0ms",
+        "actions": {}
+      },
+      "delete": {
+        "min_age": "3d",
+        "actions": {
+          "delete": {}
+        }
+      }
+    }
+  }
+}

@@ -8,6 +8,10 @@
 //   réplica»). Cada réplica olha só para as suas ligações e envia weather:alert a quem tem notificacoesAtivas e
 //   a localização (arredondada a 2 casas) igual ao locationKey do alerta (decisão «Aviso só para quem está
 //   ligado»). Uma cidade sem coordenadas não recebe avisos (limitação aceite).
+// - Ao ligar (decisão «Alertas ativos guardados no Redis»): quem tem notificacoesAtivas e localização recebe logo
+//   um weather:alert por cada alerta ainda ativo no seu local (GET /alerts/active da Weather SAPI). Assim, quem abre
+//   a app ou recarrega a página durante um alerta também o vê. Se a Account PAPI ou a Weather SAPI falharem, a
+//   ligação continua, só sem esses alertas.
 import { Server } from 'socket.io';
 
 export const CAMINHO_WS = '/ws';
@@ -37,10 +41,11 @@ export function mensagemAlerta({ alertId, fase, titulo, descricao, inicio, fim }
  *   verificarToken: (token: string) => Promise<object>,
  *   resolverId: (payload: object) => Promise<number>,
  *   accountPapi: { obterPreferencias: (idUtilizador: number) => Promise<object | null> },
+ *   weatherSapi: { alertasAtivos: (latitude: number, longitude: number) => Promise<object[]> },
  *   logger: import('pino').Logger,
  * }} opcoes
  */
-export function criarTempoReal({ servidorHttp, verificarToken, resolverId, accountPapi, logger }) {
+export function criarTempoReal({ servidorHttp, verificarToken, resolverId, accountPapi, weatherSapi, logger }) {
   const io = new Server(servidorHttp, { path: CAMINHO_WS, transports: ['websocket'], serveClient: false });
 
   io.use(async (socket, next) => {
@@ -57,10 +62,31 @@ export function criarTempoReal({ servidorHttp, verificarToken, resolverId, accou
     }
   });
 
+  /**
+   * Alertas ainda ativos no local desta pessoa, só para esta ligação. Nunca lança.
+   * @returns {Promise<number>} quantos foram enviados
+   */
+  async function enviarAtivos(socket) {
+    const { idUtilizador } = socket.data;
+    try {
+      const preferencias = await accountPapi.obterPreferencias(idUtilizador);
+      if (!preferencias?.notificacoesAtivas || chaveLocal(preferencias.latitude, preferencias.longitude) === null) return 0;
+      const alertas = await weatherSapi.alertasAtivos(preferencias.latitude, preferencias.longitude);
+      if (!socket.connected) return 0;
+      for (const alerta of alertas) socket.emit(EVENTO_ALERTA, mensagemAlerta(alerta));
+      if (alertas.length) logger.info({ idUtilizador, enviados: alertas.length }, 'alertas ativos enviados ao ligar');
+      return alertas.length;
+    } catch (erro) {
+      logger.warn({ idUtilizador, erro: erro.causa ?? erro.message }, 'alertas ativos não enviados ao ligar');
+      return 0;
+    }
+  }
+
   io.on('connection', (socket) => {
     const { idUtilizador } = socket.data;
     socket.join(`user:${idUtilizador}`);
     logger.debug({ idUtilizador }, 'ligado ao /ws');
+    socket.data.alertasAtivos = enviarAtivos(socket);
   });
 
   return {

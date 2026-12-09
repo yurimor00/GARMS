@@ -106,6 +106,7 @@ const tempoReal = criarTempoReal({
   verificarToken: criarVerificadorToken({ dominio: config.auth0Dominio, audience: config.auth0Audience }),
   resolverId: (payload) => idUtilizadorDoToken({ cache, accountPapi, log: logger }, payload),
   accountPapi,
+  weatherSapi,
   logger,
 });
 rabbit.consumir('eapi.ws', (envelope) => tempoReal.tratarAlerta(envelope), { temporaria: ['weather.alert'] });

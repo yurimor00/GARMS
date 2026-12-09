@@ -39,8 +39,11 @@ afterEach(async () => {
   ativo = undefined;
 });
 
-/** EAPI só com o /ws, num servidor HTTP local. `preferencias[id]` responde ao obterPreferencias. */
-async function montar(preferencias = {}) {
+/**
+ * EAPI só com o /ws, num servidor HTTP local. `preferencias[id]` responde ao obterPreferencias; `ativos` é o que a
+ * Weather SAPI devolve no GET /alerts/active (um Error faz falhar).
+ */
+async function montar(preferencias = {}, ativos = []) {
   const servidorHttp = createServer();
   const accountPapi = {
     obterPreferencias: vi.fn(async (id) => {
@@ -49,27 +52,39 @@ async function montar(preferencias = {}) {
       return p ?? null;
     }),
   };
+  const weatherSapi = {
+    alertasAtivos: vi.fn(async () => {
+      if (ativos instanceof Error) throw ativos;
+      return ativos;
+    }),
+  };
   const tempoReal = criarTempoReal({
     servidorHttp,
     verificarToken: criarVerificadorToken({ dominio: DOMINIO, audience: AUDIENCE, jwksUri: auth0.jwksUri }),
     resolverId: async (payload) => IDS[payload.sub],
     accountPapi,
+    weatherSapi,
     logger,
   });
   await new Promise((resolve) => servidorHttp.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${servidorHttp.address().port}`;
   ativo = { tempoReal, clientes: [] };
 
-  /** Liga um cliente como a app (só websocket). Resolve com o socket ligado, ou rejeita com o erro do handshake. */
+  /**
+   * Liga um cliente como a app (só websocket). Resolve com o socket ligado, ou rejeita com o erro do handshake.
+   * `cliente.desdeOInicio` junta os weather:alert recebidos desde antes de ligar (os alertas ativos chegam logo).
+   */
   function ligar(token) {
     const cliente = ligarCliente(url, { path: CAMINHO_WS, transports: ['websocket'], auth: { token }, reconnection: false });
+    cliente.desdeOInicio = [];
+    cliente.on(EVENTO_ALERTA, (m) => cliente.desdeOInicio.push(m));
     ativo.clientes.push(cliente);
     return new Promise((resolve, reject) => {
       cliente.on('connect', () => resolve(cliente));
       cliente.on('connect_error', reject);
     });
   }
-  return { tempoReal, accountPapi, ligar };
+  return { tempoReal, accountPapi, weatherSapi, ligar };
 }
 
 /** Recolhe os weather:alert que o cliente recebe. */
@@ -155,6 +170,8 @@ describe('/ws: weather:alert', () => {
     const token = await auth0.token({ sub: 'auth0|ana' });
     const primeiro = ouvir(await ligar(token));
     const segundo = ouvir(await ligar(token));
+    await esperar();
+    accountPapi.obterPreferencias.mockClear(); // as de cada ligação (alertas ativos ao ligar)
 
     await tempoReal.tratarAlerta(ALERTA);
     await esperar();
@@ -184,6 +201,8 @@ describe('/ws: weather:alert', () => {
   it('weather.alert sem locationKey: ignorado sem pedir preferências', async () => {
     const { tempoReal, accountPapi, ligar } = await montar({ 1: ligadoEm(37.74, -25.67) });
     await ligar(await auth0.token({ sub: 'auth0|ana' }));
+    await esperar();
+    accountPapi.obterPreferencias.mockClear();
     await expect(tempoReal.tratarAlerta({ ...ALERTA, data: { alertId: 'a1' } })).resolves.toBe(0);
     expect(accountPapi.obterPreferencias).not.toHaveBeenCalled();
   });
@@ -192,5 +211,62 @@ describe('/ws: weather:alert', () => {
     const { tempoReal, accountPapi } = await montar({ 1: ligadoEm(37.74, -25.67) });
     await expect(tempoReal.tratarAlerta(ALERTA)).resolves.toBe(0);
     expect(accountPapi.obterPreferencias).not.toHaveBeenCalled();
+  });
+});
+
+// Decisão «Alertas ativos guardados no Redis»: ao ligar, os alertas ainda ativos no local da pessoa
+describe('/ws: alertas ativos ao ligar', () => {
+  const ATIVO = mensagemAlerta(ALERTA.data);
+
+  it('com notificações e localização: recebe logo os alertas ativos do seu local', async () => {
+    const { weatherSapi, ligar } = await montar({ 1: ligadoEm(37.74, -25.67) }, [ATIVO]);
+    const ana = await ligar(await auth0.token({ sub: 'auth0|ana' }));
+    await esperar();
+    expect(weatherSapi.alertasAtivos).toHaveBeenCalledWith(37.74, -25.67);
+    expect(ana.desdeOInicio).toEqual([ATIVO]);
+  });
+
+  it('só essa ligação recebe: as outras pessoas não', async () => {
+    const { ligar } = await montar({ 1: ligadoEm(37.74, -25.67), 2: ligadoEm(37.74, -25.67) }, [ATIVO]);
+    const rui = await ligar(await auth0.token({ sub: 'auth0|rui' }));
+    await esperar();
+    rui.desdeOInicio.length = 0;
+    await ligar(await auth0.token({ sub: 'auth0|ana' }));
+    await esperar();
+    expect(rui.desdeOInicio).toEqual([]);
+  });
+
+  it('notificações desligadas ou sem localização: não pergunta à Weather SAPI', async () => {
+    const { weatherSapi, ligar } = await montar(
+      { 1: { ...ligadoEm(37.74, -25.67), notificacoesAtivas: false }, 2: { notificacoesAtivas: true, latitude: null, longitude: null } },
+      [ATIVO],
+    );
+    const ana = await ligar(await auth0.token({ sub: 'auth0|ana' }));
+    const rui = await ligar(await auth0.token({ sub: 'auth0|rui' }));
+    await esperar();
+    expect(weatherSapi.alertasAtivos).not.toHaveBeenCalled();
+    expect(ana.desdeOInicio).toEqual([]);
+    expect(rui.desdeOInicio).toEqual([]);
+  });
+
+  it('Weather SAPI ou Account PAPI em baixo: a ligação continua, só sem os alertas', async () => {
+    const semMeteo = await montar({ 1: ligadoEm(37.74, -25.67) }, new Error('Weather SAPI em baixo'));
+    const ana = await semMeteo.ligar(await auth0.token({ sub: 'auth0|ana' }));
+    await esperar();
+    expect(ana.connected).toBe(true);
+    expect(ana.desdeOInicio).toEqual([]);
+
+    // Um alerta novo continua a chegar
+    await semMeteo.tempoReal.tratarAlerta(ALERTA);
+    await esperar();
+    expect(ana.desdeOInicio).toHaveLength(1);
+  });
+
+  it('Account PAPI em baixo ao ligar: liga na mesma', async () => {
+    const { weatherSapi, ligar } = await montar({ 1: new Error('Account PAPI em baixo') }, [ATIVO]);
+    const ana = await ligar(await auth0.token({ sub: 'auth0|ana' }));
+    await esperar();
+    expect(ana.connected).toBe(true);
+    expect(weatherSapi.alertasAtivos).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe SAPI (System API)
-  version: 1.0.4
+  version: 1.0.5
   description: |-
     System API de tudo o que é roupa, em `dw_principal`: Categoria, EtiquetaMeteorologica, Peca, PecaEtiquetaMeteorologica, Conjunto, ConjuntoPeca, RegistoUso, RegistoUsoPeca e Evento. É também a única com acesso ao bucket de fotos.
 
@@ -561,21 +561,21 @@ paths:
     get:
       operationId: listWearLogs
       summary: Listar registos de uso
-      description: '**Usado por:** Planner PAPI (HIS-02), Recommendation Service (SUG-01: evitar repetidos).'
+      description: '**Usado por:** Wardrobe PAPI (HIS-02, SCRUM-34), Recommendation Service (SUG-01: evitar repetidos). Registos entre from e to (inclusive), do mais recente para o mais antigo.'
       tags:
       - Histórico
       parameters:
       - $ref: '#/components/parameters/IdUtilizador'
       - name: from
         in: query
-        required: false
+        required: true
         schema:
           type: string
           format: date
           example: '2026-11-16'
       - name: to
         in: query
-        required: false
+        required: true
         schema:
           type: string
           format: date

@@ -34,6 +34,22 @@ export function cenarioDoUrl(search = globalThis.location?.search ?? '') {
   return CENARIOS.includes(cenario) ? cenario : null;
 }
 
+/** Data de hoje no fuso do dispositivo, + n dias ("AAAA-MM-DD"). */
+function dataLocal(n = 0) {
+  const agora = new Date();
+  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000 + n * 24 * 60 * 60 * 1000);
+  return local.toISOString().slice(0, 10);
+}
+
+/** Histórico falso (HIS-02), com datas relativas a hoje: hoje, há uma semana e há duas semanas. */
+function registosIniciais() {
+  return [
+    { idRegistoUso: 500, dataUso: dataLocal(0), idConjunto: 10, nomeConjunto: 'Dia de chuva', origem: 'manual', condicaoMeteo: 'chuva', temperatura: 17.5, idsPecas: [42, 45, 48] },
+    { idRegistoUso: 499, dataUso: dataLocal(-7), idConjunto: 11, nomeConjunto: 'Verão na praia', origem: 'sugestao', condicaoMeteo: 'sol', temperatura: 24, idsPecas: [44, 46, 49] },
+    { idRegistoUso: 498, dataUso: dataLocal(-14), idConjunto: 9, nomeConjunto: 'Ida à faculdade', origem: 'manual', condicaoMeteo: null, temperatura: null, idsPecas: [43, 45, 49] },
+  ];
+}
+
 const naoEncontrado = () => new ErroApi(404, 'NAO_ENCONTRADO', 'Recurso não encontrado.');
 const validacao = (campos) => new ErroApi(422, 'VALIDACAO', 'Há campos inválidos.', campos);
 
@@ -51,6 +67,7 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
     },
     pecas: vazio ? [] : pecasIniciais(),
     conjuntos: vazio ? [] : conjuntosIniciais(),
+    registos: vazio ? [] : registosIniciais(),
     fotos: new Set(),
     proximoId: 1000,
     indiceSugestao: 0,
@@ -361,11 +378,21 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
     },
 
     historico: {
+      // HIS-02: registos entre from e to (inclusive), do mais recente para o mais antigo
+      listar: ({ from, to } = {}) =>
+        responder(() => {
+          const desde = from ?? dataLocal(-6);
+          const ate = to ?? dataLocal(0);
+          return estado.registos
+            .filter((r) => r.dataUso >= desde && r.dataUso <= ate)
+            .sort((a, b) => b.dataUso.localeCompare(a.dataUso) || b.idRegistoUso - a.idRegistoUso)
+            .map(({ idsPecas, ...registo }) => ({ ...registo, pecas: idsPecas.map(pecaNoConjunto) }));
+        }),
       // HIS-01: regista o conjunto usado numa data (hoje por omissão, nunca futura) e conta o uso
       registar: ({ idConjunto, dataUso } = {}) =>
         responder(() => {
           const conjunto = encontrarConjunto(idConjunto);
-          const hoje = new Date().toISOString().slice(0, 10);
+          const hoje = dataLocal(0);
           const data = dataUso ?? hoje;
           if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
             throw validacao([{ campo: 'dataUso', erro: 'tem de ser uma data no formato AAAA-MM-DD' }]);
@@ -376,7 +403,18 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
             const peca = estado.pecas.find((p) => p.idPeca === idPeca);
             if (peca) peca.usos += 1;
           }
-          return { idRegistoUso: (estado.proximoId += 1) };
+          const idRegistoUso = (estado.proximoId += 1);
+          estado.registos.push({
+            idRegistoUso,
+            dataUso: data,
+            idConjunto: conjunto.idConjunto,
+            nomeConjunto: conjunto.nome,
+            origem: 'manual',
+            condicaoMeteo: null,
+            temperatura: null,
+            idsPecas: [...conjunto.idsPecas],
+          });
+          return { idRegistoUso };
         }),
     },
 

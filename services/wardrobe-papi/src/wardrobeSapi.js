@@ -192,6 +192,13 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
       throw respostaInesperada(SERVICO, 'POST /wear-logs', resposta);
     },
 
+    /** GET /wear-logs (HIS-02) → RegistoUso[] do utilizador entre desde e ate (inclusive). */
+    async listarRegistosUso(idUtilizador, { desde, ate }) {
+      const resposta = await cliente.pedido('GET', '/wear-logs', { consulta: { idUtilizador, from: desde, to: ate } });
+      if (resposta.estado === 200 && Array.isArray(resposta.corpo)) return resposta.corpo;
+      throw respostaInesperada(SERVICO, 'GET /wear-logs', resposta);
+    },   
+
     /** GET /outfits → { itens: Conjunto[], total } (total do X-Total-Count). */
     async listarConjuntos(idUtilizador, filtros = {}) {
       const resposta = await cliente.pedido('GET', '/outfits', { consulta: { ...filtros, idUtilizador } });

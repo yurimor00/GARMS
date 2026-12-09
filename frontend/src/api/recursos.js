@@ -52,6 +52,7 @@ export function criarApiReal(pedir) {
     },
 
     historico: {
+      listar: (periodo = {}) => pedir('GET', '/wear-logs', { query: periodo }), // HIS-02: { from, to } → RegistoUso[]
       registar: (registo) => pedir('POST', '/wear-logs', { corpo: registo }), // HIS-01 → RegistoCriado { idRegistoUso }
     },
 

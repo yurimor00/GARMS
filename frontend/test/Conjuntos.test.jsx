@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FornecedorApi } from '../src/api/ContextoApi.jsx';
 import { criarApiFalsa } from '../src/api/falsos/index.js';
 import { Conjuntos } from '../src/paginas/Conjuntos/Conjuntos.jsx';
-import { dataDeHoje } from '../src/paginas/Conjuntos/datas.js';
+import { dataDeHoje, dataLegivel, diaDaSemana, semanaDe, somarDias } from '../src/paginas/Conjuntos/datas.js';
 
 // A API é injetada: o Auth0 não é usado nestes testes
 vi.mock('@auth0/auth0-react', () => ({ useAuth0: () => ({}) }));
@@ -245,5 +245,82 @@ describe('Registar uso na lista de conjuntos (HIS-01)', () => {
 
     expect(await screen.findByText('Não foi possível registar o uso. Tenta de novo.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Registar' }).disabled).toBe(false);
+  });
+});
+
+
+describe('Histórico de utilização (HIS-02)', () => {
+  const hoje = dataDeHoje();
+  const semana = semanaDe(hoje);
+  const titulosDosDias = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+
+  it('a lista de conjuntos tem a ligação para o histórico', async () => {
+    abrir('/outfits');
+    await screen.findByRole('heading', { level: 2, name: 'Dia de chuva' });
+    expect(screen.getByRole('link', { name: 'Histórico' }).getAttribute('href')).toBe('/outfits/history');
+  });
+
+  it('mostra a semana atual, com o conjunto usado hoje agrupado no dia de hoje', async () => {
+    abrir('/outfits/history');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Histórico' })).toBeTruthy();
+    expect(screen.getByText(`${dataLegivel(semana.desde)} – ${dataLegivel(semana.ate)}`)).toBeTruthy();
+
+    const dia = await screen.findByRole('region', { name: `${diaDaSemana(hoje)}, ${dataLegivel(hoje)}` });
+    expect(within(dia).getByRole('link', { name: 'Dia de chuva' }).getAttribute('href')).toBe('/outfits/10');
+    expect(within(dia).getByText(/3 peças · chuva · 17,5 °C/)).toBeTruthy();
+    expect(screen.queryByText('Verão na praia')).toBeNull();
+  });
+
+  it('organiza os registos por data, do dia mais recente para o mais antigo', async () => {
+    const api = novaApi();
+    await api.historico.registar({ idConjunto: 9, dataUso: semana.desde });
+    abrir('/outfits/history', api);
+    await screen.findByText('Dia de chuva');
+
+    const esperados = [...new Set([hoje, semana.desde])].map((d) => `${diaDaSemana(d)}, ${dataLegivel(d)}`);
+    expect(titulosDosDias()).toEqual(esperados);
+    expect(screen.getByText('Ida à faculdade')).toBeTruthy();
+  });
+
+  it('«Semana anterior» mostra a semana passada e «Esta semana» volta à atual', async () => {
+    const api = novaApi();
+    const listar = vi.spyOn(api.historico, 'listar');
+    abrir('/outfits/history', api);
+    await screen.findByText('Dia de chuva');
+    expect(screen.getByRole('button', { name: 'Semana seguinte ›' }).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: '‹ Semana anterior' }));
+
+    expect(await screen.findByText('Verão na praia')).toBeTruthy();
+    expect(screen.queryByText('Dia de chuva')).toBeNull();
+    expect(screen.getByText(/Sugestão aceite/)).toBeTruthy();
+    expect(listar).toHaveBeenLastCalledWith({ from: somarDias(semana.desde, -7), to: somarDias(semana.ate, -7) });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Esta semana' }));
+    expect(await screen.findByText('Dia de chuva')).toBeTruthy();
+  });
+
+  it('um uso registado na lista aparece no histórico', async () => {
+    const api = novaApi();
+    abrir('/outfits', api);
+    await screen.findByRole('heading', { level: 2, name: 'Verão na praia' });
+    fireEvent.click(screen.getByRole('button', { name: 'Registar uso de Verão na praia' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registar' }));
+    await screen.findByText(`Uso registado a ${dataLegivel(hoje)}.`);
+
+    cleanup();
+    abrir('/outfits/history', api);
+    const dia = await screen.findByRole('region', { name: `${diaDaSemana(hoje)}, ${dataLegivel(hoje)}` });
+    expect(within(dia).getByRole('link', { name: 'Verão na praia' })).toBeTruthy();
+  });
+
+  it('semana sem registos: mostra o estado vazio', async () => {
+    abrir('/outfits/history', novaApi({ cenario: 'vazio' }));
+    expect(await screen.findByRole('heading', { name: 'Sem registos nesta semana' })).toBeTruthy();
+  });
+
+  it('se a API falhar: mostra o erro', async () => {
+    abrir('/outfits/history', novaApi({ cenario: 'erro' }));
+    expect(await screen.findByRole('heading', { name: 'Algo correu mal' })).toBeTruthy();
   });
 });

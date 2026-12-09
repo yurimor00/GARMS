@@ -114,4 +114,20 @@ describe('App', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Terminar sessão' }));
     expect(auth0.estado.logout).toHaveBeenCalledWith({ logoutParams: { returnTo: window.location.origin } });
   });
+
+  it('Perfil: se a sessão desaparece antes de o browser sair para o Auth0, não abre um login novo', async () => {
+    // O SDK apaga o token antes de redirecionar: um pedido a meio deixa isAuthenticated = false
+    auth0.estado.logout = vi.fn(() => {
+      auth0.estado = { ...auth0.estado, isAuthenticated: false, user: undefined };
+    });
+    const { rerender } = abrir('/profile');
+    fireEvent.click(await screen.findByRole('button', { name: 'Terminar sessão' }));
+    rerender(
+      <MemoryRouter initialEntries={['/profile']}>
+        <App api={criarApiFalsa({ atrasoMs: 0 })} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeTruthy();
+    expect(auth0.estado.loginWithRedirect).not.toHaveBeenCalled();
+  });
 });

@@ -12,7 +12,7 @@
 // Decisão «Falhas e detalhes dos alertas»: se o Redis falhar, publica na mesma (um aviso repetido é melhor do que
 // um perdido; a app ignora um alertId que já mostra).
 import { ErroApi, validacao } from '@garms/common';
-import { chaveLocal, coordenadasValidas } from './locais.js';
+import { lerEntradasTomorrow } from './cobertura.js';
 
 export const FASES = ['PRIOR', 'START', 'END', 'PUBLISH'];
 export const TTL_REPETIDOS_S = 24 * 60 * 60;
@@ -20,21 +20,13 @@ const chaveRepetido = (texto) => `meteo:alerta:${texto}`;
 
 /**
  * TOMORROW_LOCAIS → Map id do local no Tomorrow.io → locationKey. Vários locais separados por ";".
- *   "garms-ponta-delgada=37.74,-25.67" → Map { 'garms-ponta-delgada' => '37.74,-25.67' }
+ *   "garms-ponta-delgada=37.74,-25.67|Ponta Delgada|Portugal" → Map { 'garms-ponta-delgada' => '37.74,-25.67' }
+ * O formato é lido em cobertura.js (o nome e o país servem as cidades que se podem escolher).
  * @param {string | undefined} texto
  * @returns {Map<string, string>} lança se uma entrada estiver mal escrita (falha no arranque)
  */
 export function lerLocaisTomorrow(texto) {
-  const locais = new Map();
-  for (const entrada of (texto ?? '').split(';').map((e) => e.trim()).filter(Boolean)) {
-    const [id, coordenadas] = entrada.split('=').map((p) => p?.trim());
-    const [latitude, longitude] = (coordenadas ?? '').split(',').map(Number);
-    if (!id || !coordenadasValidas(latitude, longitude)) {
-      throw new Error(`TOMORROW_LOCAIS inválido: "${entrada}" (ex.: garms-ponta-delgada=37.74,-25.67)`);
-    }
-    locais.set(id, chaveLocal(latitude, longitude));
-  }
-  return locais;
+  return new Map(lerEntradasTomorrow(texto).map(({ id, locationKey }) => [id, locationKey]));
 }
 
 const texto = (valor) => (typeof valor === 'string' && valor.trim() !== '' ? valor.trim() : null);

@@ -19,10 +19,11 @@ export const SERVICO = 'weather-sapi';
  *   chaveInterna: string,
  *   meteorologia: ReturnType<typeof import('./meteorologia.js').criarServicoMeteorologia>,
  *   alertas: ReturnType<typeof import('./alertas.js').criarServicoAlertas>,
+ *   cobertura: ReturnType<typeof import('./cobertura.js').criarCobertura>,
  *   versao?: string,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, meteorologia, alertas, versao }) {
+export function criarApp({ logger, chaveInterna, meteorologia, alertas, cobertura, versao }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -40,7 +41,7 @@ export function criarApp({ logger, chaveInterna, meteorologia, alertas, versao }
   app.use(exigirChaveInterna(chaveInterna));
   // Corpo JSON só no POST /alerts (o corpo do Tomorrow.io que a EAPI reencaminha)
   app.use(express.json({ limit: '1mb' }));
-  app.use('/api/v1', rotasMeteorologia(meteorologia, alertas));
+  app.use('/api/v1', rotasMeteorologia(meteorologia, alertas, cobertura));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

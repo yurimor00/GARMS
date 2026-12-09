@@ -96,10 +96,15 @@ describe('dados falsos', () => {
     await expect(api.conta.guardarPreferencias({ estilos: ['casual', 'boho', 'elegante', 'classico'] }))
       .rejects.toMatchObject({ estado: 422 });
     expect(await api.conta.guardarNotificacoes(false)).toEqual({ notificacoesAtivas: false });
-    await expect(api.conta.guardarLocalizacao({ localizacaoAtiva: false })).rejects.toMatchObject({ estado: 422 });
-    expect(await api.conta.guardarLocalizacao({ localizacaoAtiva: false, cidade: 'Angra' })).toEqual({
-      localizacaoAtiva: false, cidade: 'Angra',
+    // Só cidades com alertas (SCRUM-103): coordenadas obrigatórias, grava a cidade com alertas mais próxima
+    await expect(api.conta.guardarLocalizacao({ localizacaoAtiva: false, cidade: 'Angra' })).rejects.toMatchObject({
+      estado: 422,
     });
+    expect(await api.conta.guardarLocalizacao({ localizacaoAtiva: true, latitude: 37.75, longitude: -25.66 })).toEqual({
+      localizacaoAtiva: true, cidade: 'Ponta Delgada',
+    });
+    await expect(api.conta.guardarLocalizacao({ localizacaoAtiva: true, latitude: 38.72, longitude: -9.14 }))
+      .rejects.toMatchObject({ estado: 422, campos: [{ campo: 'latitude', erro: 'fora das zonas com alertas' }] });
     expect((await api.conta.obterPreferencias()).favoritos).toEqual({ pecas: 2, conjuntos: 1 });
   });
 });

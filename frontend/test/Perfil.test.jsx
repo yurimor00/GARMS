@@ -135,20 +135,49 @@ describe('Perfil (SCRUM-116)', () => {
     expect(interruptor.checked).toBe(false);
   });
 
-  it('SUG-05: guarda a cidade e pede-a quando está vazia', async () => {
+  it('SUG-04 + SUG-05: só grava uma cidade escolhida da lista, com as coordenadas', async () => {
     const api = novaApi();
+    const guardar = vi.spyOn(api.conta, 'guardarLocalizacao');
     await abrir(api);
-    const cidade = screen.getByLabelText('Cidade');
-    expect(cidade.value).toBe('Ponta Delgada');
+    expect(screen.getByText(/A usar a cidade: Ponta Delgada\./)).toBeTruthy();
 
-    fireEvent.change(cidade, { target: { value: '' } });
+    // Sem cidade escolhida da lista: não grava
     fireEvent.click(screen.getByRole('button', { name: 'Guardar localização' }));
-    expect(screen.getByText('Escreve a tua cidade.')).toBeTruthy();
+    expect(screen.getByText('Procura e escolhe uma cidade da lista.')).toBeTruthy();
+    expect(guardar).not.toHaveBeenCalled();
 
-    fireEvent.change(cidade, { target: { value: 'Angra do Heroísmo' } });
+    // Cidade sem alertas: não aparece
+    const cidade = screen.getByLabelText('Cidade');
+    fireEvent.change(cidade, { target: { value: 'Lisboa' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Procurar' }));
+    expect(await screen.findByText('Ainda não há alertas meteorológicos para essa cidade.')).toBeTruthy();
+
+    // Uma só cidade encontrada: fica escolhida
+    fireEvent.change(cidade, { target: { value: 'ponta' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Procurar' }));
+    const botao = await screen.findByRole('button', { name: 'Ponta Delgada, Portugal' });
+    expect(botao.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar localização' }));
     expect(await screen.findByText('Localização guardada.')).toBeTruthy();
-    expect((await api.conta.obterPreferencias()).cidade).toBe('Angra do Heroísmo');
+    expect(guardar).toHaveBeenCalledWith({ localizacaoAtiva: false, cidade: 'Ponta Delgada', latitude: 37.74, longitude: -25.67 });
+  });
+
+  it('SUG-05: GPS longe das cidades com alertas passa para a escolha da cidade', async () => {
+    Object.defineProperty(globalThis.navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: (sucesso) => sucesso({ coords: { latitude: 38.72, longitude: -9.14 } }) },
+    });
+    const api = novaApi();
+    await abrir(api);
+
+    fireEvent.click(screen.getByLabelText('Usar a minha localização (GPS)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar localização' }));
+
+    expect(
+      await screen.findByText('Ainda não há alertas meteorológicos na tua zona. Escolhe uma das cidades disponíveis.'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Cidade')).toBeTruthy();
+    expect((await api.conta.obterPreferencias()).cidade).toBe('Ponta Delgada'); // ficou a anterior
   });
 
   it('SUG-05: com GPS, envia as coordenadas arredondadas a 2 casas', async () => {
@@ -167,7 +196,7 @@ describe('Perfil (SCRUM-116)', () => {
     expect(guardar).toHaveBeenCalledWith({ localizacaoAtiva: true, latitude: 37.74, longitude: -25.68 });
   });
 
-  it('US16: sem permissão de GPS, passa para a cidade escrita à mão', async () => {
+  it('US16: sem permissão de GPS, passa para a escolha da cidade', async () => {
     Object.defineProperty(globalThis.navigator, 'geolocation', {
       configurable: true,
       value: { getCurrentPosition: (_sucesso, falha) => falha({ code: 1, message: 'User denied Geolocation' }) },
@@ -179,7 +208,7 @@ describe('Perfil (SCRUM-116)', () => {
     fireEvent.click(screen.getByLabelText('Usar a minha localização (GPS)'));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar localização' }));
 
-    expect(await screen.findByText('Não foi possível obter a tua localização. Escreve a tua cidade.')).toBeTruthy();
+    expect(await screen.findByText('Não foi possível obter a tua localização. Escolhe uma cidade.')).toBeTruthy();
     expect(screen.getByLabelText('Cidade')).toBeTruthy();
     expect(guardar).not.toHaveBeenCalled();
   });

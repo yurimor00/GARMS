@@ -53,6 +53,19 @@ function registosIniciais() {
 const naoEncontrado = () => new ErroApi(404, 'NAO_ENCONTRADO', 'Recurso não encontrado.');
 const validacao = (campos) => new ErroApi(422, 'VALIDACAO', 'Há campos inválidos.', campos);
 
+/** Como o GET /locations/nearest da Weather SAPI: a cidade de CIDADES mais próxima até 30 km, ou null. */
+function cidadeComAlertasMaisProxima(latitude, longitude) {
+  const rad = (graus) => (graus * Math.PI) / 180;
+  const distanciaKm = (c) => {
+    const a =
+      Math.sin(rad(c.latitude - latitude) / 2) ** 2 +
+      Math.cos(rad(latitude)) * Math.cos(rad(c.latitude)) * Math.sin(rad(c.longitude - longitude) / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(a));
+  };
+  const ordenadas = [...CIDADES].sort((a, b) => distanciaKm(a) - distanciaKm(b));
+  return ordenadas.length && distanciaKm(ordenadas[0]) <= 30 ? ordenadas[0] : null;
+}
+
 /**
  * @param {{ cenario?: string | null, atrasoMs?: number, nome?: string, email?: string }} [opcoes]
  *   atrasoMs: tempo de resposta simulado (para se ver o estado «a carregar»); 0 nos testes.
@@ -234,13 +247,19 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           estado.preferencias.notificacoesAtivas = Boolean(notificacoesAtivas);
           return { notificacoesAtivas: estado.preferencias.notificacoesAtivas };
         }),
+      // SUG-05, decisão «Só cidades com alertas»: coordenadas obrigatórias; grava a cidade com alertas mais
+      // próxima (até 30 km), como a Account PAPI; mais longe, 422 no campo latitude
       guardarLocalizacao: (localizacao) =>
         responder(() => {
-          if (!localizacao.localizacaoAtiva && !localizacao.cidade) {
-            throw validacao([{ campo: 'cidade', erro: 'obrigatório sem localização ativa' }]);
-          }
+          const { latitude, longitude } = localizacao;
+          const campos = [];
+          if (!Number.isFinite(latitude)) campos.push({ campo: 'latitude', erro: 'obrigatória' });
+          if (!Number.isFinite(longitude)) campos.push({ campo: 'longitude', erro: 'obrigatória' });
+          if (campos.length) throw validacao(campos);
+          const coberta = cidadeComAlertasMaisProxima(latitude, longitude);
+          if (!coberta) throw validacao([{ campo: 'latitude', erro: 'fora das zonas com alertas' }]);
           estado.preferencias.localizacaoAtiva = Boolean(localizacao.localizacaoAtiva);
-          estado.preferencias.cidade = localizacao.cidade ?? null;
+          estado.preferencias.cidade = coberta.cidade;
           return { localizacaoAtiva: estado.preferencias.localizacaoAtiva, cidade: estado.preferencias.cidade };
         }),
       // PER-07 → Exportacao. Sem peças eliminadas (nos conjuntos continuam, marcadas como eliminada).

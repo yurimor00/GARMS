@@ -14,8 +14,10 @@ export function criarApiReal(pedir) {
       mudarFoto: (ficheiro) => pedir('PUT', '/me/avatar', { ficheiro }), // PER-02 → FotoPerfil
       obterPreferencias: () => pedir('GET', '/me/preferences'), // PER-04 → PreferenciasVista
       guardarPreferencias: (preferencias) => pedir('PUT', '/me/preferences', { corpo: preferencias }), // PER-05
-      guardarNotificacoes: (notificacoesAtivas) =>
-        pedir('PUT', '/me/notifications', { corpo: { notificacoesAtivas } }), // PER-06
+      guardarNotificacoes: (alteracoes) =>
+        pedir('PUT', '/me/notifications', {
+          corpo: typeof alteracoes === 'boolean' ? { notificacoesAtivas: alteracoes } : alteracoes,
+        }), // PER-06 / SCRUM-97
       guardarLocalizacao: (localizacao) => pedir('PUT', '/me/location', { corpo: localizacao }), // SUG-05
       exportar: () => pedir('GET', '/me/export'), // PER-07 → Exportacao (todos os dados da pessoa)
       eliminar: () => pedir('DELETE', '/me'), // PER-08 → 204 (exige um login recente: ver EliminarConta.jsx)

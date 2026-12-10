@@ -1,4 +1,4 @@
-// Rotas de preferências da User SAPI (contracts/user-sapi.yaml 2.0.1), SCRUM-124. Validam o pedido,
+// Rotas de preferências da User SAPI (contracts/user-sapi.yaml 2.0.2), SCRUM-124. Validam o pedido,
 // chamam o repositório (src/preferencias.js) e respondem. Sem regras de negócio: o limite de estilos
 // é verificado aqui só como guarda da BD; quem decide e publica eventos é a Account PAPI.
 import express from 'express';

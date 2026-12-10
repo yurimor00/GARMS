@@ -22,6 +22,7 @@ const PREFS = {
   latitude: 37.74,
   longitude: -25.67,
   notificacoesAtivas: true,
+  lembretesEventosAtivos: false,
 };
 const FAVORITOS = { pecas: 6, conjuntos: 2 };
 // PreferenciasVista (openapi.yaml): sem latitude nem longitude
@@ -30,6 +31,7 @@ const VISTA = {
   localizacaoAtiva: false,
   cidade: 'Ponta Delgada',
   notificacoesAtivas: true,
+  lembretesEventosAtivos: false,
   favoritos: FAVORITOS,
 };
 
@@ -182,13 +184,42 @@ describe('PUT /api/v1/me/preferences (PER-05)', () => {
 });
 
 describe('PUT /api/v1/me/notifications (PER-06)', () => {
-  it('200 com { notificacoesAtivas }', async () => {
+  it('SCRUM-97: desliga os alertas meteorológicos sem alterar os lembretes', async () => {
     const { app, accountPapi } = montar();
-    const res = await request(app).put('/api/v1/me/notifications').send({ notificacoesAtivas: true });
+
+    const res = await request(app)
+      .put('/api/v1/me/notifications')
+      .send({ notificacoesAtivas: false });
+
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ notificacoesAtivas: true });
-    expect(accountPapi.alterarNotificacoes).toHaveBeenCalledWith(7, { notificacoesAtivas: true });
+    expect(res.body).toEqual({
+      notificacoesAtivas: false,
+    });
+
+    expect(accountPapi.alterarNotificacoes).toHaveBeenCalledWith(
+      7,
+      { notificacoesAtivas: false }
+    );
   });
+
+  it('SCRUM-97: ativa os lembretes sem alterar os alertas meteorológicos', async () => {
+    const { app, accountPapi } = montar();
+
+    const res = await request(app)
+      .put('/api/v1/me/notifications')
+      .send({ lembretesEventosAtivos: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      lembretesEventosAtivos: true,
+    });
+
+    expect(accountPapi.alterarNotificacoes).toHaveBeenCalledWith(
+      7,
+      { lembretesEventosAtivos: true }
+    );
+  });
+
 
   it('422 da Account PAPI (valor que não é booleano) passa para a app', async () => {
     const erro = new ErroApi(422, 'VALIDACAO', 'Há campos inválidos.', [

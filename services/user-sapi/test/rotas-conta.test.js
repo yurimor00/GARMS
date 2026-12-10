@@ -27,6 +27,7 @@ const PREFERENCIAS = {
   latitude: 37.74,
   longitude: -25.67,
   notificacoesAtivas: true,
+  lembretesEventosAtivos: false,
 };
 
 const ESTILO = { estilos: ['casual', 'boho'], priorizarFavorito: true, evitarRepeticao: false, aprenderComUso: true };
@@ -185,6 +186,16 @@ describe('PATCH /users/{idUtilizador}/preferences (PER-06, SUG-05)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(PREFERENCIAS);
     expect(preferencias.alterar).toHaveBeenCalledWith(7, { notificacoesAtivas: true });
+  });
+
+  it('SCRUM-97: valida e encaminha só a preferência de lembretes de eventos', async () => {
+    const { pedir, preferencias } = montar();
+    const res = await pedir('patch', '/users/7/preferences').send({ lembretesEventosAtivos: true });
+    expect(res.status).toBe(200);
+    expect(preferencias.alterar).toHaveBeenCalledWith(7, { lembretesEventosAtivos: true });
+    const erro = await pedir('patch', '/users/7/preferences').send({ lembretesEventosAtivos: 'sim' });
+    expect(erro.status).toBe(422);
+    expect(erro.body.campos.map((c) => c.campo)).toEqual(['lembretesEventosAtivos']);
   });
 
   it('SUG-05 localização: cidade sem espaços nas pontas e coordenadas arredondadas a 2 casas (NFR-05)', async () => {

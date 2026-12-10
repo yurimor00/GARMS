@@ -50,10 +50,9 @@ export function rotasMe({ contas, preferencias }) {
     res.json(await preferencias.guardarEstilos(req.idUtilizador, validarPreferenciasEstilo(req.body)));
   });
 
-  // PER-06: liga ou desliga os avisos meteorológicos. 200 | 404 | 422 | 503
+  // PER-06 / SCRUM-97: avisos meteorológicos e lembretes de eventos independentes.
   router.put('/me/notifications', async (req, res) => {
-    const { notificacoesAtivas } = validarNotificacoes(req.body);
-    res.json(await preferencias.alterarNotificacoes(req.idUtilizador, notificacoesAtivas));
+    res.json(await preferencias.alterarNotificacoes(req.idUtilizador, validarNotificacoes(req.body)));
   });
 
   // SUG-05: GPS ou cidade escolhida; publica user.location.updated. 200 | 404 | 422 | 503

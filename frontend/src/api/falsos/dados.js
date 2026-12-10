@@ -109,6 +109,7 @@ export function preferenciasIniciais() {
     localizacaoAtiva: false,
     cidade: 'Ponta Delgada',
     notificacoesAtivas: true,
+    lembretesEventosAtivos: false,
   };
 }
 

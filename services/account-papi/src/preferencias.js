@@ -39,12 +39,13 @@ export function criarServicoPreferencias({ userSapi, weatherSapi = null, eventos
     },
 
     /**
-     * PER-06 (PUT /me/notifications): liga ou desliga os avisos meteorológicos. Sem evento: quem usa
-     * este valor é a EAPI, que o lê do GET /me/preferences quando chega um alerta.
+     * PER-06 / SCRUM-97: guarda uma ou ambas as preferências separadamente.
+     * notificacoesAtivas continua a filtrar weather:alert na EAPI; os lembretes de eventos
+     * serão consumidos pelo serviço de eventos quando estiver implementado.
      */
-    async alterarNotificacoes(idUtilizador, notificacoesAtivas) {
-      const prefs = ouNaoEncontrado(await userSapi.alterarPreferencias(idUtilizador, { notificacoesAtivas }));
-      return { notificacoesAtivas: prefs.notificacoesAtivas };
+    async alterarNotificacoes(idUtilizador, alteracoes) {
+      const prefs = ouNaoEncontrado(await userSapi.alterarPreferencias(idUtilizador, alteracoes));
+      return Object.fromEntries(Object.keys(alteracoes).map((campo) => [campo, prefs[campo]]));
     },
 
     /**

@@ -1,6 +1,6 @@
 // Secções «Sugestões» e «Notificações» do Perfil (F6, SCRUM-116).
 //   PreferenciasPerfil: até 3 estilos e as opções das sugestões → PER-05 PUT /me/preferences
-//   NotificacoesPerfil: um interruptor que guarda logo → PER-06 PUT /me/notifications
+//   NotificacoesPerfil: dois interruptores independentes → SCRUM-97 / PER-06 PUT /me/notifications
 import { useState } from 'react';
 import { useApi } from '../../api/ContextoApi.jsx';
 import { ErroApi } from '../../api/cliente.js';
@@ -121,24 +121,33 @@ export function PreferenciasPerfil({ preferencias }) {
   );
 }
 
-/** @param {{ ativas: boolean }} props */
-export function NotificacoesPerfil({ ativas }) {
+const OPCOES_NOTIFICACOES = [
+  { campo: 'notificacoesAtivas', nome: 'Receber alertas meteorológicos' },
+  { campo: 'lembretesEventosAtivos', nome: 'Receber lembretes de eventos' },
+];
+
+/** @param {{ ativas: boolean, lembretesEventosAtivos?: boolean }} props */
+export function NotificacoesPerfil({ ativas, lembretesEventosAtivos }) {
   const api = useApi();
-  const [ligadas, setLigadas] = useState(Boolean(ativas));
+  const [ligadas, setLigadas] = useState({
+    notificacoesAtivas: Boolean(ativas),
+    lembretesEventosAtivos: Boolean(lembretesEventosAtivos),
+  });
   const [aGuardar, setAGuardar] = useState(false);
   const [erro, setErro] = useState(null);
 
-  // Guarda logo ao mudar; se falhar, volta ao valor anterior
-  async function alternar(evento) {
-    const pedido = evento.target.checked;
-    setLigadas(pedido);
+  // Cada pedido altera apenas um campo; se falhar, reverte esse campo.
+  async function alternar(campo, pedido) {
+    if (aGuardar) return;
+    const anterior = ligadas[campo];
+    setLigadas((atuais) => ({ ...atuais, [campo]: pedido }));
     setErro(null);
     setAGuardar(true);
     try {
-      const { notificacoesAtivas } = await api.conta.guardarNotificacoes(pedido);
-      setLigadas(notificacoesAtivas);
+      const guardadas = await api.conta.guardarNotificacoes({ [campo]: pedido });
+      setLigadas((atuais) => ({ ...atuais, [campo]: guardadas[campo] }));
     } catch (e) {
-      setLigadas(!pedido);
+      setLigadas((atuais) => ({ ...atuais, [campo]: anterior }));
       setErro(e instanceof ErroApi ? e.message : MENSAGEM_ERRO);
     } finally {
       setAGuardar(false);
@@ -150,10 +159,30 @@ export function NotificacoesPerfil({ ativas }) {
       <h2 id="notificacoes-titulo" className={estilos.secaoTitulo}>
         Notificações
       </h2>
-      <label className={estilos.interruptor}>
-        <input type="checkbox" checked={ligadas} onChange={alternar} disabled={aGuardar} />
-        Receber notificações (sugestão do dia e alertas do tempo)
-      </label>
+      {OPCOES_NOTIFICACOES.map(({ campo, nome }) => (
+        <label
+          key={campo}
+          className={`${estilos.interruptor} ${estilos.interruptorNotificacao}`}
+        >
+          <input
+            type="checkbox"
+            role="switch"
+            checked={ligadas[campo]}
+            onChange={(evento) => alternar(campo, evento.target.checked)}
+            disabled={aGuardar}
+          />
+
+          <span
+            className={estilos.pistaNotificacao}
+            aria-hidden="true"
+          />
+
+          <span>{nome}</span>
+        </label>
+      ))}
+      <p className={estilos.ajuda}>
+        Os lembretes de eventos estarão disponíveis quando o planeamento de eventos estiver ativo.
+      </p>
       {erro && (
         <p className={estilos.erroCampo} role="alert">
           {erro}

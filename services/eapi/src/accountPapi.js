@@ -81,10 +81,21 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
       return pedidoMe('PUT', '/me/preferences', idUtilizador, preferenciasValidas, corpo);
     },
 
-    /** PER-06: PUT /me/notifications → { notificacoesAtivas }, ou null. */
-    async alterarNotificacoes(idUtilizador, { notificacoesAtivas }) {
-      const corpo = await pedidoMe('PUT', '/me/notifications', idUtilizador, notificacoesValidas, { notificacoesAtivas });
-      return corpo && { notificacoesAtivas: corpo.notificacoesAtivas };
+    /** PER-06 / SCRUM-97: altera uma ou ambas as preferências; devolve os campos alterados ou null. */
+    async alterarNotificacoes(idUtilizador, { notificacoesAtivas, lembretesEventosAtivos }) {
+      const corpo = await pedidoMe(
+        'PUT',
+        '/me/notifications',
+        idUtilizador,
+        notificacoesValidas,
+        { notificacoesAtivas, lembretesEventosAtivos }
+      );
+
+      return corpo && Object.fromEntries(
+        Object.entries(corpo).filter(([campo]) =>
+          ['notificacoesAtivas', 'lembretesEventosAtivos'].includes(campo)
+        )
+      );
     },
 
     /** SUG-05: PUT /me/location só com os quatro campos → Localizacao (com as coordenadas), ou null. */
@@ -154,7 +165,17 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
 const ehObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 const contaValida = (corpo) => Number.isInteger(corpo?.idUtilizador);
 const preferenciasValidas = (corpo) => Array.isArray(corpo?.estilos);
-const notificacoesValidas = (corpo) => typeof corpo?.notificacoesAtivas === 'boolean';
+const notificacoesValidas = (corpo) => {
+  const campos = ['notificacoesAtivas', 'lembretesEventosAtivos'];
+
+  return (
+    ehObjeto(corpo) &&
+    campos.some((campo) => typeof corpo[campo] === 'boolean') &&
+    campos.every(
+      (campo) => corpo[campo] === undefined || typeof corpo[campo] === 'boolean'
+    )
+  );
+};
 const localizacaoValida = (corpo) => typeof corpo?.localizacaoAtiva === 'boolean';
 
 /** 422 no formato Erro, com campos, nenhum deles o X-User-Id. */

@@ -242,10 +242,23 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           Object.assign(estado.preferencias, { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso });
           return { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso };
         }),
-      guardarNotificacoes: (notificacoesAtivas) =>
+      guardarNotificacoes: (alteracoes) =>
         responder(() => {
-          estado.preferencias.notificacoesAtivas = Boolean(notificacoesAtivas);
-          return { notificacoesAtivas: estado.preferencias.notificacoesAtivas };
+          const dados = typeof alteracoes === 'boolean' ? { notificacoesAtivas: alteracoes } : alteracoes;
+          const campos = [];
+          const guardar = {};
+          for (const campo of ['notificacoesAtivas', 'lembretesEventosAtivos']) {
+            if (dados && Object.hasOwn(dados, campo)) {
+              if (typeof dados[campo] !== 'boolean') campos.push({ campo, erro: 'tem de ser true ou false' });
+              else guardar[campo] = dados[campo];
+            }
+          }
+          if (!Object.keys(guardar).length && !campos.length) {
+            campos.push({ campo: 'notificacoesAtivas', erro: 'enviar notificacoesAtivas ou lembretesEventosAtivos' });
+          }
+          if (campos.length) throw validacao(campos);
+          Object.assign(estado.preferencias, guardar);
+          return guardar;
         }),
       // SUG-05, decisão «Só cidades com alertas»: coordenadas obrigatórias; grava a cidade com alertas mais
       // próxima (até 30 km), como a Account PAPI; mais longe, 422 no campo latitude

@@ -96,6 +96,7 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
       localizacaoAtiva: guardadas.localizacaoAtiva,
       cidade: guardadas.cidade,
       notificacoesAtivas: guardadas.notificacoesAtivas,
+      lembretesEventosAtivos: guardadas.lembretesEventosAtivos,
       favoritos,
     });
   });
@@ -123,7 +124,7 @@ export function rotasMe({ accountPapi, wardrobePapi, cache }) {
     const multipart = { dados: req.body, tipo: req.headers['content-type'] };
     res.json(await exigirConta(req, await accountPapi.mudarFoto(req.idUtilizador, multipart)));
   });
-  
+
   // PER-07: o ficheiro JSON com tudo o que é da pessoa. 200 Exportacao | 401 | 503
   router.get('/me/export', async (req, res) => {
     const { idUtilizador } = req;

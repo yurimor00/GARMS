@@ -10,6 +10,7 @@ const LINHA_BD = {
   latitude: '37.740000',
   longitude: '-25.670000',
   notificacoesAtivas: 1,
+  lembretesEventosAtivos: 0,
   priorizarFavorito: 1,
   evitarRepeticao: 0,
   aprenderComUso: 1,
@@ -26,6 +27,7 @@ const PREFERENCIAS = {
   latitude: 37.74,
   longitude: -25.67,
   notificacoesAtivas: true,
+  lembretesEventosAtivos: false,
 };
 
 /** Pool ou ligação falsos: cada execute devolve a resposta seguinte da lista (ou lança, se for um Error). */
@@ -56,7 +58,7 @@ describe('User SAPI: repositório de preferências', () => {
     expect(await repo.obter(7)).toEqual(PREFERENCIAS);
 
     const [sqlPref, paramsPref] = pool.execute.mock.calls[0];
-    expect(sqlPref).toMatch(/^SELECT localizacaoAtiva, cidade, latitude, longitude, notificacoesAtivas, priorizarFavorito, evitarRepeticao, aprenderComUso FROM PreferenciaUtilizador WHERE idUtilizador = \?$/);
+    expect(sqlPref).toMatch(/^SELECT localizacaoAtiva, cidade, latitude, longitude, notificacoesAtivas, lembretesEventosAtivos, priorizarFavorito, evitarRepeticao, aprenderComUso FROM PreferenciaUtilizador WHERE idUtilizador = \?$/);
     expect(paramsPref).toEqual([7]);
     const [sqlEstilos, paramsEstilos] = pool.execute.mock.calls[1];
     expect(sqlEstilos).toBe('SELECT estilo FROM EstiloUtilizador WHERE idUtilizador = ? ORDER BY idEstiloUtilizador');
@@ -153,6 +155,18 @@ describe('User SAPI: repositório de preferências', () => {
       'UPDATE PreferenciaUtilizador SET cidade = ?, notificacoesAtivas = ? WHERE idUtilizador = ?',
       [null, 1, 7],
     ]);
+  });
+
+  it('SCRUM-97: guarda os lembretes independentemente dos alertas meteorológicos', async () => {
+    const linha = { ...LINHA_BD, notificacoesAtivas: 1, lembretesEventosAtivos: 1 };
+    const pool = { execute: execFalso([[{ affectedRows: 1 }], [[linha]], [[]]]) };
+    const resultado = await criarRepositorioPreferencias(pool).alterar(7, { lembretesEventosAtivos: true });
+    expect(pool.execute.mock.calls[0]).toEqual([
+      'UPDATE PreferenciaUtilizador SET lembretesEventosAtivos = ? WHERE idUtilizador = ?',
+      [1, 7],
+    ]);
+    expect(resultado.notificacoesAtivas).toBe(true);
+    expect(resultado.lembretesEventosAtivos).toBe(true);
   });
 
   it('alterar devolve null quando o utilizador não existe', async () => {

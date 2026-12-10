@@ -1,4 +1,4 @@
-// Validação dos pedidos da User SAPI (contracts/user-sapi.yaml 2.0.1), escrita à mão: são poucos campos
+// Validação dos pedidos da User SAPI (contracts/user-sapi.yaml 2.0.2), escrita à mão: são poucos campos
 // e evita-se uma biblioteca nova. Cada função junta TODOS os erros em `campos` (formato do 422 VALIDACAO)
 // e devolve os valores já limpos, só com os campos do contrato (o resto do corpo é ignorado).
 import { validacao } from '@garms/common';
@@ -143,5 +143,6 @@ export function validarPreferenciasAlterar(corpo) {
     latitude: (v, c, campos) => coordenada(v, c, 90, campos),
     longitude: (v, c, campos) => coordenada(v, c, 180, campos),
     notificacoesAtivas: booleano,
+    lembretesEventosAtivos: booleano,
   });
 }

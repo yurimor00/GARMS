@@ -149,6 +149,7 @@ const PREFS = {
   latitude: 37.74,
   longitude: -25.67,
   notificacoesAtivas: true,
+  lembretesEventosAtivos: false,
 };
 const CONTA_PUBLICA = {
   idUtilizador: 7,
@@ -183,13 +184,56 @@ describe('Account PAPI: rotas /me (SCRUM-124)', () => {
     expect(recebido).toMatchObject({ metodo: 'PUT', caminho: '/api/v1/me/preferences', corpo: ESTILO });
   });
 
-  it('PER-06 alterarNotificacoes: PUT /me/notifications; devolve só notificacoesAtivas', async () => {
-    const { cliente, recebido } = await papiFalsa((res) => res.json({ notificacoesAtivas: false, extra: 1 }));
-    expect(await cliente.alterarNotificacoes(7, { notificacoesAtivas: false })).toEqual({ notificacoesAtivas: false });
+
+  it('SCRUM-97: altera apenas os alertas meteorológicos', async () => {
+    const { cliente, recebido } = await papiFalsa((res) =>
+      res.json({
+        notificacoesAtivas: false,
+        extra: 1,
+      })
+    );
+
+    expect(
+      await cliente.alterarNotificacoes(7, {
+        notificacoesAtivas: false,
+      })
+    ).toEqual({
+      notificacoesAtivas: false,
+    });
+
     expect(recebido).toMatchObject({
       metodo: 'PUT',
       caminho: '/api/v1/me/notifications',
-      corpo: { notificacoesAtivas: false },
+    });
+
+    expect(recebido.corpo).toEqual({
+      notificacoesAtivas: false,
+    });
+  });
+
+  it('SCRUM-97: altera apenas os lembretes de eventos', async () => {
+    const { cliente, recebido } = await papiFalsa((res) =>
+      res.json({
+        lembretesEventosAtivos: false,
+        extra: 1,
+      })
+    );
+
+    expect(
+      await cliente.alterarNotificacoes(7, {
+        lembretesEventosAtivos: false,
+      })
+    ).toEqual({
+      lembretesEventosAtivos: false,
+    });
+
+    expect(recebido).toMatchObject({
+      metodo: 'PUT',
+      caminho: '/api/v1/me/notifications',
+    });
+
+    expect(recebido.corpo).toEqual({
+      lembretesEventosAtivos: false,
     });
   });
 

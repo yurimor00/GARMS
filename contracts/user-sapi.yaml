@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — User SAPI (System API)
-  version: 2.0.1
+  version: 2.0.2
   description: |-
     System API dos dados do utilizador em `dw_principal`: Utilizador, PreferenciaUtilizador e EstiloUtilizador.
 
@@ -263,9 +263,15 @@ components:
       properties:
         notificacoesAtivas:
           type: boolean
+          description: Controla weather:alert.
           example: true
+        lembretesEventosAtivos:
+          type: boolean
+          description: Preferência persistida para lembretes de eventos.
+          example: false
       required:
       - notificacoesAtivas
+      - lembretesEventosAtivos
     Localizacao:
       type: object
       properties:
@@ -454,6 +460,9 @@ components:
         notificacoesAtivas:
           type: boolean
           example: true
+        lembretesEventosAtivos:
+          type: boolean
+          example: false
       minProperties: 1
   responses:
     NaoEncontrado:

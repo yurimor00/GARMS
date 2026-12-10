@@ -102,6 +102,7 @@ const PREFERENCIAS = {
   latitude: null,
   longitude: null,
   notificacoesAtivas: false,
+  lembretesEventosAtivos: false,
 };
 const ESTILO = { estilos: ['casual'], priorizarFavorito: true, evitarRepeticao: false, aprenderComUso: true };
 

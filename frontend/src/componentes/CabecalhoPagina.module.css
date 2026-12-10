@@ -1,8 +1,9 @@
 .cabecalho {
   display: flex;
+  flex-wrap: wrap; /* sem espaço ao lado do título, a ação passa para a linha de baixo */
   align-items: center;
   justify-content: space-between;
-  gap: var(--espaco-4);
+  gap: var(--espaco-3) var(--espaco-4);
   margin-bottom: var(--espaco-6);
 }
 

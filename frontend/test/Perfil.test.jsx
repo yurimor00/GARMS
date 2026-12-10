@@ -136,25 +136,18 @@ describe('Perfil (SCRUM-116)', () => {
     expect(interruptor.checked).toBe(false);
   });
 
-  it('SCRUM-97: os dois interruptores guardam preferências distintas e mantêm-nas ao reabrir o perfil', async () => {
+  it('SCRUM-97: sem planeamento de eventos, só mostra o interruptor dos alertas meteorológicos', async () => {
     const api = novaApi();
+    const guardar = vi.spyOn(api.conta, 'guardarNotificacoes');
     await abrir(api);
     const tempo = screen.getByLabelText('Receber alertas meteorológicos');
-    const eventos = screen.getByLabelText('Receber lembretes de eventos');
-    expect(tempo.checked).toBe(true);
-    expect(eventos.checked).toBe(false);
+    expect(screen.queryByLabelText('Receber lembretes de eventos')).toBeNull();
+    expect(screen.queryByText(/lembretes de eventos/i)).toBeNull();
 
-    fireEvent.click(eventos);
-    await waitFor(() => expect(eventos.disabled).toBe(false));
-    expect((await api.conta.obterPreferencias())).toMatchObject({ notificacoesAtivas: true, lembretesEventosAtivos: true });
     fireEvent.click(tempo);
     await waitFor(() => expect(tempo.disabled).toBe(false));
-    expect((await api.conta.obterPreferencias())).toMatchObject({ notificacoesAtivas: false, lembretesEventosAtivos: true });
-
-    cleanup();
-    await abrir(api); // mesma API: simula uma nova leitura a partir das preferências guardadas
-    expect(screen.getByLabelText('Receber alertas meteorológicos').checked).toBe(false);
-    expect(screen.getByLabelText('Receber lembretes de eventos').checked).toBe(true);
+    expect(guardar).toHaveBeenCalledWith({ notificacoesAtivas: false });
+    expect((await api.conta.obterPreferencias())).toMatchObject({ notificacoesAtivas: false, lembretesEventosAtivos: false });
   });
 
   it('SUG-04 + SUG-05: só grava uma cidade escolhida da lista, com as coordenadas', async () => {

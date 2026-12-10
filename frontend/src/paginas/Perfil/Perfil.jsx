@@ -22,35 +22,43 @@ export function Perfil() {
     [],
   );
 
-  let secoes;
-  if (aCarregar) secoes = <ACarregar texto="A carregar o perfil…" />;
-  else if (erro) secoes = <EstadoErro titulo="Não foi possível carregar o perfil" erro={erro} aoTentarDeNovo={recarregar} />;
-  else {
-    const [conta, preferencias] = dados;
-    secoes = (
-      <div className={estilos.secoes}>
-        <ContaPerfil conta={conta} favoritos={preferencias.favoritos} />
+  // Três grupos: conta, preferências e ações da conta. No mobile ficam por esta ordem, um por baixo do
+  // outro; no desktop a conta e as ações ficam à esquerda e as preferências ocupam a coluna da direita.
+  let conta = null;
+  let preferenciasSecoes;
+  if (aCarregar) preferenciasSecoes = <ACarregar texto="A carregar o perfil…" />;
+  else if (erro) {
+    preferenciasSecoes = (
+      <EstadoErro titulo="Não foi possível carregar o perfil" erro={erro} aoTentarDeNovo={recarregar} />
+    );
+  } else {
+    const [dadosConta, preferencias] = dados;
+    conta = <ContaPerfil conta={dadosConta} favoritos={preferencias.favoritos} />;
+    preferenciasSecoes = (
+      <>
         <PreferenciasPerfil preferencias={preferencias} />
-        <NotificacoesPerfil
-          ativas={preferencias.notificacoesAtivas}
-          lembretesEventosAtivos={preferencias.lembretesEventosAtivos}
-        />
+        <NotificacoesPerfil ativas={preferencias.notificacoesAtivas} />
         <LocalizacaoPerfil preferencias={preferencias} />
-      </div>
+      </>
     );
   }
 
   return (
     <>
       <CabecalhoPagina titulo="Perfil" subtitulo={user?.email} />
-      {secoes}
-      <DescarregarDados />
-      <EliminarConta />
-      <div className={estilos.sair}>
-        {/* Logout do Auth0 (termina a sessão lá também) e volta à página inicial pública */}
-        <Botao variante="secundario" onClick={terminarSessao}>
-          Terminar sessão
-        </Botao>
+      <div className={estilos.grelha}>
+        {conta && <div className={estilos.grupoConta}>{conta}</div>}
+        <div className={estilos.grupoPreferencias}>{preferenciasSecoes}</div>
+        <div className={estilos.grupoAcoes}>
+          <DescarregarDados />
+          <EliminarConta />
+          <div className={estilos.sair}>
+            {/* Logout do Auth0 (termina a sessão lá também) e volta à página inicial pública */}
+            <Botao variante="secundario" onClick={terminarSessao}>
+              Terminar sessão
+            </Botao>
+          </div>
+        </div>
       </div>
     </>
   );

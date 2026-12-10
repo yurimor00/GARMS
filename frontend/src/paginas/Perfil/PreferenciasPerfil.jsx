@@ -106,17 +106,17 @@ export function PreferenciasPerfil({ preferencias }) {
   );
 }
 
+// O interruptor dos lembretes de eventos (lembretesEventosAtivos) não aparece enquanto o
+// planeamento de eventos (E6) não estiver ativo; o campo continua guardado na API.
 const OPCOES_NOTIFICACOES = [
   { campo: 'notificacoesAtivas', nome: 'Receber alertas meteorológicos' },
-  { campo: 'lembretesEventosAtivos', nome: 'Receber lembretes de eventos' },
 ];
 
-/** @param {{ ativas: boolean, lembretesEventosAtivos?: boolean }} props */
-export function NotificacoesPerfil({ ativas, lembretesEventosAtivos }) {
+/** @param {{ ativas: boolean }} props */
+export function NotificacoesPerfil({ ativas }) {
   const api = useApi();
   const [ligadas, setLigadas] = useState({
     notificacoesAtivas: Boolean(ativas),
-    lembretesEventosAtivos: Boolean(lembretesEventosAtivos),
   });
   const [aGuardar, setAGuardar] = useState(false);
   const [erro, setErro] = useState(null);
@@ -165,9 +165,6 @@ export function NotificacoesPerfil({ ativas, lembretesEventosAtivos }) {
           <span>{nome}</span>
         </label>
       ))}
-      <p className={estilos.ajuda}>
-        Os lembretes de eventos estarão disponíveis quando o planeamento de eventos estiver ativo.
-      </p>
       {erro && (
         <p className={estilos.erroCampo} role="alert">
           {erro}

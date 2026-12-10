@@ -158,9 +158,27 @@
   }
 }
 
-/* Botões «Histórico» e «Novo conjunto» no cabeçalho (HIS-02) */
+/* Botões «Histórico» e «Novo conjunto» no cabeçalho (HIS-02).
+ * No telemóvel ficam numa linha própria, por baixo do título, com a mesma largura;
+ * a partir dos 600 px voltam a ficar à direita do título, com a largura do texto. */
 .acoesCabecalho {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 100%;
   gap: var(--espaco-2);
+}
+
+.acoesCabecalho > a {
+  flex: 1 1 0;
+  padding-inline: var(--espaco-4);
+}
+
+@media (min-width: 600px) {
+  .acoesCabecalho {
+    flex: none;
+  }
+
+  .acoesCabecalho > a {
+    flex: none;
+    padding-inline: var(--espaco-6);
+  }
 }

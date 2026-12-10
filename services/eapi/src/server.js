@@ -9,6 +9,7 @@ import { criarApp, SERVICO } from './app.js';
 import { criarVerificadorToken, validarToken } from './auth.js';
 import { criarCacheCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
+import { limitarPedidos } from './limitePedidos.js';
 import { rotasCatalogo } from './rotas/catalogo.js';
 import { rotasMe } from './rotas/me.js';
 import { rotasMeteorologia } from './rotas/meteorologia.js';
@@ -60,9 +61,11 @@ const catalogo = criarCacheCatalogo({ wardrobeSapi, logger });
 // 10 s de tempo limite: sem cache, a Weather SAPI ainda chama o Open-Meteo.
 const weatherSapi = criarClienteWeatherSapi({ url: config.weatherSapiUrl, chaveInterna: config.chaveInterna, timeoutMs: 10_000 });
 
-// Autenticação de todo o /api/v1: token do Auth0 → sub → idUtilizador (ACC-01)
+// Autenticação de todo o /api/v1: token do Auth0 → sub → idUtilizador (ACC-01).
+// O rate limiting (#71) fica no meio: precisa do sub do token e protege também a criação da conta.
 const autenticar = [
   validarToken({ dominio: config.auth0Dominio, audience: config.auth0Audience, logger }),
+  limitarPedidos({ redis, limitePorMinuto: config.limitePedidosPorMinuto, logger }),
   resolverUtilizador({ cache, accountPapi }),
 ];
 

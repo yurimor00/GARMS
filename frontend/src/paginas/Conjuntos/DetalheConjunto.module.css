@@ -165,6 +165,11 @@
     gap: 0.5rem;
   }
 
+  /* No telemóvel, «Novo conjunto» fica só na lista de conjuntos */
+  .topoDireita > .soDesktop {
+    display: none;
+  }
+
   .topoDireita > a,
   .topoDireita > button:not([aria-pressed]) {
     padding: 0 1rem;

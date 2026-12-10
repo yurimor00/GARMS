@@ -1,16 +1,22 @@
 .botao {
+  /* Não deixa o flex do cabeçalho esticar nem encolher o círculo. */
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 2.5rem;
   height: 2.5rem;
+  padding: 0;
   border: none;
   border-radius: 50%;
   background: var(--cor-fundo-favorito, #fbe4dd);
   color: var(--cor-favorito, #e0654a);
-  font-size: 1.25rem;
-  line-height: 1;
   cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.botao:hover:not(:disabled) {
+  transform: scale(1.06);
 }
 
 .botao:focus-visible {
@@ -25,6 +31,11 @@
 
 .ativa {
   background: var(--cor-fundo-favorito, #fbe4dd);
+}
+
+.icone {
+  display: block;
+  flex: none;
 }
 
 .erro {

@@ -41,6 +41,16 @@ textarea {
   color: inherit;
 }
 
+/* O Safari do iPhone faz zoom ao focar um campo com letra abaixo de 16 px e a página fica
+   desalinhada. No telemóvel, os campos de texto nunca ficam abaixo disso. */
+@media (max-width: 768px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
 a {
   color: var(--cor-primaria);
 }

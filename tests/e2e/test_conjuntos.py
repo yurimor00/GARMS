@@ -4,7 +4,8 @@ Na API real precisam do /outfits nas três camadas (SCRUM-123) e de pelo menos 2
 diferentes no utilizador de teste. Cada execução cria um conjunto «E2E …».
 
 As peças escolhem-se com botões (aria-pressed) e cada peça vai para o espaço da sua categoria
-(Top, Bottom, Outer, Shoes): duas peças da mesma categoria substituem-se uma à outra. Por isso
+(Parte de cima, Parte de baixo, Casaco, Calçado). Uma parte de cima pode ir para Parte de cima
+ou Casaco; outra peça da mesma categoria substitui a anterior quando os espaços estão ocupados. Por isso
 escolhem-se peças até o contador mostrar o número pedido.
 """
 

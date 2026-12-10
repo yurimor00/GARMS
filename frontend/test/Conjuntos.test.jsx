@@ -41,7 +41,7 @@ describe('Lista de conjuntos (OTF-01)', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Ida à faculdade' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Dia de chuva' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Verão na praia' })).toBeTruthy();
-    expect(screen.getAllByText('3 peças · casual')).toHaveLength(2);
+    expect(screen.getAllByText('3 peças · Casual')).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Novo conjunto' }).getAttribute('href')).toBe('/outfits/new');
   });
 
@@ -122,7 +122,7 @@ describe('Detalhe do conjunto (OTF-02, OTF-05, OTF-06)', () => {
   it('mostra o nome, o resumo e as peças, com ligação para editar', async () => {
     abrir('/outfits/9');
     expect(await screen.findByRole('heading', { level: 1, name: 'Ida à faculdade' })).toBeTruthy();
-    expect(screen.getByText('3 peças · casual · 3 usos')).toBeTruthy();
+    expect(screen.getByText('3 peças · Casual · 3 usos')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Ver peça' })).toHaveLength(3);
     expect(screen.getByRole('link', { name: 'Editar' }).getAttribute('href')).toBe('/outfits/9/edit');
     expect(screen.getByRole('button', { name: 'Remover dos favoritos' })).toBeTruthy();
@@ -275,7 +275,7 @@ describe('Histórico de utilização (HIS-02)', () => {
 
     const dia = await screen.findByRole('region', { name: `${diaDaSemana(hoje)}, ${dataLegivel(hoje)}` });
     expect(within(dia).getByRole('link', { name: 'Dia de chuva' }).getAttribute('href')).toBe('/outfits/10');
-    expect(within(dia).getByText(/3 peças · chuva · 17,5 °C/)).toBeTruthy();
+    expect(within(dia).getByText(/3 peças · Chuva · 17,5 °C/)).toBeTruthy();
     expect(screen.queryByText('Verão na praia')).toBeNull();
   });
 

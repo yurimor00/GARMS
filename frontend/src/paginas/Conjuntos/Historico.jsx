@@ -13,10 +13,10 @@ import estilos from './Historico.module.css';
 // Sem Recommendation Service não há registos com origem «sugestao» (#74)
 const ORIGENS = { evento: 'Evento' };
 
-/** "chuva · 17,5 °C", só com o que estiver guardado. */
+/** "Chuva · 17,5 °C", só com o que estiver guardado. */
 function textoTempo({ condicaoMeteo, temperatura }) {
   const partes = [];
-  if (condicaoMeteo) partes.push(condicaoMeteo);
+  if (condicaoMeteo) partes.push(condicaoMeteo.charAt(0).toUpperCase() + condicaoMeteo.slice(1));
   if (typeof temperatura === 'number') partes.push(`${temperatura.toLocaleString('pt-PT')} °C`);
   return partes.join(' · ');
 }

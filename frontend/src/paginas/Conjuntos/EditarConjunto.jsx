@@ -14,22 +14,9 @@ import {
   mapearSlotsIniciais,
   slotAceitaPeca,
 } from './slotsConjunto.js';
+import { rotuloEstilo } from './rotulosEstilo.js';
 
 const TAMANHO_PAGINA_PECAS = 100;
-
-const ROTULOS_ESTILO = {
-  casual: 'Casual',
-  minimalista: 'Minimalista',
-  classico: 'Clássico',
-  elegante: 'Elegante',
-  desportivo: 'Desportivo',
-  streetwear: 'Streetwear',
-  boho: 'Boho',
-};
-
-function rotuloEstilo(codigo) {
-  return ROTULOS_ESTILO[codigo] ?? codigo;
-}
 
 function chaveCategoria(peca) {
   const nomeCat = peca.categoria?.nome?.trim();

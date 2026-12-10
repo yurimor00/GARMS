@@ -1,12 +1,13 @@
 // Espaços do criador e do editor de conjuntos (SCRUM-74, SCRUM-76): cada espaço só aceita
-// peças de certas categorias do catálogo. Uma parte de cima pode ir para Top ou para Outer;
+// peças de certas categorias do catálogo. Uma parte de cima pode ir para o espaço da parte de cima
+// ou para o do casaco (por cima de outra);
 // o utilizador preenche os espaços pela ordem que quiser.
 
 export const SLOTS_CONJUNTO = [
-  { chave: 'top', rotulo: 'Top', categorias: ['partes de cima', 'vestidos'] },
-  { chave: 'bottom', rotulo: 'Bottom', categorias: ['partes de baixo'] },
-  { chave: 'outer', rotulo: 'Outer', categorias: ['partes de cima', 'casacos'] },
-  { chave: 'shoes', rotulo: 'Shoes', categorias: ['calcado'] },
+  { chave: 'top', rotulo: 'Parte de cima', categorias: ['partes de cima', 'vestidos'] },
+  { chave: 'bottom', rotulo: 'Parte de baixo', categorias: ['partes de baixo'] },
+  { chave: 'outer', rotulo: 'Casaco', categorias: ['partes de cima', 'casacos'] },
+  { chave: 'shoes', rotulo: 'Calçado', categorias: ['calcado'] },
 ];
 
 export const SLOTS_INICIAIS = Object.freeze(

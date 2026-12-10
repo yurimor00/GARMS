@@ -10,6 +10,16 @@
   gap: var(--espaco-2);
 }
 
+/* No telemóvel, os botões das semanas dividem a linha em vez de ficarem um por cima do outro */
+@media (max-width: 768px) {
+  .navegacao > * {
+    flex: 1 1 auto;
+    padding: 0 var(--espaco-4);
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+}
+
 .dia {
   display: flex;
   flex-direction: column;

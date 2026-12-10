@@ -61,8 +61,6 @@ export function criarApiReal(pedir) {
 
     hoje: {
       obter: () => pedir('GET', '/today'), // SUG-01 → Hoje { meteorologia | null, sugestao | null, proximosEventos }
-      trocar: () => pedir('POST', '/today/shuffle'), // SUG-02 («Trocar»)
-      aceitar: (idSugestao) => pedir('POST', `/suggestions/${idSugestao}/accept`), // SUG-08 («Vestir isto»)
       tentarMeteorologia: () => pedir('GET', '/weather'), // SUG-03 («Tentar de novo»)
     },
 

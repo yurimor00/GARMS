@@ -132,9 +132,3 @@ export const PROXIMOS_EVENTOS = [
   { idEvento: 15, titulo: 'Jantar de curso', dataEvento: '2026-12-12', horaInicio: '20:00', local: 'Ponta Delgada', nota: 'Levar casaco', conjunto: null },
 ];
 
-/** Sugestões que o «Trocar» vai alternando (schema Sugestao, sem idSugestao/estado/dataAlvo). */
-export const SUGESTOES = [
-  { descricao: 'Casual para dia de chuva', motivos: ['Chuva prevista: peça impermeável', 'Estilo preferido: casual'], idsPecas: [42, 45, 48], idConjunto: 10 },
-  { descricao: 'Confortável e quente', motivos: ['Temperatura fresca: camisola de lã', 'Não usada nos últimos 7 dias'], idsPecas: [43, 45, 49], idConjunto: null },
-  { descricao: 'Clássico para a tarde', motivos: ['Estilo preferido: minimalista', 'Peça favorita'], idsPecas: [51, 45, 48], idConjunto: null },
-];

@@ -2,10 +2,11 @@
 // memória (perdem-se ao recarregar a página). Servem para fazer as páginas antes de o backend existir.
 //
 // Imitam o contrato da EAPI: mesmos campos, paginação com total, e os erros principais
-// (404 NAO_ENCONTRADO, 422 VALIDACAO com campos, 413/415 nas fotos, 409 no «Trocar»).
+// (404 NAO_ENCONTRADO, 422 VALIDACAO com campos, 413/415 nas fotos).
+// Como a API real, o /today traz sempre sugestao = null (o Recommendation Service ficou fora da entrega, #74).
 //
 // Cenários, para ver os estados vazios e de erro (no URL: http://localhost:5173/?cenario=vazio):
-//   vazio      sem peças, sem conjuntos e sem sugestão
+//   vazio      sem peças e sem conjuntos
 //   erro       todos os pedidos falham (503 SERVICO_INDISPONIVEL)
 //   sem-meteo  o ecrã Hoje sem meteorologia (meteorologia = null; «Tentar de novo» falha)
 //   sem-localizacao  o ecrã Hoje sem localização guardada (/today dá 422 SEM_LOCALIZACAO até se escolher uma)
@@ -15,7 +16,6 @@ import {
   CIDADES,
   METEOROLOGIA,
   PROXIMOS_EVENTOS,
-  SUGESTOES,
   conjuntosIniciais,
   contaInicial,
   miniatura,
@@ -83,8 +83,6 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
     registos: vazio ? [] : registosIniciais(),
     fotos: new Set(),
     proximoId: 1000,
-    indiceSugestao: 0,
-    sugestao: null,
   };
 
   /** Resposta com atraso e cópia (a página não consegue alterar o estado «do servidor» por engano). */
@@ -182,25 +180,6 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
     for (const idPeca of dados.pecas ?? []) encontrarPeca(idPeca);
   }
 
-  function novaSugestao() {
-    if (vazio || estado.pecas.length < 2) return null;
-    const base = SUGESTOES[estado.indiceSugestao % SUGESTOES.length];
-    estado.indiceSugestao += 1;
-    estado.sugestao = {
-      idSugestao: 88 + estado.indiceSugestao,
-      dataAlvo: new Date().toISOString().slice(0, 10),
-      descricao: base.descricao,
-      motivos: base.motivos,
-      estado: 'proposta',
-      idConjunto: base.idConjunto,
-      pecas: base.idsPecas
-        .map((id) => estado.pecas.find((p) => p.idPeca === id))
-        .filter(Boolean)
-        .map(({ idPeca, nome, miniaturaUrl }) => ({ idPeca, nome, miniaturaUrl })),
-    };
-    return estado.sugestao;
-  }
-
   return {
     conta: {
       obter: () =>
@@ -293,7 +272,6 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           estado.pecas = [];
           estado.conjuntos = [];
           estado.fotos.clear();
-          estado.sugestao = null;
           estado.preferencias = preferenciasIniciais();
           return null;
         }),
@@ -482,26 +460,9 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           }
           return {
           meteorologia: cenario === 'sem-meteo' ? null : METEOROLOGIA,
-          sugestao: estado.sugestao ?? novaSugestao(),
+          sugestao: null,
           proximosEventos: PROXIMOS_EVENTOS,
           };
-        }),
-      trocar: () =>
-        responder(() => {
-          if (estado.sugestao) estado.sugestao.estado = 'trocada';
-          const sugestao = novaSugestao();
-          if (!sugestao) throw new ErroApi(409, 'SEM_ALTERNATIVAS', 'Não há peças suficientes para outra sugestão');
-          return sugestao;
-        }),
-      aceitar: (idSugestao) =>
-        responder(() => {
-          if (!estado.sugestao || estado.sugestao.idSugestao !== Number(idSugestao)) throw naoEncontrado();
-          estado.sugestao.estado = 'aceite';
-          for (const { idPeca } of estado.sugestao.pecas) {
-            const peca = estado.pecas.find((p) => p.idPeca === idPeca);
-            if (peca) peca.usos += 1;
-          }
-          return { idRegistoUso: (estado.proximoId += 1) };
         }),
       tentarMeteorologia: () =>
         responder(() => {

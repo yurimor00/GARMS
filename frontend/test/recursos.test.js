@@ -35,8 +35,6 @@ const CASOS = [
   ['historico.estatisticas', [{ periodo: '90d' }], 'GET', '/wear-logs/stats', { query: { periodo: '90d' } }],
   ['historico.registar', [{ idConjunto: 9, dataUso: '2026-12-01' }], 'POST', '/wear-logs', { corpo: { idConjunto: 9, dataUso: '2026-12-01' } }],
   ['hoje.obter', [], 'GET', '/today'],
-  ['hoje.trocar', [], 'POST', '/today/shuffle'],
-  ['hoje.aceitar', [88], 'POST', '/suggestions/88/accept'],
   ['hoje.tentarMeteorologia', [], 'GET', '/weather'],
   ['meteorologia.procurarCidades', ['Ponta'], 'GET', '/locations', { query: { q: 'Ponta' } }],
 ];

@@ -38,13 +38,16 @@ describe('Inicio', () => {
     expect(auth0.estado.loginWithRedirect).toHaveBeenNthCalledWith(2, { appState: { returnTo: '/' } });
   });
 
-  it('«Criar conta» abre o Auth0 já no ecrã de registo (screen_hint=signup)', () => {
+  it('«Criar conta» abre o Auth0 no ecrã de registo, mesmo com sessão aberta no Auth0 (screen_hint=signup, prompt=login)', () => {
     abrir();
     const botoes = screen.getAllByRole('button', { name: 'Criar conta' });
     expect(botoes).toHaveLength(2); // o do topo (só desktop) e o do destaque
     botoes.forEach((b) => fireEvent.click(b));
     for (const chamada of auth0.estado.loginWithRedirect.mock.calls) {
-      expect(chamada[0]).toEqual({ appState: { returnTo: '/' }, authorizationParams: { screen_hint: 'signup' } });
+      expect(chamada[0]).toEqual({
+        appState: { returnTo: '/' },
+        authorizationParams: { screen_hint: 'signup', prompt: 'login' },
+      });
     }
   });
 

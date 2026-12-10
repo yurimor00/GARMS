@@ -1,0 +1,5 @@
+# Namespace próprio para o ELK: separado da app (namespace garms).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: logging

@@ -1,69 +1,79 @@
-# ELK: logs centralizados (SCRUM-129)
+# ELK: logs centralizados e métricas por serviço (SCRUM-129)
 
-Os serviços do GARMS escrevem logs estruturados em JSON (pino, `packages/common`), com nível, serviço e o
-`correlationId` de cada pedido. O ELK junta os logs de todos os pods num só sítio, com pesquisa e painéis.
-Decisão «Logs centralizados com ELK» (Obsidian).
+Decisão «Logs centralizados com ELK». Recolhe os logs de todos os serviços do namespace `garms` num só sítio, com pesquisa e painéis no Kibana.
 
 ```
-pods do namespace garms ──stdout──► ficheiros do nó ──► Filebeat (DaemonSet)
-                                                            │ beats :5044
-                                                            ▼
-                                     Logstash: lê o JSON, separa os campos, normaliza «erro»
-                                                            │
-                                                            ▼
-                     Elasticsearch: índice garms-logs-AAAA.MM.DD, apagado ao fim de 3 dias (ILM)
-                                                            │
-                                                            ▼
-                     Kibana: data view «GARMS logs», pesquisas e painel (kibana/garms.ndjson)
+pods do garms (stdout, JSON do pino)
+   → Filebeat (DaemonSet, lê /var/log/containers e junta os dados do pod)
+   → Logstash (lê o JSON, usa a hora do serviço, um índice por dia: garms-logs-AAAA.MM.DD)
+   → Elasticsearch (1 nó, retenção de 3 dias pelo ILM)
+   → Kibana (pesquisas guardadas e painel «GARMS · Serviços»)
 ```
+
+Fica separado do `deploy/` da app: a app não depende dele, e liga-se ou desliga-se sozinho. Os serviços não mudam e continuam a escrever no stdout (`packages/common`, pino).
+
+## Ficheiros
+
+| Ficheiro | O que faz |
+| --- | --- |
+| `namespace.yaml` | Namespace `logging` |
+| `elasticsearch.yaml` | StatefulSet de 1 nó, com heap de 512 MB e volume persistente |
+| `logstash.yaml` | Deployment do Logstash (porta 5044), com heap de 256 MB e `strategy: Recreate` |
+| `logstash/garms.conf` | Pipeline: lê o JSON, guarda `erro` e `causa` sempre como texto e tira os campos do Filebeat que não interessam |
+| `filebeat.yaml` | DaemonSet do Filebeat, com RBAC só de leitura (pods, namespaces, nós) |
+| `kibana.yaml` | Deployment do Kibana, com `strategy: Recreate` |
+| `elasticsearch/ilm-garms-logs.json` | Política ILM: apaga os índices com mais de 3 dias |
+| `elasticsearch/template-garms-logs.json` | Index template de `garms-logs-*` (tipos dos campos) |
+| `kibana/garms.ndjson` | Data view, pesquisas guardadas, visualizações e painel |
+| `configurar.yaml` | Job idempotente que carrega o ILM, o template e o `garms.ndjson` |
 
 ## Ligar
 
-O ELK fica separado da app (`deploy/`), num namespace próprio (`logging`):
+A Elastic Stack ocupa cerca de 1,8 GB. A VM do Docker tem 5 GB (`.wslconfig`, com `swap=4GB`). Antes de a ligar:
+- **Compose local:** parar (`docker compose --env-file .env -f deploy/docker-compose.yml stop`).
+- **Serviços replicados:** pôr a 1 réplica a eapi, a wardrobe-sapi, a wardrobe-papi e a weather-sapi.
 
 ```bash
+kubectl -n garms scale deploy/eapi deploy/wardrobe-sapi deploy/wardrobe-papi deploy/weather-sapi --replicas=1
 kubectl apply -k deploy/elk/
-kubectl -n logging get pods          # o primeiro arranque demora (imagens de ~1 GB e o Kibana a preparar-se)
+kubectl -n logging get pods -w        # o Elasticsearch demora 1 a 2 minutos
 kubectl -n logging port-forward svc/kibana 5601:5601
 ```
 
-Kibana em http://localhost:5601 → **Discover** → data view **GARMS logs**.
+Kibana em http://localhost:5601. Em **Analytics → Discover** ficam as pesquisas «GARMS · Erros e avisos» e «GARMS · Seguir um pedido (correlationId)». Em **Analytics → Dashboards** fica o painel «GARMS · Serviços».
 
-O Job `elk-configurar` cria a política ILM e o index template no Elasticsearch, e importa o data view, as
-pesquisas e o painel no Kibana. É idempotente. Para o voltar a correr (ex.: depois de mudar o painel):
+Para voltar a carregar o `garms.ndjson` ou o template depois de os mudar:
 
 ```bash
 kubectl -n logging delete job elk-configurar && kubectl apply -k deploy/elk/
 ```
 
-## O que se pode pesquisar
-
-Campos indexados (o resto fica no documento, mas não entra na pesquisa: ver `elasticsearch/template-garms-logs.json`):
-
-| Campo | Exemplo |
-| --- | --- |
-| `servico` | `eapi`, `account-papi`, `wardrobe-sapi` |
-| `level` | `info`, `warn`, `error` |
-| `msg` | `GET /api/v1/me 401` |
-| `correlationId` | o mesmo em todos os serviços por onde passou um pedido |
-| `req.method`, `req.path`, `res.statusCode`, `duracaoMs` | linhas de pedido HTTP |
-| `erro`, `causa`, `dependencia` | falhas (sempre em texto) |
-| `kubernetes.pod.name`, `kubernetes.container.name` | réplica que escreveu a linha |
-
-Exemplos (KQL): `level:error`, `servico:eapi and res.statusCode >= 500`, `correlationId:"…"`, `duracaoMs > 1000`.
-
-## Recursos e limites
-
-- **Memória:** Elasticsearch com heap de 512 MB (limite 1200 Mi), Logstash com 256 MB (limite 800 Mi), Kibana
-  com 512 MB (limite 900 Mi) e Filebeat com limite de 200 Mi. O Docker Desktop precisa de ~5 GB
-  (`C:\Users\<utilizador>\.wslconfig` com `memory=5GB`).
-- **Segurança:** desligada no Elasticsearch e no Kibana (sem utilizadores nem TLS). Não há Ingress: só se chega
-  ao Kibana por `port-forward`. É uma limitação declarada, aceitável num ambiente de desenvolvimento.
-- **Retenção:** 3 dias (política ILM `garms-logs`), num volume de 5 GB.
-- **Só a app:** o Filebeat lê só os pods do namespace `garms`. Os logs do próprio ELK não entram.
-
-## Desligar
+## Desligar (sem perder os dados)
 
 ```bash
-kubectl delete -k deploy/elk/        # apaga tudo, incluindo os logs guardados
+kubectl -n logging scale deploy/kibana deploy/logstash sts/elasticsearch --replicas=0
+# O Filebeat é um DaemonSet e não aceita scale: fica sem nó onde correr
+kubectl -n logging patch ds filebeat -p '{"spec":{"template":{"spec":{"nodeSelector":{"garms/elk":"ligado"}}}}}'
+kubectl -n garms scale deploy/eapi deploy/wardrobe-sapi deploy/wardrobe-papi deploy/weather-sapi --replicas=2
 ```
+
+Para voltar a ligar depois de desligar assim: `kubectl apply -k deploy/elk/` e tirar o `nodeSelector` do Filebeat:
+
+```bash
+kubectl -n logging patch ds filebeat --type json -p '[{"op":"remove","path":"/spec/template/spec/nodeSelector"}]'
+```
+
+O `apply` sozinho não o tira, porque o `nodeSelector` não vem do manifesto.
+
+## Métricas por serviço
+
+As métricas vêm dos logs de cada pedido HTTP, que o `pino-http` já escreve em todos os serviços (`servico`, `req.method`, `req.path`, `res.statusCode`, `duracaoMs`). Não há código novo nos serviços nem um Prometheus à parte. O painel «GARMS · Serviços» mostra, por serviço:
+- **Pedidos:** número de pedidos ao longo do tempo.
+- **Latência:** `duracaoMs` (média e percentil 95).
+- **Erros:** pedidos com `res.statusCode` 5xx e linhas com `level: error`.
+
+## Limitações
+
+- **Um nó só:** sem réplicas do Elasticsearch. Se o volume se perder, perdem-se os logs (são só de 3 dias).
+- **Memória:** com a Elastic Stack ligada, o cluster fica no limite. Para mostrar o load balancer com 2 réplicas da EAPI, é melhor desligá-la.
+- **Só o namespace `garms`:** os logs do Traefik e do próprio Kubernetes não são recolhidos.

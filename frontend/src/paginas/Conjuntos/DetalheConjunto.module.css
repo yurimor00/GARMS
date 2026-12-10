@@ -16,9 +16,11 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .botaoVoltar {
+  flex: 0 0 auto;
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 999px;
@@ -32,6 +34,7 @@
 .titulo {
   margin: 0;
   font-size: 1.35rem;
+  overflow-wrap: anywhere;
 }
 
 .submeta {
@@ -96,20 +99,25 @@
 }
 
 .semImagem {
-  font-size: 0.85rem;
-  color: #5b635e;
+  font-size: 2rem;
+  font-weight: 600;
+  color: #9aa39d;
 }
 
 .infoPeca {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
   font-size: 0.85rem;
 }
 
-.idPeca {
-  font-weight: 500;
+/* Nome numa só linha: o JS corta a partir de um limite e o CSS garante as reticências em ecrãs estreitos. */
+.nomePeca {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .avisoEliminada {
@@ -118,9 +126,14 @@
 }
 
 .ligacaoPeca {
+  align-self: flex-start;
   color: #2f5d50;
   font-weight: 500;
   text-decoration: none;
+}
+
+.ligacaoPeca:hover {
+  text-decoration: underline;
 }
 
 @media (max-width: 768px) {
@@ -132,5 +145,28 @@
 .topoDireita {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+/* Os botões não partem o texto em duas linhas. */
+.topoDireita > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .topo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .topoDireita {
+    gap: 0.5rem;
+  }
+
+  .topoDireita > a,
+  .topoDireita > button:not([aria-pressed]) {
+    padding: 0 1rem;
+  }
 }

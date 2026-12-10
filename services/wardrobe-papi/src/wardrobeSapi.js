@@ -247,9 +247,9 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
       throw respostaInesperada(SERVICO, 'DELETE /outfits/{idConjunto}', resposta);
     },
 
-    /** PUT /outfits/{idConjunto}/favourite → { conjuntoFavorito }, ou null se 404. */
+    /** PATCH /outfits/{idConjunto}/favourite → { conjuntoFavorito }, ou null se 404. */
     async marcarConjuntoFavorito(idUtilizador, idConjunto, conjuntoFavorito) {
-      const resposta = await cliente.pedido('PUT', `${caminhoConjunto(idConjunto)}/favourite`, {
+      const resposta = await cliente.pedido('PATCH', caminhoConjunto(idConjunto), {
         consulta: { idUtilizador },
         corpo: { conjuntoFavorito },
       });
@@ -257,7 +257,7 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
         return { conjuntoFavorito: resposta.corpo.conjuntoFavorito };
       }
       if (resposta.estado === 404) return null;
-      throw respostaInesperada(SERVICO, 'PUT /outfits/{idConjunto}/favourite', resposta);
+      throw respostaInesperada(SERVICO, 'PATCH /outfits/{idConjunto}', resposta);
     },
   };
 }

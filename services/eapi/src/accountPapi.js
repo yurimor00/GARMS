@@ -82,9 +82,19 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
     },
 
     /** PER-06: PUT /me/notifications → { notificacoesAtivas }, ou null. */
-    async alterarNotificacoes(idUtilizador, { notificacoesAtivas }) {
-      const corpo = await pedidoMe('PUT', '/me/notifications', idUtilizador, notificacoesValidas, { notificacoesAtivas });
-      return corpo && { notificacoesAtivas: corpo.notificacoesAtivas };
+    async alterarNotificacoes(idUtilizador, { notificacoesAtivas, lembretesEventosAtivos }) {
+      const corpo = await pedidoMe(
+        'PUT',
+        '/me/notifications',
+        idUtilizador,
+        notificacoesValidas,
+        { notificacoesAtivas, lembretesEventosAtivos }
+      );
+
+      return corpo && {
+        notificacoesAtivas: corpo.notificacoesAtivas,
+        lembretesEventosAtivos: corpo.lembretesEventosAtivos,
+      };
     },
 
     /** SUG-05: PUT /me/location só com os quatro campos → Localizacao (com as coordenadas), ou null. */
@@ -154,7 +164,9 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
 const ehObjeto = (valor) => typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 const contaValida = (corpo) => Number.isInteger(corpo?.idUtilizador);
 const preferenciasValidas = (corpo) => Array.isArray(corpo?.estilos);
-const notificacoesValidas = (corpo) => typeof corpo?.notificacoesAtivas === 'boolean';
+const notificacoesValidas = (corpo) =>
+  typeof corpo?.notificacoesAtivas === 'boolean' &&
+  typeof corpo?.lembretesEventosAtivos === 'boolean';
 const localizacaoValida = (corpo) => typeof corpo?.localizacaoAtiva === 'boolean';
 
 /** 422 no formato Erro, com campos, nenhum deles o X-User-Id. */

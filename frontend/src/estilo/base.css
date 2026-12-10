@@ -51,6 +51,30 @@ textarea {
   }
 }
 
+/* Menus de escolha e datas: sem o aspeto nativo do browser (no Safari ficavam cinzentos, mais altos e
+   com outros cantos). Assim ficam iguais às caixas de texto em todas as páginas e em todos os browsers. */
+select,
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Seta própria do menu. Com !important porque as páginas usam `background: …` nos seus campos, e esse
+   atalho apagaria a seta. */
+select {
+  padding-right: calc(var(--espaco-3) * 2 + 12px) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%235e6762' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right var(--espaco-3) center !important;
+  background-size: 12px 8px !important;
+}
+
+/* No Safari, o campo de data vazio fica mais baixo e o texto encostado em cima */
+input[type='date'] {
+  display: inline-flex;
+  align-items: center;
+}
+
 a {
   color: var(--cor-primaria);
 }

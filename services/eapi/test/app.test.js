@@ -87,6 +87,7 @@ describe('EAPI: config', () => {
       weatherSapiUrl: base.WEATHER_SAPI_URL,
       chaveInterna: 'chave',
       trustProxy: false,
+      limitePedidosPorMinuto: 300,
     });
   });
 

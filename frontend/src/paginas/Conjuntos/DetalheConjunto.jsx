@@ -7,6 +7,7 @@ import { usePedido } from '../../api/usePedido.js';
 import { ACarregar, Botao, EstadoErro } from '../../componentes';
 import { BotaoFavorito } from './BotaoFavorito.jsx';
 import estilos from './DetalheConjunto.module.css';
+import { rotuloEstilo } from './rotulosEstilo.js';
 
 // O conjunto (PecaNoConjunto) só traz idPeca, miniatura e se foi eliminada: os nomes vêm da lista de peças.
 const TAMANHO_PAGINA_PECAS = 100;
@@ -92,7 +93,7 @@ export function DetalheConjunto() {
             <h1 className={estilos.titulo}>{conjunto.nome}</h1>
             <p className={estilos.submeta}>
               {pecas.length} {pecas.length === 1 ? 'peça' : 'peças'}
-              {conjunto.codigoEstilo ? ` · ${conjunto.codigoEstilo}` : ''}
+              {conjunto.codigoEstilo ? ` · ${rotuloEstilo(conjunto.codigoEstilo)}` : ''}
               {usos !== null ? ` · ${usos} ${usos === 1 ? 'uso' : 'usos'}` : ''}
             </p>
           </div>
@@ -113,7 +114,9 @@ export function DetalheConjunto() {
               Eliminar
             </Botao>
           )}
-          <Botao para="/outfits/new">Novo conjunto</Botao>
+          <Botao para="/outfits/new" className={estilos.soDesktop}>
+            Novo conjunto
+          </Botao>
         </div>
       </header>
 

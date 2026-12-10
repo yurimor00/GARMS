@@ -15,14 +15,14 @@ const botas = peca(4, 'Calçado');
 const casaco = peca(5, 'Casacos');
 
 describe('espaços do conjunto (SCRUM-74)', () => {
-  it('o calçado só vai para Shoes (não para Bottom)', () => {
+  it('o calçado só vai para o espaço Calçado (não para Parte de baixo)', () => {
     expect(slotsCompativeis(botas)).toEqual(['shoes']);
     const { slots } = alternarPecaNosSlots({ ...SLOTS_INICIAIS }, botas, null);
     expect(slots.shoes).toBe(4);
     expect(slots.bottom).toBeNull();
   });
 
-  it('uma parte de cima pode ir para Top ou Outer', () => {
+  it('uma parte de cima pode ir para Parte de cima ou Casaco', () => {
     expect(slotsCompativeis(camisola)).toEqual(['top', 'outer']);
     let { slots } = alternarPecaNosSlots({ ...SLOTS_INICIAIS }, camisola, null);
     ({ slots } = alternarPecaNosSlots(slots, tshirt, null));
@@ -37,7 +37,7 @@ describe('espaços do conjunto (SCRUM-74)', () => {
   it('recusa uma peça num espaço incompatível', () => {
     const inicial = { ...SLOTS_INICIAIS };
     const { slots, erro } = alternarPecaNosSlots(inicial, calcas, 'shoes');
-    expect(erro).toMatch(/Shoes/);
+    expect(erro).toMatch(/Calçado/);
     expect(slots).toBe(inicial);
   });
 

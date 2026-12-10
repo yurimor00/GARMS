@@ -14,6 +14,7 @@ import {
 import { BotaoFavorito } from './BotaoFavorito.jsx';
 import { RegistarUso } from './RegistarUso.jsx';
 import estilos from './ListaConjuntos.module.css';
+import { rotuloEstilo } from './rotulosEstilo.js';
 
 const TAMANHO_PAGINA = 24;
 
@@ -151,7 +152,7 @@ export function ListaConjuntos() {
                       </div>
                       <p className={estilos.detalhe}>
                         {totalPecas} {totalPecas === 1 ? 'peça' : 'peças'}
-                        {conjunto.codigoEstilo ? ` · ${conjunto.codigoEstilo}` : ''}
+                        {conjunto.codigoEstilo ? ` · ${rotuloEstilo(conjunto.codigoEstilo)}` : ''}
                       </p>
                       <RegistarUso conjunto={conjunto} />
                     </div>

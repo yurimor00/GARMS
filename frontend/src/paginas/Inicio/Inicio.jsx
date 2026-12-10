@@ -38,8 +38,12 @@ const VOLTAR_A_INICIO = { appState: { returnTo: '/' } };
 
 export function Inicio() {
   const { loginWithRedirect } = useAuth0();
+  // «Entrar» aproveita a sessão que já exista no Auth0 (SSO): se houver, entra logo nessa conta.
   const entrar = () => loginWithRedirect(VOLTAR_A_INICIO);
-  const criarConta = () => loginWithRedirect({ ...VOLTAR_A_INICIO, authorizationParams: { screen_hint: 'signup' } });
+  // «Criar conta» leva prompt=login: sem isto, uma sessão ainda aberta no Auth0 (cookie de login.garms.pt)
+  // fazia o Auth0 devolver logo essa conta, sem mostrar o registo. O screen_hint só escolhe a página a mostrar.
+  const criarConta = () =>
+    loginWithRedirect({ ...VOLTAR_A_INICIO, authorizationParams: { screen_hint: 'signup', prompt: 'login' } });
 
   return (
     <div className={estilos.pagina}>

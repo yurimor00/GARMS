@@ -1,14 +1,15 @@
-# ELK: logs centralizados e métricas por serviço (SCRUM-129)
+# Elastic Stack: logs centralizados e métricas por serviço (SCRUM-129)
 
 Decisão «Logs centralizados com ELK». Recolhe os logs de todos os serviços do namespace `garms` num só sítio, com pesquisa e painéis no Kibana.
 
 ```
 pods do garms (stdout, JSON do pino)
-   → Filebeat (DaemonSet, lê /var/log/containers e junta os dados do pod)
-   → Logstash (lê o JSON, usa a hora do serviço, um índice por dia: garms-logs-AAAA.MM.DD)
-   → Elasticsearch (1 nó, retenção de 3 dias pelo ILM)
+   → Filebeat (DaemonSet: lê /var/log/containers, junta os dados do pod, lê o JSON e usa a hora do serviço)
+   → Elasticsearch (1 nó, um índice por dia garms-logs-AAAA.MM.DD, retenção de 3 dias pelo ILM)
    → Kibana (pesquisas guardadas e painel «GARMS · Serviços»)
 ```
+
+**Sem Logstash (10/12/2026):** com a Elastic Stack completa (com o Logstash), a VM do Docker (5 GB, 12 CPUs) chegava a uma carga de 116. A API do Kubernetes e o RabbitMQ caíam. O que o pipeline do Logstash fazia (ler o JSON, usar o campo `time` como hora do evento, guardar `erro` e `causa` em texto, tirar campos inúteis) passou para os processadores do Filebeat. Poupa ~650 MB e uma JVM inteira.
 
 Fica separado do `deploy/` da app: a app não depende dele, e liga-se ou desliga-se sozinho. Os serviços não mudam e continuam a escrever no stdout (`packages/common`, pino).
 
@@ -18,9 +19,7 @@ Fica separado do `deploy/` da app: a app não depende dele, e liga-se ou desliga
 | --- | --- |
 | `namespace.yaml` | Namespace `logging` |
 | `elasticsearch.yaml` | StatefulSet de 1 nó, com heap de 512 MB e volume persistente |
-| `logstash.yaml` | Deployment do Logstash (porta 5044), com heap de 256 MB e `strategy: Recreate` |
-| `logstash/garms.conf` | Pipeline: lê o JSON, guarda `erro` e `causa` sempre como texto e tira os campos do Filebeat que não interessam |
-| `filebeat.yaml` | DaemonSet do Filebeat, com RBAC só de leitura (pods, namespaces, nós) |
+| `filebeat.yaml` | DaemonSet do Filebeat, com RBAC só de leitura (pods, namespaces, nós). Os processadores leem o JSON do pino, usam o campo `time` como hora do evento, guardam `erro` e `causa` em texto e enviam para o Elasticsearch |
 | `kibana.yaml` | Deployment do Kibana, com `strategy: Recreate` |
 | `elasticsearch/ilm-garms-logs.json` | Política ILM: apaga os índices com mais de 3 dias |
 | `elasticsearch/template-garms-logs.json` | Index template de `garms-logs-*` (tipos dos campos) |
@@ -29,7 +28,7 @@ Fica separado do `deploy/` da app: a app não depende dele, e liga-se ou desliga
 
 ## Ligar
 
-A Elastic Stack ocupa cerca de 1,8 GB. A VM do Docker tem 5 GB (`.wslconfig`, com `swap=4GB`). Antes de a ligar:
+A Elastic Stack ocupa cerca de 1,5 GB (Elasticsearch ~1 GB, Kibana ~0,5 GB, Filebeat). A VM do Docker tem 5 GB (`.wslconfig`, com `swap=4GB`). Antes de a ligar:
 - **Compose local:** parar (`docker compose --env-file .env -f deploy/docker-compose.yml stop`).
 - **Serviços replicados:** pôr a 1 réplica a eapi, a wardrobe-sapi, a wardrobe-papi e a weather-sapi.
 
@@ -51,7 +50,7 @@ kubectl -n logging delete job elk-configurar && kubectl apply -k deploy/elk/
 ## Desligar (sem perder os dados)
 
 ```bash
-kubectl -n logging scale deploy/kibana deploy/logstash sts/elasticsearch --replicas=0
+kubectl -n logging scale deploy/kibana sts/elasticsearch --replicas=0
 # O Filebeat é um DaemonSet e não aceita scale: fica sem nó onde correr
 kubectl -n logging patch ds filebeat -p '{"spec":{"template":{"spec":{"nodeSelector":{"garms/elk":"ligado"}}}}}'
 kubectl -n garms scale deploy/eapi deploy/wardrobe-sapi deploy/wardrobe-papi deploy/weather-sapi --replicas=2

@@ -1,5 +1,5 @@
 # ELK do GARMS: logs centralizados de todos os serviços (SCRUM-129, decisão «Logs centralizados com ELK»).
-#   Filebeat (DaemonSet) → Logstash → Elasticsearch → Kibana, no namespace logging.
+#   Filebeat (DaemonSet) → Elasticsearch → Kibana, no namespace logging (sem Logstash: ver README.md).
 # Fica separado do deploy/ da app: a app não depende dele, e pode ser ligado ou desligado sozinho.
 #   kubectl apply -k deploy/elk/
 #   kubectl -n logging port-forward svc/kibana 5601:5601   # Kibana em http://localhost:5601
@@ -18,15 +18,11 @@ labels:
 resources:
   - namespace.yaml
   - elasticsearch.yaml
-  - logstash.yaml
   - kibana.yaml
   - filebeat.yaml
   - configurar.yaml
 
 configMapGenerator:
-  - name: logstash-pipeline
-    files:
-      - logstash/garms.conf
   - name: elk-configuracao
     files:
       - elasticsearch/ilm-garms-logs.json

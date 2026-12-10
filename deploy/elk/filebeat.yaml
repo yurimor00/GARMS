@@ -1,6 +1,6 @@
 # Filebeat: um por nó (DaemonSet). Lê os ficheiros de log dos containers do namespace garms, junta os dados
-# do pod (nome, container, namespace) e envia para o Logstash. Os serviços não mudam: continuam a escrever no
-# stdout, como já faziam.
+# do pod (nome, container, namespace), lê o JSON do pino e envia direto para o Elasticsearch. Os serviços não
+# mudam: continuam a escrever no stdout, como já faziam.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -58,8 +58,53 @@ data:
               fields: ["kubernetes.labels", "kubernetes.annotations", "kubernetes.node", "kubernetes.replicaset", "kubernetes.namespace_uid", "kubernetes.namespace_labels", "kubernetes.pod.uid", "kubernetes.pod.ip", "container.id", "container.image", "container.runtime"]
               ignore_missing: true
 
-    output.logstash:
-      hosts: ["logstash:5044"]
+    # Sem Logstash (10/12/2026, decisão «Logs centralizados com ELK»): o que o pipeline fazia passa para aqui.
+    # Os serviços escrevem uma linha JSON por evento (packages/common, pino):
+    #   {"level":"warn","time":"2026-12-10T01:41:11.776Z","servico":"eapi","correlationId":"…",
+    #    "req":{"method":"GET","path":"/api/v1/me"},"res":{"statusCode":401},"duracaoMs":169,"msg":"…"}
+    processors:
+      # 1. Os campos do JSON ficam na raiz do evento; uma linha que não é JSON fica com o texto em «message»
+      - decode_json_fields:
+          fields: ["message"]
+          target: ""
+          overwrite_keys: true
+          add_error_key: false
+      # 2. A hora do evento é a do serviço (campo «time» do pino), não a de leitura
+      - timestamp:
+          field: time
+          layouts: ["2006-01-02T15:04:05.000Z", "2006-01-02T15:04:05Z07:00"]
+          ignore_missing: true
+          ignore_failure: true
+      - script:
+          lang: javascript
+          source: >
+            function process(event) {
+              var msg = event.Get("msg");
+              var bruto = event.Get("message");
+              // Linha que não era JSON (ex.: arranque do Node): o texto vai para «msg»
+              if (msg === null && bruto !== null) { event.Put("msg", bruto); }
+              // «erro» e «causa» às vezes são texto e às vezes objetos: ficam sempre em texto (um só tipo no índice)
+              ["erro", "causa"].forEach(function (campo) {
+                var valor = event.Get(campo);
+                if (valor !== null && typeof valor === "object") { event.Put(campo, JSON.stringify(valor)); }
+              });
+              // Sem «servico» (linha que não é do pino): usa o nome do container
+              if (event.Get("servico") === null) {
+                var container = event.Get("kubernetes.container.name");
+                if (container !== null) { event.Put("servico", container); }
+              }
+            }
+      # 3. Campos que não interessam no Kibana (ocupam espaço e confundem a pesquisa)
+      - drop_fields:
+          fields: ["message", "time", "agent", "ecs", "input", "host", "event", "log.offset", "log.file"]
+          ignore_missing: true
+
+    # Um índice por dia (garms-logs-AAAA.MM.DD). O template e a retenção de 3 dias (ILM) vêm do configurar.yaml.
+    output.elasticsearch:
+      hosts: ["http://elasticsearch.logging.svc:9200"]
+      index: "garms-logs-%{+yyyy.MM.dd}"
+    setup.template.enabled: false
+    setup.ilm.enabled: false
 
     logging.level: warning
     monitoring.enabled: false
@@ -93,7 +138,7 @@ spec:
               cpu: 25m
               memory: 64Mi
             limits:
-              memory: 200Mi
+              memory: 300Mi # sem Logstash, é o Filebeat que lê o JSON e envia para o Elasticsearch
           securityContext:
             runAsUser: 0 # os ficheiros de log do nó só são legíveis pelo root
             allowPrivilegeEscalation: false

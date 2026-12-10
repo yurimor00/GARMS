@@ -55,6 +55,9 @@ export function lerConfig(env = process.env) {
     // Atrás do Traefik (e do Cloudflare) o IP do cliente vem em X-Forwarded-For.
     // Só confiar nesse cabeçalho quando há mesmo um proxy à frente (no cluster), senão pode ser falsificado.
     trustProxy: env.TRUST_PROXY ? inteiro(env.TRUST_PROXY, 0, 'TRUST_PROXY', 0, 10) : false,
+    // Rate limiting (#71): pedidos por minuto e por utilizador. Uma abertura de ecrã faz 3 a 6 pedidos,
+    // por isso 300 (5 por segundo seguidos) fica muito acima do uso normal.
+    limitePedidosPorMinuto: inteiro(env.RATE_LIMIT_PER_MINUTE, 300, 'RATE_LIMIT_PER_MINUTE', 1, 100_000),
   };
 }
 

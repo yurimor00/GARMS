@@ -8,6 +8,7 @@ import { criarApp, SERVICO } from './app.js';
 import { lerConfig } from './config.js';
 import { criarTratamentoEventos, FILA_EVENTOS } from './eventos.js';
 import { criarServicoAlertas } from './alertas.js';
+import { criarCobertura } from './cobertura.js';
 import { criarServicoMeteorologia } from './meteorologia.js';
 import { criarClienteOpenMeteo } from './openMeteo.js';
 
@@ -46,8 +47,13 @@ if (config.locaisTomorrow.size === 0) {
   logger.warn('TOMORROW_LOCAIS em falta: os alertas meteorológicos vão ser todos ignorados');
 }
 const alertas = criarServicoAlertas({ locais: config.locaisTomorrow, redis, eventos: rabbit, logger });
+// Decisão «Só cidades com alertas»: sem nomes no TOMORROW_LOCAIS não há cidades para escolher (422 no PUT /me/location)
+const cobertura = criarCobertura(config.entradasTomorrow);
+if (cobertura.cidades.length === 0) {
+  logger.warn('TOMORROW_LOCAIS sem cidades com nome: não há localizações para escolher (formato id=lat,lon|Cidade|País)');
+}
 
-const app = criarApp({ logger, versao, chaveInterna: config.chaveInterna, meteorologia, alertas });
+const app = criarApp({ logger, versao, chaveInterna: config.chaveInterna, meteorologia, alertas, cobertura });
 const servidor = app.listen(config.porta, () => {
   logger.info({ porta: config.porta, versao }, 'Weather SAPI a escutar');
 });

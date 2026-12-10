@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Wardrobe SAPI (System API)
-  version: 1.0.2
+  version: 1.0.6
   description: |-
     System API de tudo o que é roupa, em `dw_principal`: Categoria, EtiquetaMeteorologica, Peca, PecaEtiquetaMeteorologica, Conjunto, ConjuntoPeca, RegistoUso, RegistoUsoPeca e Evento. É também a única com acesso ao bucket de fotos.
 
@@ -561,21 +561,21 @@ paths:
     get:
       operationId: listWearLogs
       summary: Listar registos de uso
-      description: '**Usado por:** Planner PAPI (HIS-02), Recommendation Service (SUG-01: evitar repetidos).'
+      description: '**Usado por:** Wardrobe PAPI (HIS-02, SCRUM-34), Recommendation Service (SUG-01: evitar repetidos). Registos entre from e to (inclusive), do mais recente para o mais antigo.'
       tags:
       - Histórico
       parameters:
       - $ref: '#/components/parameters/IdUtilizador'
       - name: from
         in: query
-        required: false
+        required: true
         schema:
           type: string
           format: date
           example: '2026-11-16'
       - name: to
         in: query
-        required: false
+        required: true
         schema:
           type: string
           format: date
@@ -594,7 +594,7 @@ paths:
     post:
       operationId: createWearLog
       summary: Gravar registo de uso
-      description: '**Usado por:** Planner PAPI (HIS-01, SUG-08). RegistoUso + RegistoUsoPeca.'
+      description: '**Usado por:** Wardrobe PAPI (HIS-01, SCRUM-33). RegistoUso + RegistoUsoPeca. Copia o nome e as peças (não eliminadas) do conjunto na mesma transação; 404 se o conjunto não existir ou for de outro utilizador.'
       tags:
       - Histórico
       requestBody:
@@ -642,7 +642,7 @@ paths:
     get:
       operationId: getWearAggregates
       summary: Peças mais e menos usadas
-      description: '**Usado por:** Planner PAPI (HIS-03, WDB-03). Conta em RegistoUsoPeca.'
+            description: '**Usado por:** Wardrobe PAPI (HIS-03, SCRUM-35). Conta em RegistoUsoPeca os usos das peças não eliminadas do utilizador desde from (sem from, todos). Até 5 peças em cada lista; maisUsadas só com vezes >= 1; menosUsadas com as restantes, incluindo vezes = 0. idPeca (WDB-03) ainda não está implementado.'
       tags:
       - Histórico
       parameters:
@@ -670,6 +670,8 @@ paths:
                 $ref: '#/components/schemas/AgregadoUso'
         '401':
           $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
   /calendar-events:
     get:
       operationId: listCalendarEvents
@@ -763,6 +765,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Evento'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'        
+        
         '401':
           $ref: '#/components/responses/ChaveInterna'
         '404':
@@ -1033,56 +1038,43 @@ components:
             example: true
     RegistoUsoCriarRegisto:
       type: object
+      description: 'O nome do conjunto e as peças não vêm no pedido; a SAPI copia-os do conjunto (idConjunto).'
       properties:
         idUtilizador:
           type: integer
           minimum: 1
           example: 7
         idConjunto:
-          type:
-          - integer
-          - 'null'
+          type: integer
           minimum: 1
           example: 9
         dataUso:
           type: string
           format: date
           example: '2026-11-19'
-        nomeConjunto:
-          type: string
-          example: Ida à faculdade
-          maxLength: 45
         origem:
           type: string
           enum:
           - sugestao
           - manual
           - evento
+          default: manual
           example: manual
         condicaoMeteo:
           type:
           - string
           - 'null'
+          maxLength: 45
           example: chuva
         temperatura:
           type:
           - number
           - 'null'
           example: 17.5
-        pecas:
-          type: array
-          items:
-            type: integer
-            minimum: 1
-            example: 42
-          minItems: 1
-          uniqueItems: true
       required:
       - idUtilizador
+      - idConjunto
       - dataUso
-      - nomeConjunto
-      - origem
-      - pecas
     EventoCriarRegisto:
       allOf:
       - $ref: '#/components/schemas/EventoCriar'

@@ -1,12 +1,3 @@
-// Acesso aos conjuntos (Conjunto, ConjuntoPeca, em dw_principal). É o único sítio da Wardrobe SAPI
-// que escreve SQL dos conjuntos: as rotas validam o pedido e chamam estas funções.
-//
-// - Sempre pool.execute com `?` (prepared statements).
-// - Colunas explícitas, sem SELECT *.
-// - Posse (NFR-05): todas as consultas levam `idUtilizador = ?`. O conjunto de outra pessoa não
-//   aparece (404).
-// - Peças associadas (ConjuntoPeca): na leitura devolve também peças eliminadas (eliminadaData != NULL)
-//   com `eliminada: true` e a miniatura (SCRUM-121).
 import { validacao } from '@garms/common';
 
 const MYSQL_REFERENCIA_INEXISTENTE = 1452;
@@ -21,7 +12,6 @@ const COLUNAS_CONJUNTO =
 const COLUNAS_PECA_CONJUNTO =
   'cp.idConjunto, p.idPeca, p.foto, p.estadoFoto, p.eliminadaData';
 
-/** Corre uma instrução; se a chave estrangeira a recusar, lança 422 no campo indicado. */
 async function executarComReferencia(ligacao, sql, params, campoSeFalhar) {
   try {
     return await ligacao.execute(sql, params);
@@ -31,7 +21,6 @@ async function executarComReferencia(ligacao, sql, params, campoSeFalhar) {
   }
 }
 
-/** Grava as peças do conjunto (um só INSERT). Peça inexistente → 422. */
 async function gravarPecasConjunto(ligacao, idConjunto, pecas) {
   if (!pecas.length) return;
   await executarComReferencia(
@@ -43,7 +32,6 @@ async function gravarPecasConjunto(ligacao, idConjunto, pecas) {
   );
 }
 
-/** Carrega as peças de um ou mais conjuntos, agrupadas por idConjunto. */
 async function carregarPecasPorConjunto(executor, idsConjuntos) {
   const mapa = new Map(idsConjuntos.map((id) => [id, []]));
   if (!idsConjuntos.length) return mapa;
@@ -88,6 +76,43 @@ export function criarRepositorioConjuntos(pool) {
      * OTF-01: lista paginada dos conjuntos do utilizador, mais recentes primeiro (idConjunto DESC).
      * @returns {Promise<{ itens: object[], total: number }>}
      */
+    async listar({ idUtilizador, codigoEstilo, conjuntoFavorito, page = 1, size = 15 }) {
+      const condicoes = ['c.idUtilizador = ?'];
+      const params = [idUtilizador];
+
+      if (codigoEstilo !== undefined) {
+        condicoes.push('c.codigoEstilo = ?');
+        params.push(codigoEstilo);
+      }
+      if (conjuntoFavorito !== undefined) {
+        condicoes.push('c.conjuntoFavorito = ?');
+        params.push(conjuntoFavorito ? 1 : 0);
+      }
+
+      const where = `WHERE ${condicoes.join(' AND ')}`;
+      const [[contagem]] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM Conjunto c ${where}`,
+        params,
+      );
+      const total = Number(contagem.total);
+
+      const limite = Math.max(1, Number(size));
+      const deslocamento = Math.max(0, (Number(page) - 1) * limite);
+
+      // LIMIT/OFFSET como parâmetros em texto: com prepared statements, o MySQL 8
+      // recusa números do mysql2 nestes dois lugares (ER_WRONG_ARGUMENTS).
+      const [linhas] = await pool.execute(
+        `SELECT ${COLUNAS_CONJUNTO} FROM Conjunto c ${where} ORDER BY c.idConjunto DESC LIMIT ? OFFSET ?`,
+        [...params, String(limite), String(deslocamento)],
+      );
+
+      const ids = linhas.map((l) => l.idConjunto);
+      const pecasPorConjunto = await carregarPecasPorConjunto(pool, ids);
+      const itens = linhas.map((linha) => lerConjunto(linha, pecasPorConjunto.get(linha.idConjunto) ?? []));
+
+      return { itens, total };
+    },
+
     /**
      * OTF-02: detalhe de um conjunto do utilizador (inclui peças eliminadas).
      * @returns {Promise<object | null>} null se não existir ou for de outra pessoa (→ 404)
@@ -131,7 +156,7 @@ export function criarRepositorioConjuntos(pool) {
     },
 
     /**
-     * OTF-04: altera campos do conjunto e, se `pecas` vier, substitui ConjuntoPeca.
+     * OTF-04 / OTF-06: altera campos do conjunto e, se `pecas` vier, substitui ConjuntoPeca.
      * @returns {Promise<object | null>} null se não existir ou for de outra pessoa (→ 404)
      */
     async alterar(idUtilizador, idConjunto, alteracoes) {
@@ -159,6 +184,10 @@ export function criarRepositorioConjuntos(pool) {
           sets.push('codigoEstilo = ?');
           params.push(alteracoes.codigoEstilo);
         }
+        if (alteracoes.conjuntoFavorito !== undefined) {
+          sets.push('conjuntoFavorito = ?');
+          params.push(alteracoes.conjuntoFavorito ? 1 : 0);
+        }
 
         if (sets.length) {
           await ligacao.execute(
@@ -182,7 +211,6 @@ export function criarRepositorioConjuntos(pool) {
 
       return repositorio.obter(idUtilizador, idConjunto);
     },
-    
 
     /**
      * OTF-05: elimina um conjunto do utilizador (RegistoUso/Evento ficam com idConjunto = NULL).

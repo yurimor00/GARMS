@@ -51,6 +51,12 @@ export function criarApiReal(pedir) {
         pedir('PUT', `/outfits/${idConjunto}/favourite`, { corpo: { conjuntoFavorito } }), // OTF-06
     },
 
+    historico: {
+      listar: (periodo = {}) => pedir('GET', '/wear-logs', { query: periodo }), // HIS-02: { from, to } → RegistoUso[]
+      registar: (registo) => pedir('POST', '/wear-logs', { corpo: registo }), // HIS-01 → RegistoCriado { idRegistoUso }
+      estatisticas: (periodo = {}) => pedir('GET', '/wear-logs/stats', { query: periodo }), // HIS-03: { periodo } → Estatisticas    
+    },
+
     hoje: {
       obter: () => pedir('GET', '/today'), // SUG-01 → Hoje { meteorologia | null, sugestao | null, proximosEventos }
       trocar: () => pedir('POST', '/today/shuffle'), // SUG-02 («Trocar»)

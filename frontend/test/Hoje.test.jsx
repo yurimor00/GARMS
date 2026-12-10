@@ -86,13 +86,34 @@ describe('Ecrã Hoje (SCRUM-115)', () => {
     const guardar = vi.spyOn(api.conta, 'guardarLocalizacao');
     await abrir(api);
     fireEvent.click(await screen.findByRole('button', { name: 'Escolher cidade' }));
-    fireEvent.change(screen.getByLabelText('Cidade'), { target: { value: 'Lis' } });
+    fireEvent.change(screen.getByLabelText('Cidade'), { target: { value: 'Ponta' } });
     fireEvent.click(screen.getByRole('button', { name: 'Procurar' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Lisboa, Portugal' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ponta Delgada, Portugal' }));
     await waitFor(() =>
-      expect(guardar).toHaveBeenCalledWith({ localizacaoAtiva: false, cidade: 'Lisboa', latitude: 38.72, longitude: -9.14 }),
+      expect(guardar).toHaveBeenCalledWith({ localizacaoAtiva: false, cidade: 'Ponta Delgada', latitude: 37.74, longitude: -25.67 }),
     );
     expect(await screen.findByRole('region', { name: 'Tempo de hoje' })).toBeTruthy();
+  });
+
+  it('só cidades com alertas (SCRUM-103): uma cidade sem alertas não aparece na pesquisa', async () => {
+    await abrir(novaApi({ cenario: 'sem-localizacao' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Escolher cidade' }));
+    expect(screen.getByText(/Só aparecem as cidades com alertas meteorológicos/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Cidade'), { target: { value: 'Lisboa' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Procurar' }));
+    expect(await screen.findByText('Ainda não há alertas meteorológicos para essa cidade.')).toBeTruthy();
+  });
+
+  it('só cidades com alertas (SCRUM-103): GPS longe de todas passa para «Escolher cidade»', async () => {
+    globalThis.navigator.geolocation = {
+      getCurrentPosition: (sucesso) => sucesso({ coords: { latitude: 38.72, longitude: -9.14 } }),
+    };
+    await abrir(novaApi({ cenario: 'sem-localizacao' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Permitir localização' }));
+    expect(
+      await screen.findByText('Ainda não há alertas meteorológicos na tua zona. Escolhe uma das cidades disponíveis.'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Cidade')).toBeTruthy();
   });
 
   it('SUG-05: «Permitir localização» grava as coordenadas do GPS arredondadas a 2 casas (NFR-05)', async () => {

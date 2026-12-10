@@ -1,14 +1,15 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Weather SAPI (System API)
-  version: 2.0.1
+  version: 2.0.3
   description: |-
     System API da meteorologia: previsão e pesquisa de cidades (Open-Meteo) e alertas (webhook do fornecedor de alertas).
 
     - **Consumidores:** EAPI (leitura direta e webhook), Recommendation Service, Planner PAPI; CronJob do Kubernetes (atualização periódica).
     - **Publica:** `weather.updated` (atualização de 30 em 30 min, só se a previsão mudou) e `weather.alert`.
     - **Consome:** `user.location.updated` (passa a seguir esse local). Os locais do fornecedor de alertas são fixos, por configuração (`TOMORROW_LOCAIS`): o plano gratuito do Tomorrow.io só tem um local.
-    - **Sem tabelas:** a cache da previsão (TTL 30 min, chave = latitude e longitude arredondadas a 2 casas), os locais seguidos e os alertIds já vistos (TTL 24 h) ficam no **Redis**, partilhados por todas as réplicas. São dados temporários e recuperáveis das fontes externas.
+    - **Só cidades com alertas:** os locais do `TOMORROW_LOCAIS` (com nome e país) são as únicas cidades que se podem escolher como localização. O `GET /geocoding` procura só nelas e o `GET /locations/nearest` dá a mais próxima à Account PAPI (SUG-05).
+    - **Sem tabelas:** a cache da previsão (TTL 30 min, chave = latitude e longitude arredondadas a 2 casas), os locais seguidos, os alertIds já vistos (TTL 24 h) e os alertas ativos de cada local (até ao fim do alerta) ficam no **Redis**, partilhados por todas as réplicas. São dados temporários e recuperáveis das fontes externas.
 
     IDs inteiros e nomes de campos iguais às colunas da base de dados. Erros no formato `Erro`. Todos os pedidos levam `X-Internal-Api-Key`.
 servers:
@@ -87,8 +88,11 @@ paths:
   /geocoding:
     get:
       operationId: searchLocations
-      summary: Procurar cidades
-      description: '**Usado por:** EAPI em leitura direta (SUG-04). Usa o geocoding do Open-Meteo.'
+      summary: Procurar cidades com alertas
+      description: |-
+        **Usado por:** EAPI em leitura direta (SUG-04).
+
+        Procura só nas cidades com alertas (`TOMORROW_LOCAIS`), pelo nome, sem distinguir maiúsculas nem acentos. Não chama o Open-Meteo. Uma cidade sem alertas dá uma lista vazia.
       tags:
       - Previsão
       parameters:
@@ -119,15 +123,63 @@ paths:
               example:
                 codigo: PESQUISA_CURTA
                 mensagem: Pesquisa com menos de 2 letras
-        '503':
-          description: Open-Meteo indisponível
+  /locations/nearest:
+    get:
+      operationId: nearestCoveredLocation
+      summary: Cidade com alertas mais próxima
+      description: |-
+        **Usado por:** Account PAPI (SUG-05), antes de gravar a localização.
+
+        Devolve a cidade com alertas (`TOMORROW_LOCAIS`) mais próxima das coordenadas, até **30 km**, com as coordenadas do local do alerta. A Account PAPI grava essa cidade, para o `locationKey` do `weather.alert` bater sempre certo.
+      tags:
+      - Previsão
+      parameters:
+      - name: latitude
+        in: query
+        required: true
+        schema:
+          type: number
+          minimum: -90
+          maximum: 90
+          example: 37.75
+      - name: longitude
+        in: query
+        required: true
+        schema:
+          type: number
+          minimum: -180
+          maximum: 180
+          example: -25.66
+      responses:
+        '200':
+          description: Cidade com alertas a 30 km ou menos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cidade'
+        '401':
+          $ref: '#/components/responses/ChaveInterna'
+        '404':
+          description: Nenhuma cidade com alertas a 30 km ou menos
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
               example:
-                codigo: METEO_INDISPONIVEL
-                mensagem: Open-Meteo indisponível
+                codigo: NAO_ENCONTRADO
+                mensagem: Não há alertas meteorológicos a menos de 30 km.
+        '422':
+          description: Coordenadas em falta ou fora do intervalo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: VALIDACAO
+                mensagem: Há campos inválidos.
+                campos:
+                - campo: latitude
+                  erro: obrigatória
   /alerts:
     post:
       operationId: ingestWeatherAlert
@@ -136,6 +188,8 @@ paths:
         **Usado por:** EAPI (SUG-07), depois de validar a assinatura. Recebe o corpo do Tomorrow.io em bruto e traduz-o: o id do local passa a `locationKey` (`TOMORROW_LOCAIS`), e `alertId` = `alert.id` (igual em todas as fases do mesmo alerta).
 
         Ignora mensagens repetidas: a chave `alert.id` + início (ou fim) + fase + local fica no Redis 24 h, partilhada pelas réplicas. Se o Redis falhar, publica na mesma. Um alerta de um local que não está em `TOMORROW_LOCAIS` é ignorado (202 `local_desconhecido`).
+
+        Guarda o alerta como ativo nesse local até à hora do `fim` (sem `fim`, 24 h), para o `GET /alerts/active`; o END apaga-o. Se o Redis falhar, publica na mesma.
 
         **Publica:** `weather.alert` (um por local conhecido, só se for novo), com `idUtilizador: null` e `data: { alertId, locationKey, fase (PRIOR | START | END | PUBLISH), titulo, descricao, inicio, fim }` (`descricao`, `inicio` e `fim` podem ser `null`).
       tags:
@@ -166,6 +220,55 @@ paths:
               example:
                 codigo: SERVICO_INDISPONIVEL
                 mensagem: Não foi possível publicar o alerta.
+  /alerts/active:
+    get:
+      operationId: listActiveWeatherAlerts
+      summary: Alertas ativos num local
+      description: |-
+        **Usado por:** EAPI (SUG-06), quando alguém se liga ao `/ws` com notificações ativas e localização: envia-lhe um `weather:alert` por cada alerta ativo, para quem abre a app durante um alerta o ver.
+
+        Devolve os alertas guardados para o local (latitude e longitude arredondadas a 2 casas, como o `locationKey`). Cada alerta fica guardado no Redis até à hora do `fim` (sem `fim`, 24 h) e o END apaga-o. Lista vazia se não houver nenhum.
+      tags:
+      - Alertas
+      parameters:
+      - name: latitude
+        in: query
+        required: true
+        schema:
+          type: number
+          minimum: -90
+          maximum: 90
+          example: 37.74
+      - name: longitude
+        in: query
+        required: true
+        schema:
+          type: number
+          minimum: -180
+          maximum: 180
+          example: -25.67
+      responses:
+        '200':
+          description: Alertas ativos no local, pelo início do alerta (sem início, no fim)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AlertaAtivo'
+        '401':
+          $ref: '#/components/responses/ChaveInterna'
+        '422':
+          $ref: '#/components/responses/Validacao'
+        '503':
+          description: Redis indisponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                codigo: SERVICO_INDISPONIVEL
+                mensagem: Não foi possível ler os alertas ativos.
   /jobs/refresh-forecasts:
     post:
       operationId: refreshForecasts
@@ -366,6 +469,44 @@ components:
       required:
       - alertId
       - estado
+    AlertaAtivo:
+      type: object
+      description: Os campos do `weather:alert` que a app recebe (sem o `locationKey`).
+      properties:
+        alertId:
+          type: string
+          example: tmrw-alert-98765
+        fase:
+          type: string
+          enum:
+          - PRIOR
+          - START
+          - PUBLISH
+          example: START
+        titulo:
+          type: string
+          example: Chuva forte
+        descricao:
+          type:
+          - string
+          - 'null'
+        inicio:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        fim:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - alertId
+      - fase
+      - titulo
+      - descricao
+      - inicio
+      - fim
     ResultadoAtualizacao:
       type: object
       properties:

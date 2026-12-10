@@ -182,6 +182,34 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
       }
       throw respostaInesperada(SERVICO, 'POST /outfits', resposta);
     },
+
+      /** POST /wear-logs (HIS-01) → RegistoUso criado, ou null se o conjunto não existir ou for de outra pessoa. */
+    async registarUso(idUtilizador, dados) {
+      const resposta = await cliente.pedido('POST', '/wear-logs', { corpo: { ...dados, idUtilizador } });
+      const id = resposta.corpo?.idRegistoUso;
+      if (resposta.estado === 201 && Number.isSafeInteger(id) && id >= 1) return resposta.corpo;
+      if (resposta.estado === 404) return null;
+      throw respostaInesperada(SERVICO, 'POST /wear-logs', resposta);
+    },
+
+    /** GET /wear-logs (HIS-02) → RegistoUso[] do utilizador entre desde e ate (inclusive). */
+    async listarRegistosUso(idUtilizador, { desde, ate }) {
+      const resposta = await cliente.pedido('GET', '/wear-logs', { consulta: { idUtilizador, from: desde, to: ate } });
+      if (resposta.estado === 200 && Array.isArray(resposta.corpo)) return resposta.corpo;
+      throw respostaInesperada(SERVICO, 'GET /wear-logs', resposta);
+    },
+    
+
+    /** GET /wear-logs/aggregates (HIS-03) → { maisUsadas, menosUsadas } com os usos desde a data (inclusive). */
+    async obterAgregadosUso(idUtilizador, desde) {
+      const resposta = await cliente.pedido('GET', '/wear-logs/aggregates', { consulta: { idUtilizador, from: desde } });
+      const { estado, corpo } = resposta;
+      if (estado === 200 && Array.isArray(corpo?.maisUsadas) && Array.isArray(corpo?.menosUsadas)) {
+        return { maisUsadas: corpo.maisUsadas, menosUsadas: corpo.menosUsadas };
+      }
+      throw respostaInesperada(SERVICO, 'GET /wear-logs/aggregates', resposta);
+    },    
+
     /** GET /outfits → { itens: Conjunto[], total } (total do X-Total-Count). */
     async listarConjuntos(idUtilizador, filtros = {}) {
       const resposta = await cliente.pedido('GET', '/outfits', { consulta: { ...filtros, idUtilizador } });
@@ -219,9 +247,9 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
       throw respostaInesperada(SERVICO, 'DELETE /outfits/{idConjunto}', resposta);
     },
 
-    /** PUT /outfits/{idConjunto}/favourite → { conjuntoFavorito }, ou null se 404. */
+    /** PATCH /outfits/{idConjunto}/favourite → { conjuntoFavorito }, ou null se 404. */
     async marcarConjuntoFavorito(idUtilizador, idConjunto, conjuntoFavorito) {
-      const resposta = await cliente.pedido('PUT', `${caminhoConjunto(idConjunto)}/favourite`, {
+      const resposta = await cliente.pedido('PATCH', caminhoConjunto(idConjunto), {
         consulta: { idUtilizador },
         corpo: { conjuntoFavorito },
       });
@@ -229,7 +257,7 @@ export function criarClienteWardrobeSapi({ url, chaveInterna, timeoutMs, timeout
         return { conjuntoFavorito: resposta.corpo.conjuntoFavorito };
       }
       if (resposta.estado === 404) return null;
-      throw respostaInesperada(SERVICO, 'PUT /outfits/{idConjunto}/favourite', resposta);
+      throw respostaInesperada(SERVICO, 'PATCH /outfits/{idConjunto}', resposta);
     },
   };
 }

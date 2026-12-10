@@ -1,4 +1,4 @@
-"""Alertas meteorológicos (SCRUM-103, SUG-07): webhook da EAPI e POST /alerts da Weather SAPI.
+"""Alertas meteorológicos (SCRUM-103, SUG-07 e SUG-06): webhook da EAPI, POST /alerts e GET /alerts/active da Weather SAPI.
 
 Caminho testado: alerta assinado como o Tomorrow.io → EAPI (POST /api/v1/webhooks/weather-alerts, 202) →
 Weather SAPI (POST /alerts) → weather.alert no exchange dw.events, lido por uma fila temporária pela API de
@@ -15,6 +15,7 @@ import json
 import os
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -177,3 +178,63 @@ def test_SUG07_alerts_corpo_invalido_422(weather_sapi):
     validar_formato_erro(corpo)
     assert corpo["codigo"] == "VALIDACAO"
     assert {c["campo"] for c in corpo["campos"]} == {"data.alert.id", "data.notification.type", "data.locations"}
+
+
+# --- Weather SAPI: alertas ativos (SUG-06, decisão «Alertas ativos guardados no Redis») ------------
+
+ATIVOS = f"{WEATHER_SAPI_URL}/alerts/active"
+
+
+def alerta_a_decorrer(alert_id: str, tipo: str = "START") -> dict:
+    """Alerta que começou há 1 h e acaba daqui a 2 h (o fim no futuro faz que fique guardado como ativo)."""
+    agora = datetime.now(timezone.utc)
+    corpo = alerta(alert_id, tipo)
+    corpo["data"]["event"] = {
+        "startTime": (agora - timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
+        "endTime": (agora + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+    }
+    return corpo
+
+
+def ids_ativos(weather_sapi, latitude=37.74, longitude=-25.67) -> list[str]:
+    resposta = weather_sapi.get(ATIVOS, params={"latitude": latitude, "longitude": longitude})
+    assert resposta.status == 200, resposta.text()
+    return [a["alertId"] for a in resposta.json()]
+
+
+def test_SUG06_alerts_active_guarda_o_start_e_o_end_apaga(weather_sapi):
+    alert_id = novo_id()
+    assert weather_sapi.post(ALERTS, data=alerta_a_decorrer(alert_id)).json()["estado"] == "aceite"
+
+    resposta = weather_sapi.get(ATIVOS, params={"latitude": 37.7412, "longitude": -25.6716})
+    assert resposta.status == 200, resposta.text()
+    [ativo] = [a for a in resposta.json() if a["alertId"] == alert_id]
+    assert ativo["fase"] == "START"
+    assert set(ativo) == {"alertId", "fase", "titulo", "descricao", "inicio", "fim"}, "sem locationKey nem expiraEm"
+
+    assert weather_sapi.post(ALERTS, data=alerta_a_decorrer(alert_id, "END")).json()["estado"] == "aceite"
+    assert alert_id not in ids_ativos(weather_sapi)
+
+
+def test_SUG06_alerts_active_noutro_local_nao_aparece(weather_sapi):
+    alert_id = novo_id()
+    weather_sapi.post(ALERTS, data=alerta_a_decorrer(alert_id))
+    assert alert_id not in ids_ativos(weather_sapi, 38.72, -9.14)
+    weather_sapi.post(ALERTS, data=alerta_a_decorrer(alert_id, "END"))
+
+
+def test_SUG06_alerts_active_com_o_fim_ja_passado_nao_fica(weather_sapi):
+    alert_id = novo_id()
+    # O alerta() tem o fim fixo a 09/12/2026 às 14:00 UTC
+    weather_sapi.post(ALERTS, data=alerta(alert_id))
+    if datetime.now(timezone.utc) > datetime(2026, 12, 9, 14, tzinfo=timezone.utc):
+        assert alert_id not in ids_ativos(weather_sapi)
+
+
+def test_SUG06_alerts_active_sem_coordenadas_422(weather_sapi):
+    resposta = weather_sapi.get(ATIVOS, params={"latitude": 91})
+    assert resposta.status == 422
+    corpo = resposta.json()
+    validar_formato_erro(corpo)
+    assert corpo["codigo"] == "VALIDACAO"
+    assert [c["campo"] for c in corpo["campos"]] == ["latitude", "longitude"]

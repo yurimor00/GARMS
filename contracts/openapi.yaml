@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.8
+  version: 2.0.13
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -20,7 +20,7 @@ info:
     - Erros no formato `Erro` (`codigo`, `mensagem`, `campos`).
     - Rate limiting em todos os endpoints (resposta 429 `DemasiadosPedidos`), com contadores partilhados no Redis.
 
-    **Tempo real (SUG-06, fora do âmbito do OpenAPI):** WebSocket em `/ws`, com o access token do Auth0 no handshake (`auth.token`). Cada utilizador fica na sala `user:{idUtilizador}` e recebe `suggestion:updated` e, se tiver notificações ativas, `weather:alert`. A app só recebe; todas as ações são REST. Os eventos do broker estão na folha de endpoints (separador «Eventos e WebSocket»).
+    **Tempo real (SUG-06, fora do âmbito do OpenAPI):** WebSocket em `/ws`, com o access token do Auth0 no handshake (`auth.token`). Cada utilizador fica na sala `user:{idUtilizador}` e recebe `suggestion:updated` e, se tiver notificações ativas, `weather:alert`. Ao ligar, quem tem notificações ativas e localização recebe logo um `weather:alert` por cada alerta ainda ativo no seu local (Weather SAPI, `GET /alerts/active`). A app só recebe; todas as ações são REST. Os eventos do broker estão na folha de endpoints (separador «Eventos e WebSocket»).
 servers:
 - url: https://{dominio}/api/v1
   description: Demo (atrás do Traefik e do Cloudflare Tunnel, só HTTPS). Mesmo domínio do frontend; o Traefik encaminha `/api` e `/ws` para a EAPI
@@ -202,9 +202,11 @@ paths:
       operationId: updateLocation
       summary: Guardar a localização ou a cidade
       description: |-
-        **SUG-05** · localizacaoAtiva = true usa o GPS (latitude e longitude obrigatórias); false usa a cidade escolhida. As coordenadas são arredondadas a 2 casas.
+        **SUG-05** · localizacaoAtiva = true usa o GPS; false usa a cidade escolhida na lista do `GET /locations`. Em ambos os casos `latitude` e `longitude` são obrigatórias e arredondadas a 2 casas.
 
-        **Fluxo:** EAPI → Account PAPI → User SAPI (PreferenciaUtilizador).
+        **Só cidades com alertas:** grava-se a cidade com alertas mais próxima (até 30 km), com o nome e as coordenadas do local do alerta. Mais longe, 422 com `campos: [{ campo: latitude, erro: fora das zonas com alertas }]`.
+
+        **Fluxo:** EAPI → Account PAPI → Weather SAPI (cidade com alertas mais próxima) → User SAPI (PreferenciaUtilizador).
 
         **Rastreabilidade:** US16 · UC-20 · FR-07, NFR-05
 
@@ -216,7 +218,11 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Localizacao'
+              allOf:
+              - $ref: '#/components/schemas/Localizacao'
+              - required:
+                - latitude
+                - longitude
             example:
               localizacaoAtiva: false
               cidade: Ponta Delgada
@@ -1152,9 +1158,11 @@ paths:
       operationId: searchLocations
       summary: Procurar uma cidade
       description: |-
-        **SUG-04** · Ecrã «Location denied» → «Choose city».
+        **SUG-04** · Ecrã «Location denied» → «Choose city» e secção «Localização» do Perfil.
 
-        **Fluxo:** EAPI → Weather SAPI (leitura direta: geocoding do Open-Meteo).
+        **Só cidades com alertas:** devolve só as cidades com alertas meteorológicos (as do `TOMORROW_LOCAIS` da Weather SAPI) cujo nome contém `q`, sem distinguir maiúsculas nem acentos. Uma cidade sem alertas dá uma lista vazia.
+
+        **Fluxo:** EAPI → Weather SAPI (leitura direta, `GET /geocoding`).
 
         **Rastreabilidade:** US16 · UC-20 · FR-07
       tags:
@@ -1244,9 +1252,9 @@ paths:
       operationId: listWearLogs
       summary: Consultar o histórico
       description: |-
-        **HIS-02** · Ordenado por data. Semana atual por omissão; máximo 92 dias.
+        **HIS-02** · Ordenado por data, do dia mais recente para o mais antigo. Semana atual (segunda a domingo) por omissão; máximo 92 dias.
 
-        **Fluxo:** EAPI → Planner PAPI → Wardrobe SAPI.
+        **Fluxo:** EAPI → Wardrobe PAPI → Wardrobe SAPI. A Planner PAPI não existe (SCRUM-34).
 
         **Rastreabilidade:** US10 · UC-16 · FR-09
       tags:
@@ -1287,7 +1295,7 @@ paths:
       description: |-
         **HIS-01** · Copia o nome e as peças do conjunto, para o histórico sobreviver se o conjunto for apagado. Se a data for hoje, guarda também o tempo.
 
-        **Fluxo:** EAPI → Planner PAPI → Wardrobe SAPI (posse + RegistoUso) e Weather SAPI (tempo de hoje).
+        **Fluxo:** EAPI (tempo de hoje: Account PAPI + Weather SAPI) → Wardrobe PAPI → Wardrobe SAPI (posse + RegistoUso). A Planner PAPI não existe (SCRUM-33).
 
         **Rastreabilidade:** US09 · UC-15 · FR-09
 
@@ -1356,9 +1364,9 @@ paths:
       operationId: getWearStats
       summary: Ver as peças mais e menos usadas
       description: |-
-        **HIS-03** · Conta as peças de cada registo (RegistoUsoPeca), incluindo as das sugestões aceites.
+        **HIS-03** · Conta as peças de cada registo (RegistoUsoPeca), incluindo as das sugestões aceites. Até 5 peças em cada lista; uma peça nunca aparece nas duas. menosUsadas inclui as peças nunca usadas no período (vezes = 0).
 
-        **Fluxo:** EAPI → Planner PAPI → Wardrobe SAPI.
+        **Fluxo:** EAPI → Wardrobe PAPI → Wardrobe SAPI. A Planner PAPI não existe (SCRUM-35). O filtro idPeca ainda não está implementado.
 
         **Rastreabilidade:** US11 · UC-17 · FR-09
       tags:

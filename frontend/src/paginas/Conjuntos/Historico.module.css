@@ -1,0 +1,113 @@
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-6);
+}
+
+.navegacao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}
+
+.dia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+.data {
+  margin: 0;
+  font-size: var(--texto-base);
+  font-weight: var(--peso-forte);
+  color: var(--cor-texto-secundario);
+}
+
+.data::first-letter {
+  text-transform: uppercase;
+}
+
+.lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--espaco-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cartao {
+  display: flex;
+  gap: var(--espaco-3);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+  box-shadow: var(--sombra);
+}
+
+.colagem {
+  display: grid;
+  grid-template-columns: repeat(2, 40px);
+  grid-auto-rows: 40px;
+  gap: var(--espaco-1);
+  flex-shrink: 0;
+}
+
+.celula {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--raio-pequeno);
+  background: var(--cor-areia);
+}
+
+.miniatura {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.marcador {
+  font-size: var(--texto-pequeno);
+  color: var(--cor-texto-suave);
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--espaco-1);
+  min-width: 0;
+}
+
+.nome {
+  margin: 0;
+  font-size: var(--texto-base);
+  font-weight: var(--peso-forte);
+}
+
+.ligacao {
+  color: var(--cor-texto);
+  text-decoration: none;
+}
+
+.ligacao:hover {
+  color: var(--cor-primaria);
+  text-decoration: underline;
+}
+
+.detalhe {
+  margin: 0;
+  font-size: var(--texto-pequeno);
+  color: var(--cor-texto-secundario);
+}
+
+
+/* Botões «Estatísticas» e «Voltar aos conjuntos» no cabeçalho (HIS-03) */
+.acoesCabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}

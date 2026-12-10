@@ -253,6 +253,39 @@ export function criarClienteWardrobePapi({
       return corpo;
     },
 
+    /** HIS-01: POST /wear-logs. @returns {Promise<{ idRegistoUso: number }>} */
+    async registarUso(idUtilizador, dados) {
+      const { corpo } = await pedidoWardrobe('POST', '/wear-logs', 'POST /wear-logs', {
+        idUtilizador,
+        corpo: dados,
+        estadoOk: 201,
+        corpoValido: (c) => ehObjeto(c) && Number.isSafeInteger(c.idRegistoUso) && c.idRegistoUso >= 1,
+      });
+      return corpo;
+    },  
+
+    /** HIS-02: GET /wear-logs?from&to. @returns {Promise<object[]>} RegistoUso[] */
+    async listarRegistosUso(idUtilizador, periodo = {}) {
+      const { corpo } = await pedidoWardrobe('GET', '/wear-logs', 'GET /wear-logs', {
+        idUtilizador,
+        consulta: Object.keys(periodo).length ? periodo : undefined,
+        estadoOk: 200,
+        corpoValido: Array.isArray,
+      });
+      return corpo;
+    },
+    
+    /** HIS-03: GET /wear-logs/stats?periodo. @returns {Promise<object>} Estatisticas */
+    async obterEstatisticasUso(idUtilizador, periodo) {
+      const { corpo } = await pedidoWardrobe('GET', '/wear-logs/stats', 'GET /wear-logs/stats', {
+        idUtilizador,
+        consulta: periodo === undefined ? undefined : { periodo },
+        estadoOk: 200,
+        corpoValido: (c) => Array.isArray(c?.maisUsadas) && Array.isArray(c?.menosUsadas),
+      });
+      return corpo;
+    },
+    
     /** OTF-04: PATCH /outfits/{idConjunto}. @returns {Promise<object>} Conjunto alterado */
     async alterarConjunto(idUtilizador, idConjunto, alteracoes) {
       const { corpo } = await pedidoWardrobe('PATCH', caminhoConjunto(idConjunto), 'PATCH /outfits/{idConjunto}', {

@@ -139,12 +139,12 @@ function coordenada(valor, campo, limite, campos) {
 }
 
 /**
- * PUT /me/location (Localizacao). Decisão «Localização guardada no Try again e cidade com coordenadas»:
- * - localizacaoAtiva = true (GPS): latitude e longitude obrigatórias; cidade opcional;
- * - localizacaoAtiva = false (cidade escolhida): cidade obrigatória; coordenadas opcionais (as do
- *   GET /locations), para a Weather SAPI poder seguir o local;
- * - latitude e longitude vão sempre juntas.
- * É um PUT: devolve os quatro campos, com null no que não veio (não fica um GPS antigo com uma cidade nova).
+ * PUT /me/location (Localizacao), contrato 2.0.4. Decisão «Só cidades com alertas» (SCRUM-103):
+ * - latitude e longitude são sempre obrigatórias: com GPS vêm do browser (localizacaoAtiva = true), com a
+ *   cidade escolhida vêm da lista do GET /locations (localizacaoAtiva = false);
+ * - a cidade é opcional: o que se grava é a cidade com alertas mais próxima, devolvida pela Weather SAPI
+ *   (src/preferencias.js), com o nome e as coordenadas do local do alerta.
+ * É um PUT: substitui os quatro campos (não fica um GPS antigo com uma cidade nova).
  */
 export function validarLocalizacao(corpo) {
   const dados = objeto(corpo);
@@ -155,18 +155,8 @@ export function validarLocalizacao(corpo) {
     dados.cidade === undefined || dados.cidade === null ? null : textoObrigatorio(dados.cidade, 'cidade', 45, campos);
   const latitude = coordenada(dados.latitude, 'latitude', 90, campos);
   const longitude = coordenada(dados.longitude, 'longitude', 180, campos);
-
-  if (latitude !== undefined && longitude !== undefined) {
-    if (localizacaoAtiva === true && latitude === null && longitude === null) {
-      campos.push({ campo: 'latitude', erro: 'obrigatória com localizacaoAtiva = true' });
-      campos.push({ campo: 'longitude', erro: 'obrigatória com localizacaoAtiva = true' });
-    } else if ((latitude === null) !== (longitude === null)) {
-      campos.push({ campo: latitude === null ? 'latitude' : 'longitude', erro: 'latitude e longitude vão juntas' });
-    }
-  }
-  if (localizacaoAtiva === false && cidade === null) {
-    campos.push({ campo: 'cidade', erro: 'obrigatória com localizacaoAtiva = false' });
-  }
+  if (latitude === null) campos.push({ campo: 'latitude', erro: 'obrigatória' });
+  if (longitude === null) campos.push({ campo: 'longitude', erro: 'obrigatória' });
 
   if (campos.length) throw validacao(campos);
   return { localizacaoAtiva, cidade, latitude, longitude };

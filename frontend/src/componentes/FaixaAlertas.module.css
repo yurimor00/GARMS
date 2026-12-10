@@ -48,6 +48,12 @@
   font-weight: var(--peso-forte);
 }
 
+.quando {
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+  color: var(--cor-texto);
+}
+
 .descricao {
   font-size: var(--texto-pequeno);
   color: var(--cor-texto-secundario);

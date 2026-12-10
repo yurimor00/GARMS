@@ -1,4 +1,4 @@
-// SCRUM-126: cliente da Weather SAPI (GET /forecast e GET /geocoding), contra um servidor local que faz de
+// SCRUM-126, SCRUM-103: cliente da Weather SAPI (GET /forecast, GET /geocoding e GET /alerts/active), contra um servidor local que faz de
 // SAPI. Leitura direta da EAPI (regra 2). Os 422 previstos no contrato passam para a app; tudo o resto
 // (503 do Open-Meteo, chave errada, sem resposta, corpo estranho) é 503 METEO_INDISPONIVEL.
 import express from 'express';
@@ -91,6 +91,34 @@ describe('Weather SAPI: procurarCidades (GET /geocoding, SUG-04)', () => {
   it('resposta que não é uma lista: 503 METEO_INDISPONIVEL', async () => {
     const { cliente } = await sapiFalsa((res) => res.json({ cidades: [] }));
     await expect(cliente.procurarCidades('Ponta')).rejects.toMatchObject(INDISPONIVEL);
+  });
+});
+
+describe('Weather SAPI: alertasAtivos (GET /alerts/active, SUG-06)', () => {
+  const ATIVO = {
+    alertId: 'a1',
+    fase: 'START',
+    titulo: 'Chuva forte',
+    descricao: null,
+    inicio: '2026-12-09T10:00:00.000Z',
+    fim: null,
+  };
+
+  it('200: lista de AlertaAtivo; envia as coordenadas e a chave interna', async () => {
+    const { cliente, recebido } = await sapiFalsa((res) => res.json([{ ...ATIVO, expiraEm: 1 }]));
+    expect(await cliente.alertasAtivos(37.74, -25.67)).toEqual([ATIVO]);
+    expect(recebido).toMatchObject({ caminho: '/api/v1/alerts/active', consulta: { latitude: '37.74', longitude: '-25.67' } });
+    expect(recebido.cabecalhos['x-internal-api-key']).toBe('chave-de-teste');
+  });
+
+  it('503 (Redis em baixo) ou resposta estranha: lança 503 METEO_INDISPONIVEL', async () => {
+    const { cliente } = await sapiFalsa((res) => res.status(503).json({ codigo: 'SERVICO_INDISPONIVEL', mensagem: 'x' }));
+    await expect(cliente.alertasAtivos(37.74, -25.67)).rejects.toMatchObject(INDISPONIVEL);
+  });
+
+  it('resposta que não é uma lista de alertas: 503 METEO_INDISPONIVEL', async () => {
+    const { cliente } = await sapiFalsa((res) => res.json([{ titulo: 'sem alertId' }]));
+    await expect(cliente.alertasAtivos(37.74, -25.67)).rejects.toMatchObject(INDISPONIVEL);
   });
 });
 

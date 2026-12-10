@@ -19,6 +19,7 @@ import { criarCacheUtilizadores, idUtilizadorDoToken, resolverUtilizador } from 
 import { criarClienteWardrobePapi } from './wardrobePapi.js';
 import { criarClienteWardrobeSapi } from './wardrobeSapi.js';
 import { rotasConjuntos } from './rotas/conjuntos.js';
+import { rotasRegistosUso } from './rotas/registosUso.js';
 import { criarClienteWeatherSapi } from './weatherSapi.js';
 import { rotaWebhookAlertas } from './webhookAlertas.js';
 
@@ -79,6 +80,7 @@ const app = criarApp({
     rotasCatalogo({ catalogo }),
     rotasPecas({ wardrobePapi }),
     rotasConjuntos({ wardrobePapi }),
+    rotasRegistosUso({ wardrobePapi, weatherSapi, accountPapi, cache }),
     rotasMeteorologia({ weatherSapi, accountPapi, cache }),
     rotasHoje({ weatherSapi, accountPapi, cache }),
   ],
@@ -104,6 +106,7 @@ const tempoReal = criarTempoReal({
   verificarToken: criarVerificadorToken({ dominio: config.auth0Dominio, audience: config.auth0Audience }),
   resolverId: (payload) => idUtilizadorDoToken({ cache, accountPapi, log: logger }, payload),
   accountPapi,
+  weatherSapi,
   logger,
 });
 rabbit.consumir('eapi.ws', (envelope) => tempoReal.tratarAlerta(envelope), { temporaria: ['weather.alert'] });

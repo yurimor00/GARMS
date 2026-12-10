@@ -34,8 +34,37 @@ export function cenarioDoUrl(search = globalThis.location?.search ?? '') {
   return CENARIOS.includes(cenario) ? cenario : null;
 }
 
+/** Data de hoje no fuso do dispositivo, + n dias ("AAAA-MM-DD"). */
+function dataLocal(n = 0) {
+  const agora = new Date();
+  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000 + n * 24 * 60 * 60 * 1000);
+  return local.toISOString().slice(0, 10);
+}
+
+/** Histórico falso (HIS-02), com datas relativas a hoje: hoje, há uma semana e há duas semanas. */
+function registosIniciais() {
+  return [
+    { idRegistoUso: 500, dataUso: dataLocal(0), idConjunto: 10, nomeConjunto: 'Dia de chuva', origem: 'manual', condicaoMeteo: 'chuva', temperatura: 17.5, idsPecas: [42, 45, 48] },
+    { idRegistoUso: 499, dataUso: dataLocal(-7), idConjunto: 11, nomeConjunto: 'Verão na praia', origem: 'sugestao', condicaoMeteo: 'sol', temperatura: 24, idsPecas: [44, 46, 49] },
+    { idRegistoUso: 498, dataUso: dataLocal(-14), idConjunto: 9, nomeConjunto: 'Ida à faculdade', origem: 'manual', condicaoMeteo: null, temperatura: null, idsPecas: [43, 45, 49] },
+  ];
+}
+
 const naoEncontrado = () => new ErroApi(404, 'NAO_ENCONTRADO', 'Recurso não encontrado.');
 const validacao = (campos) => new ErroApi(422, 'VALIDACAO', 'Há campos inválidos.', campos);
+
+/** Como o GET /locations/nearest da Weather SAPI: a cidade de CIDADES mais próxima até 30 km, ou null. */
+function cidadeComAlertasMaisProxima(latitude, longitude) {
+  const rad = (graus) => (graus * Math.PI) / 180;
+  const distanciaKm = (c) => {
+    const a =
+      Math.sin(rad(c.latitude - latitude) / 2) ** 2 +
+      Math.cos(rad(latitude)) * Math.cos(rad(c.latitude)) * Math.sin(rad(c.longitude - longitude) / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(a));
+  };
+  const ordenadas = [...CIDADES].sort((a, b) => distanciaKm(a) - distanciaKm(b));
+  return ordenadas.length && distanciaKm(ordenadas[0]) <= 30 ? ordenadas[0] : null;
+}
 
 /**
  * @param {{ cenario?: string | null, atrasoMs?: number, nome?: string, email?: string }} [opcoes]
@@ -51,6 +80,7 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
     },
     pecas: vazio ? [] : pecasIniciais(),
     conjuntos: vazio ? [] : conjuntosIniciais(),
+    registos: vazio ? [] : registosIniciais(),
     fotos: new Set(),
     proximoId: 1000,
     indiceSugestao: 0,
@@ -217,13 +247,19 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           estado.preferencias.notificacoesAtivas = Boolean(notificacoesAtivas);
           return { notificacoesAtivas: estado.preferencias.notificacoesAtivas };
         }),
+      // SUG-05, decisão «Só cidades com alertas»: coordenadas obrigatórias; grava a cidade com alertas mais
+      // próxima (até 30 km), como a Account PAPI; mais longe, 422 no campo latitude
       guardarLocalizacao: (localizacao) =>
         responder(() => {
-          if (!localizacao.localizacaoAtiva && !localizacao.cidade) {
-            throw validacao([{ campo: 'cidade', erro: 'obrigatório sem localização ativa' }]);
-          }
+          const { latitude, longitude } = localizacao;
+          const campos = [];
+          if (!Number.isFinite(latitude)) campos.push({ campo: 'latitude', erro: 'obrigatória' });
+          if (!Number.isFinite(longitude)) campos.push({ campo: 'longitude', erro: 'obrigatória' });
+          if (campos.length) throw validacao(campos);
+          const coberta = cidadeComAlertasMaisProxima(latitude, longitude);
+          if (!coberta) throw validacao([{ campo: 'latitude', erro: 'fora das zonas com alertas' }]);
           estado.preferencias.localizacaoAtiva = Boolean(localizacao.localizacaoAtiva);
-          estado.preferencias.cidade = localizacao.cidade ?? null;
+          estado.preferencias.cidade = coberta.cidade;
           return { localizacaoAtiva: estado.preferencias.localizacaoAtiva, cidade: estado.preferencias.cidade };
         }),
       // PER-07 → Exportacao. Sem peças eliminadas (nos conjuntos continuam, marcadas como eliminada).
@@ -249,7 +285,7 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           return null;
         }),
     },
-    
+
     catalogo: {
       obter: () => responder(() => CATALOGO),
     },
@@ -357,6 +393,71 @@ export function criarApiFalsa({ cenario = null, atrasoMs = 300, nome, email } = 
           const conjunto = encontrarConjunto(idConjunto);
           conjunto.conjuntoFavorito = Boolean(conjuntoFavorito);
           return { conjuntoFavorito: conjunto.conjuntoFavorito };
+        }),
+    },
+
+    historico: {
+      // HIS-02: registos entre from e to (inclusive), do mais recente para o mais antigo
+      listar: ({ from, to } = {}) =>
+        responder(() => {
+          const desde = from ?? dataLocal(-6);
+          const ate = to ?? dataLocal(0);
+          return estado.registos
+            .filter((r) => r.dataUso >= desde && r.dataUso <= ate)
+            .sort((a, b) => b.dataUso.localeCompare(a.dataUso) || b.idRegistoUso - a.idRegistoUso)
+            .map(({ idsPecas, ...registo }) => ({ ...registo, pecas: idsPecas.map(pecaNoConjunto) }));
+        }),
+     
+      // HIS-03: peças mais e menos usadas nos últimos 30 ou 90 dias (no máximo 5 em cada lista, sem repetir)
+      estatisticas: ({ periodo = '30d' } = {}) =>
+        responder(() => {
+          if (periodo !== '30d' && periodo !== '90d') throw validacao([{ campo: 'periodo', erro: 'tem de ser 30d ou 90d' }]);
+          const desde = dataLocal(periodo === '90d' ? -89 : -29);
+          const vezes = new Map();
+          for (const registo of estado.registos) {
+            if (registo.dataUso < desde) continue;
+            for (const idPeca of registo.idsPecas) vezes.set(idPeca, (vezes.get(idPeca) ?? 0) + 1);
+          }
+          const usos = estado.pecas
+            .filter((p) => !p.eliminada)
+            .map(({ idPeca, nome, miniaturaUrl }) => ({ peca: { idPeca, nome, miniaturaUrl }, vezes: vezes.get(idPeca) ?? 0 }));
+          const porNome = (a, b) => a.peca.nome.localeCompare(b.peca.nome, 'pt') || a.peca.idPeca - b.peca.idPeca;
+          const maisUsadas = usos.filter((u) => u.vezes > 0).sort((a, b) => b.vezes - a.vezes || porNome(a, b)).slice(0, 5);
+          const escolhidas = new Set(maisUsadas.map((u) => u.peca.idPeca));
+          const menosUsadas = usos
+            .filter((u) => !escolhidas.has(u.peca.idPeca))
+            .sort((a, b) => a.vezes - b.vezes || porNome(a, b))
+            .slice(0, 5);
+          return { periodo, maisUsadas, menosUsadas };
+        }),   
+        
+        // HIS-01: regista o conjunto usado numa data (hoje por omissão, nunca futura) e conta o uso
+      registar: ({ idConjunto, dataUso } = {}) =>
+        responder(() => {
+          const conjunto = encontrarConjunto(idConjunto);
+          const hoje = dataLocal(0);
+          const data = dataUso ?? hoje;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+            throw validacao([{ campo: 'dataUso', erro: 'tem de ser uma data no formato AAAA-MM-DD' }]);
+          }
+          if (data > hoje) throw validacao([{ campo: 'dataUso', erro: 'não pode ser uma data futura' }]);
+          conjunto.usos += 1;
+          for (const idPeca of conjunto.idsPecas) {
+            const peca = estado.pecas.find((p) => p.idPeca === idPeca);
+            if (peca) peca.usos += 1;
+          }
+          const idRegistoUso = (estado.proximoId += 1);
+          estado.registos.push({
+            idRegistoUso,
+            dataUso: data,
+            idConjunto: conjunto.idConjunto,
+            nomeConjunto: conjunto.nome,
+            origem: 'manual',
+            condicaoMeteo: null,
+            temperatura: null,
+            idsPecas: [...conjunto.idsPecas],
+          });
+          return { idRegistoUso };
         }),
     },
 

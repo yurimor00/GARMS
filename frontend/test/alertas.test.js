@@ -1,6 +1,6 @@
 // Lista de alertas da faixa (SUG-06, SCRUM-103): fases, empilhamento e o «×».
 import { describe, expect, it } from 'vitest';
-import { alertasVisiveis, alertaValido, ESTADO_INICIAL, reduzirAlertas } from '../src/tempoReal/alertas.js';
+import { alertasVisiveis, alertaValido, descreverQuando, ESTADO_INICIAL, reduzirAlertas } from '../src/tempoReal/alertas.js';
 
 const alerta = (fase, extra = {}) => ({
   alertId: 'chuva-1',
@@ -84,5 +84,36 @@ describe('«×» (esconder)', () => {
   it('esconder um alertId que não está na lista não muda nada', () => {
     const estado = receber(ESTADO_INICIAL, alerta('START'));
     expect(esconder(estado, 'outro')).toBe(estado);
+  });
+});
+
+describe('descreverQuando', () => {
+  // 09/12/2026 às 14:00 nos Açores (UTC-1)
+  const agora = new Date('2026-12-09T15:00:00Z');
+  const quando = (fase, inicio, fim) => descreverQuando({ fase, inicio, fim }, agora, 'Atlantic/Azores');
+
+  it('PRIOR: previsto a partir da hora de início (na hora local)', () => {
+    expect(quando('PRIOR', '2026-12-09T16:00:00Z', null)).toBe('Previsto a partir das 15:00');
+  });
+
+  it('START: em curso até à hora do fim', () => {
+    expect(quando('START', '2026-12-09T14:00:00Z', '2026-12-09T19:00:00Z')).toBe('Em curso até às 18:00');
+  });
+
+  it('noutro dia junta a data', () => {
+    expect(quando('PRIOR', '2026-12-10T16:00:00Z', null)).toBe('Previsto a partir de 10/12 às 15:00');
+    expect(quando('START', null, '2026-12-10T19:00:00Z')).toBe('Em curso até 10/12 às 18:00');
+  });
+
+  it('PUBLISH decide pelas horas: antes do início é previsto, depois é em curso', () => {
+    expect(quando('PUBLISH', '2026-12-09T17:00:00Z', null)).toBe('Previsto a partir das 16:00');
+    expect(quando('PUBLISH', '2026-12-09T14:00:00Z', '2026-12-09T20:00:00Z')).toBe('Em curso até às 19:00');
+  });
+
+  it('sem horas (ou inválidas) fica só a fase', () => {
+    expect(quando('PRIOR', null, null)).toBe('Previsto');
+    expect(quando('START', null, null)).toBe('Em curso');
+    expect(quando('START', null, 'não é data')).toBe('Em curso');
+    expect(quando('PUBLISH', null, null)).toBe('Em curso');
   });
 });

@@ -1,13 +1,12 @@
-// Rotas dos conjuntos da Wardrobe SAPI (contracts/wardrobe-sapi.yaml). Validam o pedido, chamam
-// o repositório (src/conjuntos.js), trocam o caminho da foto das peças por miniaturaUrl e respondem.
 import express from 'express';
 import { naoEncontrado } from '@garms/common';
 import { caminhoMiniatura } from '../fotos.js';
 import {
+  validarConjuntoAlterar,
   validarConjuntoCriar,
+  validarFiltrosConjuntos,
   validarIdConjunto,
   validarIdUtilizador,
-  validarConjuntoAlterar
 } from '../validacao.js';
 
 async function anexarMiniaturas(pecas, fotos) {
@@ -24,7 +23,6 @@ async function anexarMiniaturas(pecas, fotos) {
   });
 }
 
-/** Conjunto do repositório → ConjuntoRegisto (OTF-03, mantém idUtilizador). */
 async function paraConjuntoRegisto({ pecas, ...conjunto }, fotos) {
   return {
     ...conjunto,
@@ -32,13 +30,27 @@ async function paraConjuntoRegisto({ pecas, ...conjunto }, fotos) {
   };
 }
 
-/**
- * @param {ReturnType<typeof import('../conjuntos.js').criarRepositorioConjuntos>} conjuntos
- * @param {ReturnType<typeof import('../fotos.js').criarFotosSemArmazenamento> | ReturnType<typeof import('../fotos.js').criarFotosSupabase>} fotos
- */
 export function rotasConjuntos(conjuntos, fotos) {
   const router = express.Router();
-  
+
+  // OTF-01: lista paginada dos conjuntos do utilizador. 200 | 422
+  router.get('/outfits', async (req, res) => {
+    const filtros = validarFiltrosConjuntos(req.query);
+    const { itens, total } = await conjuntos.listar(filtros);
+    const items = await Promise.all(itens.map((item) => paraConjuntoRegisto(item, fotos)));
+    res.set('X-Total-Count', String(total));
+    res.status(200).json({ items });
+  });
+
+  // OTF-02: detalhe de um conjunto do utilizador. 200 | 404 | 422
+  router.get('/outfits/:idConjunto', async (req, res) => {
+    const idConjunto = validarIdConjunto(req.params);
+    const idUtilizador = validarIdUtilizador(req.query);
+    const conjunto = await conjuntos.obter(idUtilizador, idConjunto);
+    if (!conjunto) throw naoEncontrado();
+    res.status(200).json(await paraConjuntoRegisto(conjunto, fotos));
+  });
+
   // OTF-03: grava Conjunto + ConjuntoPeca. 201 | 422
   router.post('/outfits', async (req, res) => {
     const dados = validarConjuntoCriar(req.body);
@@ -46,7 +58,7 @@ export function rotasConjuntos(conjuntos, fotos) {
     res.status(201).json(await paraConjuntoRegisto(conjunto, fotos));
   });
 
-  // OTF-04: altera conjunto do utilizador. 200 | 404 | 422
+  // OTF-04 / OTF-06: altera conjunto do utilizador. 200 | 404 | 422
   router.patch('/outfits/:idConjunto', async (req, res) => {
     const idConjunto = validarIdConjunto(req.params);
     const idUtilizador = validarIdUtilizador(req.query);

@@ -2,7 +2,8 @@
 //
 // A EAPI não tem regras dos conjuntos: encaminha para a Wardrobe PAPI com o utilizador do token
 // (req.idUtilizador) e devolve a resposta. A validação dos filtros e dos corpos é da Wardrobe PAPI;
-// os 404 e 422 dela chegam à app sem mudanças (ver wardrobePapi.js).
+// os 404 e 422 dela chegam à app sem mudanças (ver wardrobePapi.js)
+
 import express from 'express';
 import { naoEncontrado } from '@garms/common';
 
@@ -42,12 +43,12 @@ export function rotasConjuntos({ wardrobePapi }) {
     }),
   );
 
-  // OTF-03: criar conjunto. 201 | 404 | 422 | 503
+  // OTF-03: criar conjunto. 201 { idConjunto } | 404 | 422 | 503
   router.post(
     '/outfits',
     asyncRoute(async (req, res) => {
       const criado = await wardrobePapi.criarConjunto(req.idUtilizador, req.body ?? {});
-      res.status(201).location(`/api/v1/outfits/${criado.idConjunto}`).json(criado);
+      res.status(201).location(`/api/v1/outfits/${criado.idConjunto}`).json({ idConjunto: criado.idConjunto });
     }),
   );
 

@@ -217,6 +217,54 @@ Decisão «Today sem Recommendation Service».
 - **`GET /today`, 422 igual ao do `GET /weather`:** `SEM_LOCALIZACAO` (sem parâmetros e nada guardado, ou cidade não encontrada) e `VALIDACAO` (coordenadas fora do intervalo). A localização resolve-se pela mesma ordem: parâmetros → coordenadas guardadas → cidade guardada.
 - **Só na implementação:** `proximosEventos` é sempre `[]`, porque a Planner PAPI não existe. Uma falha da Weather SAPI (sem resposta em 10 s ou 503 `METEO_INDISPONIVEL`) dá `meteorologia: null`; um 422 passa para a app.
 
+### Registar o conjunto usado (SCRUM-33, HIS-01): openapi.yaml 2.0.9, wardrobe-papi.yaml 1.0.4, wardrobe-sapi.yaml 1.0.4
+
+- **Decisão:** o contrato punha o histórico na Planner PAPI, que não existe. Para não criar um serviço novo (Dockerfile, compose, Kubernetes) antes do congelamento do código, o histórico fica na **Wardrobe PAPI**, que já fala com a Wardrobe SAPI, onde estão `RegistoUso` e `RegistoUsoPeca`. Os caminhos públicos (`/wear-logs`) e as respostas da EAPI não mudam.
+- **openapi.yaml:** só muda o «Fluxo» do `POST /wear-logs`: EAPI → Wardrobe PAPI → Wardrobe SAPI. Quando a data é hoje, é a EAPI que obtém o tempo (localização guardada → Weather SAPI, como no `GET /today`) e o envia; se falhar, o registo faz-se sem tempo.
+- **wardrobe-papi.yaml:** novo `POST /wear-logs` (`idConjunto`, `dataUso` opcional e não futura, `condicaoMeteo` e `temperatura` opcionais) → 201 `{ idRegistoUso }`, 404, 422, 503. Publica `planner.outfit.worn`.
+- **wardrobe-sapi.yaml:** o `POST /wear-logs` passa a receber `idConjunto` (obrigatório) e a copiar o nome e as peças não eliminadas do conjunto na mesma transação; deixa de receber `nomeConjunto` e `pecas`. Novo 404 se o conjunto não for do utilizador.
+
+### Consultar o histórico (SCRUM-34, HIS-02): openapi.yaml 2.0.10, wardrobe-papi.yaml 1.0.5, wardrobe-sapi.yaml 1.0.5
+
+- **openapi.yaml:** o «Fluxo» do `GET /wear-logs` passa a EAPI → Wardrobe PAPI → Wardrobe SAPI (mesma decisão da SCRUM-33). Fica escrito que a ordem é do dia mais recente para o mais antigo e que a semana por omissão vai de segunda a domingo.
+- **wardrobe-papi.yaml:** novo `GET /wear-logs?from&to` → 200 `RegistoUso[]`, 422 (data inválida, `from` depois de `to`, mais de 92 dias), 503. Sem `from` nem `to`, a semana atual em UTC; só com um deles, os 7 dias que começam ou acabam nessa data.
+- **wardrobe-sapi.yaml:** no `GET /wear-logs`, `from` e `to` passam a obrigatórios (as regras do período são da Wardrobe PAPI).
+- **Por fazer:** HIS-03 (estatísticas) e HIS-04 (anular um registo).
+
+### Só cidades com alertas (SCRUM-103, SUG-04 e SUG-05): openapi.yaml 2.0.11, account-papi.yaml 2.0.4, weather-sapi.yaml 2.0.2
+
+Decisão «Só cidades com alertas».
+
+- **Porquê:** os alertas vêm do webhook do Tomorrow.io, e o plano gratuito só tem um local (Ponta Delgada). Até aqui podia escolher-se qualquer cidade: a meteorologia funcionava, mas os alertas nunca chegavam. Uma cidade escrita à mão ficava sem coordenadas e um GPS raramente coincidia com o local do alerta (comparação exata a 2 casas). O grupo decidiu que só se pode escolher uma cidade com alertas.
+- **weather-sapi.yaml:**
+  - **`GET /geocoding`:** procura só nas cidades com alertas (`TOMORROW_LOCAIS`, que passa a ter o nome e o país: `id=lat,lon|Cidade|País`) e já não chama o Open-Meteo. Sai o 503.
+  - **Novo `GET /locations/nearest?latitude&longitude`:** a cidade com alertas mais próxima até 30 km (200 `Cidade`), 404 `NAO_ENCONTRADO` mais longe, 422 `VALIDACAO`. Só a Account PAPI o usa.
+- **account-papi.yaml e openapi.yaml, `PUT /me/location`:**
+  - **Coordenadas obrigatórias:** `latitude` e `longitude` passam a ser sempre obrigatórias (a cidade escrita à mão, sem coordenadas, deixa de ser aceite).
+  - **O que se grava:** a cidade devolvida pelo `GET /locations/nearest`, com o nome e as coordenadas do local do alerta (a `cidade` enviada é ignorada). Com o GPS, `localizacaoAtiva` continua `true`.
+  - **Fora de cobertura:** 422 `VALIDACAO` com `campos: [{ campo: 'latitude', erro: 'fora das zonas com alertas' }]`.
+  - **Weather SAPI em baixo:** 503 sem gravar (o 503 já existia).
+- **openapi.yaml, `GET /locations`:** só a descrição muda (só cidades com alertas). O esquema `Cidade` fica igual.
+- **Só na implementação:** as localizações já gravadas fora da lista ficam até a pessoa as mudar; o `/weather` e o `/today` continuam a funcionar com elas.
+
+### Estatísticas de utilização (SCRUM-35, HIS-03): openapi.yaml 2.0.12, wardrobe-papi.yaml 1.0.6, wardrobe-sapi.yaml 1.0.6
+
+- **openapi.yaml:** o «Fluxo» do `GET /wear-logs/stats` passa a EAPI → Wardrobe PAPI → Wardrobe SAPI (mesma decisão da SCRUM-33). Fica escrito que cada lista tem até 5 peças, que uma peça nunca aparece nas duas e que `menosUsadas` inclui as peças nunca usadas no período (`vezes = 0`).
+- **wardrobe-papi.yaml:** novo `GET /wear-logs/stats?periodo` (`30d` por omissão, ou `90d`) → 200 `Estatisticas`, 422, 503. Entram os schemas `Estatisticas`, `UsoPeca` e `PecaSugerida` (iguais aos do `openapi.yaml`).
+- **wardrobe-sapi.yaml:** o `GET /wear-logs/aggregates` passa a ser usado pela Wardrobe PAPI e fica descrito como conta e escolhe as peças; novo 422 (idUtilizador ou `from` inválidos).
+- **Por fazer:** o filtro `idPeca` (WDB-03, número de usos no detalhe da peça, que já vem do `GET /pieces/{idPeca}`) e HIS-04 (anular um registo).
+
+### Alertas ativos ao ligar (SCRUM-103, SUG-06): openapi.yaml 2.0.13, weather-sapi.yaml 2.0.3
+
+Decisão «Alertas ativos guardados no Redis».
+
+- **Porquê:** o alerta não ficava guardado em lado nenhum. Quem recarregasse a página ou abrisse a app depois de o alerta chegar não via a faixa, mesmo com o alerta ainda a decorrer.
+- **weather-sapi.yaml:**
+  - **`POST /alerts`:** guarda o alerta como ativo no local até à hora do `fim` (sem `fim`, 24 h); o END apaga-o.
+  - **Novo `GET /alerts/active?latitude&longitude`:** os alertas ativos do local (200 lista de `AlertaAtivo`, vazia se não houver), 422 `VALIDACAO`, 503 se o Redis falhar. Só a EAPI o usa.
+- **openapi.yaml:** só a descrição do `/ws` muda. Ao ligar, quem tem notificações ativas e localização recebe logo um `weather:alert` por cada alerta ainda ativo.
+- **Falhas:** se a Account PAPI ou a Weather SAPI falharem ao ligar, a ligação continua, só sem os alertas antigos.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

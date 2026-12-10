@@ -1,7 +1,7 @@
 """Alertas meteorológicos de ponta a ponta (SUG-06, SUG-07, SCRUM-103).
 
 simulador (scripts/simular-alerta.mjs) → webhook da EAPI → Weather SAPI → weather.alert no RabbitMQ → /ws da EAPI
-→ faixa «Alerta meteorológico» no topo da app.
+→ faixa «Alerta meteorológico» no topo da app. Ao recarregar a página, a faixa volta (alertas ativos ao ligar).
 
 Só com a API real (na app com dados falsos não há /ws). O próprio teste põe o utilizador de teste 1 em Ponta Delgada
 (37.74, -25.67, o local do TOMORROW_LOCAIS) com as notificações ligadas, por PUT /me/location e PUT /me/notifications,
@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import APIRequestContext, Page, Playwright, expect
 
-from conftest import APP_URL, AUTH0_DOMAIN, entrar_na_app, modo_dados_falsos
+from conftest import APP_URL, AUTH0_DOMAIN, entrar_na_app, esperar_app_pronta, modo_dados_falsos
 
 RAIZ = Path(__file__).resolve().parents[2]
 WEBHOOK = f"{APP_URL}/api/v1/webhooks/weather-alerts"
@@ -120,6 +120,14 @@ def test_SUG06_alerta_simulado_aparece_e_END_tira_a_faixa(pagina_vazia: Page, ap
         expect(alerta).to_have_count(1)
         expect(alerta).to_contain_text("Alerta meteorológico")
         expect(alerta).to_contain_text("Chuva forte prevista em Ponta Delgada")
+
+        # Decisão «Alertas ativos guardados no Redis»: ao recarregar, a EAPI volta a mandar o alerta ainda ativo
+        # (GET /alerts/active da Weather SAPI) logo que a app liga ao /ws
+        frames.clear()
+        page.reload()
+        esperar_app_pronta(page)
+        esperar_ligacao_ws(page, frames)
+        expect(alerta).to_have_count(1)
 
         simular(id_alerta, "END")
         expect(alerta).to_have_count(0)

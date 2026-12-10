@@ -12,6 +12,7 @@ import {
   EstadoVazio,
 } from '../../componentes';
 import { BotaoFavorito } from './BotaoFavorito.jsx';
+import { RegistarUso } from './RegistarUso.jsx';
 import estilos from './ListaConjuntos.module.css';
 
 const TAMANHO_PAGINA = 24;
@@ -50,7 +51,17 @@ export function ListaConjuntos() {
 
   return (
     <div className={estilos.pagina}>
-      <CabecalhoPagina titulo="Conjuntos" acao={<BotaoNovoConjunto />} />
+      <CabecalhoPagina
+        titulo="Conjuntos"
+        acao={
+          <div className={estilos.acoesCabecalho}>
+            <Botao variante="secundario" para="/outfits/history">
+              Histórico
+            </Botao>
+            <BotaoNovoConjunto />
+          </div>
+        }
+      />
 
       {aCarregar && !dados && <ACarregar />}
       {erro && !dados && <EstadoErro erro={erro} aoTentarDeNovo={recarregar} />}
@@ -142,6 +153,7 @@ export function ListaConjuntos() {
                         {totalPecas} {totalPecas === 1 ? 'peça' : 'peças'}
                         {conjunto.codigoEstilo ? ` · ${conjunto.codigoEstilo}` : ''}
                       </p>
+                      <RegistarUso conjunto={conjunto} />
                     </div>
                   </li>
                 );

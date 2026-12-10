@@ -40,6 +40,8 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Falta INTERNAL_API_KEY no .env}
       # SUG-07: segredo do webhook de alertas do Tomorrow.io (opcional: sem ele o webhook responde 503)
       WEATHER_ALERT_WEBHOOK_SECRET: ${WEATHER_ALERT_WEBHOOK_SECRET:-}
+      # Rate limiting (#71): pedidos por minuto e por utilizador (vazio = 300)
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-}
     ports:
       - "127.0.0.1:${EAPI_PORT:-3000}:3000"
     depends_on:

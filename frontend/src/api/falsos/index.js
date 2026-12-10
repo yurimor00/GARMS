@@ -45,7 +45,7 @@ function dataLocal(n = 0) {
 function registosIniciais() {
   return [
     { idRegistoUso: 500, dataUso: dataLocal(0), idConjunto: 10, nomeConjunto: 'Dia de chuva', origem: 'manual', condicaoMeteo: 'chuva', temperatura: 17.5, idsPecas: [42, 45, 48] },
-    { idRegistoUso: 499, dataUso: dataLocal(-7), idConjunto: 11, nomeConjunto: 'Verão na praia', origem: 'sugestao', condicaoMeteo: 'sol', temperatura: 24, idsPecas: [44, 46, 49] },
+    { idRegistoUso: 499, dataUso: dataLocal(-7), idConjunto: 11, nomeConjunto: 'Verão na praia', origem: 'manual', condicaoMeteo: 'sol', temperatura: 24, idsPecas: [44, 46, 49] },
     { idRegistoUso: 498, dataUso: dataLocal(-14), idConjunto: 9, nomeConjunto: 'Ida à faculdade', origem: 'manual', condicaoMeteo: null, temperatura: null, idsPecas: [43, 45, 49] },
   ];
 }

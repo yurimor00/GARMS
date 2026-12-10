@@ -10,7 +10,8 @@ import { ACarregar, Botao, CabecalhoPagina, EstadoErro, EstadoVazio } from '../.
 import { dataDeHoje, dataLegivel, diaDaSemana, semanaDe, somarDias } from './datas.js';
 import estilos from './Historico.module.css';
 
-const ORIGENS = { sugestao: 'Sugestão aceite', evento: 'Evento' };
+// Sem Recommendation Service não há registos com origem «sugestao» (#74)
+const ORIGENS = { evento: 'Evento' };
 
 /** "chuva · 17,5 °C", só com o que estiver guardado. */
 function textoTempo({ condicaoMeteo, temperatura }) {

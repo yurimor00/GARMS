@@ -293,7 +293,7 @@ describe('Histórico de utilização (HIS-02)', () => {
 
     expect(await screen.findByText('Verão na praia')).toBeTruthy();
     expect(screen.queryByText('Dia de chuva')).toBeNull();
-    expect(screen.getByText(/Sugestão aceite/)).toBeTruthy();
+    expect(screen.queryByText(/Sugestão/)).toBeNull();
     expect(listar).toHaveBeenLastCalledWith({ from: somarDias(semana.desde, -7), to: somarDias(semana.ate, -7) });
 
     fireEvent.click(screen.getByRole('button', { name: 'Esta semana' }));

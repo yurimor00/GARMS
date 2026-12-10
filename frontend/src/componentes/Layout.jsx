@@ -3,6 +3,7 @@
 // No topo do conteúdo, a faixa dos alertas meteorológicos que chegam pelo /ws (SUG-06, SCRUM-103).
 import { NavLink, Outlet } from 'react-router-dom';
 import { config } from '../config.js';
+import { useReporPosicao } from '../navegacao/useReporPosicao.js';
 import { useAlertasMeteo } from '../tempoReal/useAlertasMeteo.js';
 import { FaixaAlertas } from './FaixaAlertas.jsx';
 import estilos from './Layout.module.css';
@@ -32,6 +33,8 @@ function Icone({ caminho }) {
 
 export function Layout() {
   const { alertas, esconder } = useAlertasMeteo();
+  // Ao recarregar, volta ao sítio da página onde se estava
+  useReporPosicao();
   return (
     <div className={estilos.app}>
       <a href="#conteudo" className={estilos.saltar}>

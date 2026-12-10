@@ -1,4 +1,4 @@
-// Perfil (rota /profile), F6 (SCRUM-116): dados da conta, foto, preferências das sugestões, notificações e
+// Perfil (rota /profile), F6 (SCRUM-116): dados da conta, foto, estilo, notificações e
 // localização. Carrega ACC-04 GET /me e PER-04 GET /me/preferences ao mesmo tempo.
 // Também aqui: «Descarregar os meus dados» (SCRUM-98), «Eliminar conta» (SCRUM-99) e «Terminar sessão» (SCRUM-110).
 import { useAuth0 } from '@auth0/auth0-react';

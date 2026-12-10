@@ -1,4 +1,4 @@
-// Testes do Perfil (F6, SCRUM-116): conta (nome e foto), preferências das sugestões (até 3 estilos),
+// Testes do Perfil (F6, SCRUM-116): conta (nome e foto), estilo (até 3 estilos),
 // notificações e localização (cidade ou GPS), com os estados de carregamento, vazio e erro.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -100,7 +100,7 @@ describe('Perfil (SCRUM-116)', () => {
     expect(screen.getByText('Foto atualizada.')).toBeTruthy();
   });
 
-  it('PER-05: até 3 estilos e as opções das sugestões', async () => {
+  it('PER-05: até 3 estilos; as opções das sugestões não aparecem e mantêm-se ao guardar (#74)', async () => {
     const api = novaApi();
     await abrir(api);
     expect(screen.getByLabelText('Casual').checked).toBe(true);
@@ -108,13 +108,14 @@ describe('Perfil (SCRUM-116)', () => {
 
     fireEvent.click(screen.getByLabelText('Elegante'));
     expect(screen.getByLabelText('Boho').disabled).toBe(true); // já há 3 estilos
-    fireEvent.click(screen.getByLabelText('Aprender com o que uso'));
+    expect(screen.queryByText(/sugest/i)).toBeNull();
+    expect(screen.queryByLabelText('Aprender com o que uso')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar preferências' }));
 
     expect(await screen.findByText('Preferências guardadas.')).toBeTruthy();
     const guardadas = await api.conta.obterPreferencias();
     expect(guardadas.estilos).toEqual(['casual', 'minimalista', 'elegante']);
-    expect(guardadas.aprenderComUso).toBe(false);
+    expect(guardadas).toMatchObject({ priorizarFavorito: true, evitarRepeticao: true, aprenderComUso: true });
   });
 
   it('PER-06: desliga as notificações e volta atrás se a API falhar', async () => {

@@ -46,11 +46,7 @@ function montar({ accountPapi: a = {}, wardrobePapi: w = {} } = {}) {
     alterarConta: vi.fn(async () => CONTA),
     obterPreferencias: vi.fn(async () => PREFS),
     guardarPreferencias: vi.fn(async (_id, dados) => dados),
-    alterarNotificacoes: vi.fn(async (_id, dados) => ({
-      notificacoesAtivas: PREFS.notificacoesAtivas,
-      lembretesEventosAtivos: PREFS.lembretesEventosAtivos,
-      ...dados,
-    })),
+    alterarNotificacoes: vi.fn(async (_id, dados) => dados),
     guardarLocalizacao: vi.fn(async (_id, dados) => ({ latitude: null, longitude: null, cidade: null, ...dados })),
     ...a,
   };
@@ -198,7 +194,6 @@ describe('PUT /api/v1/me/notifications (PER-06)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       notificacoesAtivas: false,
-      lembretesEventosAtivos: false,
     });
 
     expect(accountPapi.alterarNotificacoes).toHaveBeenCalledWith(
@@ -216,7 +211,6 @@ describe('PUT /api/v1/me/notifications (PER-06)', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      notificacoesAtivas: true,
       lembretesEventosAtivos: true,
     });
 

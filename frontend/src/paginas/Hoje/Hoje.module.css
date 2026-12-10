@@ -18,7 +18,7 @@
   color: var(--cor-texto);
 }
 
-/* Mobile: uma coluna. Desktop: tempo e sugestão à esquerda, «Em breve» e estilo à direita (588 + 340 no Figma) */
+/* Mobile: uma coluna. Desktop: tempo e conjuntos à esquerda, «Em breve» e estilo à direita (588 + 340 no Figma) */
 .grelha {
   display: flex;
   flex-direction: column;
@@ -260,12 +260,7 @@
   font-size: var(--texto-pequeno);
 }
 
-.sucesso {
-  color: var(--cor-primaria);
-  font-weight: var(--peso-forte);
-}
-
-/* --- Secções (sugestão, conjuntos, «Em breve») --- */
+/* --- Secções (conjuntos, «Em breve») --- */
 
 .secao {
   display: flex;
@@ -296,23 +291,6 @@
   text-decoration: underline;
 }
 
-/* SuggestionCard */
-.cartaoSugestao {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: var(--espaco-4);
-  border: 1px solid var(--cor-borda);
-  border-radius: 24px;
-  background: var(--cor-superficie);
-}
-
-.pecasSugestao {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--espaco-2);
-}
-
 .miniatura {
   display: block;
   aspect-ratio: 1;
@@ -330,46 +308,6 @@
 .miniaturaPequena {
   width: 52px;
   height: 52px;
-}
-
-.descricao {
-  color: var(--cor-texto-secundario);
-}
-
-/* WhyThis */
-.porque {
-  display: flex;
-  flex-direction: column;
-  gap: var(--espaco-2);
-  padding: var(--espaco-3);
-  border-radius: 16px;
-  background: var(--cor-areia);
-}
-
-.porqueTitulo {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--texto-pequeno);
-  font-weight: 500;
-}
-
-.motivos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.motivo {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--cor-superficie);
-  color: var(--cor-texto-secundario);
-  font-size: 12px;
-  line-height: 16px;
 }
 
 /* «Os teus conjuntos» (Your saved outfits) */

@@ -60,20 +60,14 @@ describe('dados falsos', () => {
     expect((await api.conjuntos.obter(idConjunto)).pecas).toHaveLength(2);
   });
 
-  it('SUG-01/02/08: sugestão do dia, trocar e aceitar', async () => {
-    const api = novaApi();
-    const hoje = await api.hoje.obter();
+  it('SUG-01: tempo do dia e sugestao sempre null, como na API real (#74)', async () => {
+    const hoje = await novaApi().hoje.obter();
     expect(hoje.meteorologia.temperatura).toBe(17.5);
-    expect(hoje.sugestao.motivos.length).toBeGreaterThan(0);
-    const outra = await api.hoje.trocar();
-    expect(outra.idSugestao).not.toBe(hoje.sugestao.idSugestao);
-    expect(await api.hoje.aceitar(outra.idSugestao)).toHaveProperty('idRegistoUso');
+    expect(hoje.sugestao).toBeNull();
   });
 
   it('cenários: vazio, erro e sem-meteo', async () => {
     expect((await novaApi({ cenario: 'vazio' }).pecas.listar()).total).toBe(0);
-    expect((await novaApi({ cenario: 'vazio' }).hoje.obter()).sugestao).toBeNull();
-    await expect(novaApi({ cenario: 'vazio' }).hoje.trocar()).rejects.toMatchObject({ estado: 409, codigo: 'SEM_ALTERNATIVAS' });
     await expect(novaApi({ cenario: 'erro' }).catalogo.obter()).rejects.toMatchObject({ estado: 503 });
     const semMeteo = novaApi({ cenario: 'sem-meteo' });
     expect((await semMeteo.hoje.obter()).meteorologia).toBeNull();

@@ -1,8 +1,7 @@
-"""F5 Ecrã Hoje: meteorologia e sugestão do dia (SUG-01, SUG-02, SUG-03, SUG-08, SCRUM-115).
+"""F5 Ecrã Hoje: meteorologia e conjuntos guardados (SUG-01, SUG-03, SCRUM-115).
 
-Na API real precisam do /today (SCRUM-128) e da Weather SAPI (SCRUM-125). A sugestão vem sempre null, porque o
-Recommendation Service ficou fora da entrega (decisão «Today sem Recommendation Service», regra 7): aí o ecrã
-mostra os conjuntos guardados e os testes da sugestão são saltados. Com dados falsos, a sugestão aparece.
+Na API real precisam do /today (SCRUM-128) e da Weather SAPI (SCRUM-125). O Recommendation Service ficou fora
+da entrega: o /today traz sempre sugestao = null e o ecrã não mostra sugestões, só os conjuntos guardados (#74).
 """
 
 import re
@@ -20,15 +19,6 @@ def abrir_hoje(page: Page) -> Page:
     return page
 
 
-def botao_trocar(page: Page):
-    return page.get_by_role("button", name="Trocar")
-
-
-def exigir_sugestao(page: Page) -> None:
-    if botao_trocar(page).count() == 0:
-        pytest.skip("sem sugestão do dia (Recommendation Service indisponível ou peças insuficientes)")
-
-
 def test_SUG01_meteorologia_de_hoje(pagina: Page):
     page = abrir_hoje(pagina)
     # Temperatura (ex.: «18°») ou o estado próprio «Meteorologia indisponível» (regra 7: /today responde 200)
@@ -37,28 +27,12 @@ def test_SUG01_meteorologia_de_hoje(pagina: Page):
     expect(temperatura.first.or_(indisponivel.first)).to_be_visible()
 
 
-def test_SUG01_sugestao_mostra_pecas_e_motivos(pagina: Page):
+def test_SUG01_mostra_conjuntos_sem_sugestao(pagina: Page):
     page = abrir_hoje(pagina)
-    exigir_sugestao(page)
-    expect(page.get_by_role("button", name="Vestir isto")).to_be_visible()
-    # Cada sugestão traz motivos legíveis (ex.: «Chuva prevista: peça impermeável»)
-    expect(page.get_by_role("listitem").filter(has_text=re.compile(r"\w+")).first).to_be_visible()
-
-
-def test_SUG02_trocar_mostra_outra_sugestao(pagina: Page):
-    page = abrir_hoje(pagina)
-    exigir_sugestao(page)
-    antes = page.locator("main").inner_text()
-    botao_trocar(page).click()
-    expect(page.locator("main")).not_to_have_text(antes)
-
-
-def test_SUG08_vestir_isto_regista_o_uso(pagina: Page):
-    page = abrir_hoje(pagina)
-    exigir_sugestao(page)
-    page.get_by_role("button", name="Vestir isto").click()
-    # Confirmação na página (a sugestão passa a «aceite» e cria um RegistoUso)
-    expect(page.get_by_text(re.compile("registad|aceite|bom dia", re.I)).first).to_be_visible()
+    expect(page.get_by_role("heading", name="Os teus conjuntos")).to_be_visible()
+    # Sem Recommendation Service não há cartão da sugestão (#74)
+    expect(page.get_by_role("button", name="Vestir isto")).to_have_count(0)
+    expect(page.get_by_role("button", name="Trocar")).to_have_count(0)
 
 
 def test_SUG03_meteorologia_indisponivel_tem_ecra_proprio(pagina_vazia: Page):

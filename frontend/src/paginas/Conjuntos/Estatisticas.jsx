@@ -1,6 +1,6 @@
 // Estatísticas de utilização (rota /outfits/stats), HIS-03 (SCRUM-35, US11): as peças mais usadas e as menos
 // usadas nos últimos 30 ou 90 dias, para se perceber o que se repete e o que fica esquecido no guarda-roupa.
-// Contam todos os registos de uso, incluindo as sugestões aceites. Uma peça nunca aparece nas duas listas.
+// Contam todos os registos de uso. Uma peça nunca aparece nas duas listas.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../../api/ContextoApi.jsx';

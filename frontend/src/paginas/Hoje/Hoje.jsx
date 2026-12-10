@@ -2,7 +2,7 @@
 // (mobile) e Desktop – Today. Contrato: GET /today (SUG-01), openapi.yaml 2.0.8.
 // Decisão «Today sem Recommendation Service»: cada parte falha sozinha (regra 7).
 // - tempo: meteorologia, ou «Meteorologia indisponível» (null), ou «Localização desligada» (422 SEM_LOCALIZACAO);
-// - sugestão do dia: o cartão, ou os conjuntos guardados quando vem null;
+// - os conjuntos guardados (sem sugestão do dia: o Recommendation Service ficou fora da entrega, #74);
 // - desktop: coluna «Em breve» (só com eventos) e o cartão dos estilos.
 // O nome e os contadores vêm do /me (contadores = null mostra «—»), e o estilo do /me/preferences.
 import { useState } from 'react';
@@ -11,7 +11,7 @@ import { usePedido } from '../../api/usePedido.js';
 import { ACarregar, CabecalhoPagina, Cartao, EstadoErro } from '../../componentes';
 import { SemLocalizacao, Tempo, TempoIndisponivel } from './CartaoTempo.jsx';
 import { Lateral } from './Lateral.jsx';
-import { CartaoSugestao, ConjuntosGuardados } from './Sugestao.jsx';
+import { ConjuntosGuardados } from './ConjuntosGuardados.jsx';
 import estilos from './Hoje.module.css';
 
 /** Número do contador, ou «—» se não houver (com um título que explica porquê ao passar o rato). */
@@ -26,7 +26,7 @@ function Contador({ valor }) {
 const dataDeHoje = () =>
   new Intl.DateTimeFormat('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
-/** Tempo e sugestão do /today, com os três estados do tempo. */
+/** Tempo do /today, com os três estados, e os conjuntos guardados. */
 function ConteudoHoje({ hoje, erro, aCarregar, recarregar, preferencias }) {
   // «Tentar de novo» (SUG-03) só troca o cartão do tempo; um /today novo volta a usar a resposta dele
   const [tentativa, setTentativa] = useState({ hoje: null, meteorologia: null });
@@ -50,7 +50,7 @@ function ConteudoHoje({ hoje, erro, aCarregar, recarregar, preferencias }) {
       ) : (
         <TempoIndisponivel aoObter={(previsao) => setTentativa({ hoje, meteorologia: previsao })} />
       )}
-      {hoje.sugestao ? <CartaoSugestao key={hoje.sugestao.idSugestao} sugestao={hoje.sugestao} /> : <ConjuntosGuardados />}
+      <ConjuntosGuardados />
     </>
   );
 }

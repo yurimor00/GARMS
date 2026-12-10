@@ -1,6 +1,6 @@
 // Testes do ecrã Hoje (F5, SCRUM-115): tempo (SUG-01), «Meteorologia indisponível» e «Tentar de novo» (SUG-03),
-// «Localização desligada» com o GPS e a pesquisa de cidades (SUG-04, SUG-05), a sugestão do dia (SUG-02, SUG-08)
-// e, sem sugestão, os conjuntos guardados. Decisão «Today sem Recommendation Service».
+// «Localização desligada» com o GPS e a pesquisa de cidades (SUG-04, SUG-05) e os conjuntos guardados.
+// Sem Recommendation Service (fora da entrega), o ecrã não mostra sugestões (#74).
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,11 +11,11 @@ import { Hoje } from '../src/paginas/Hoje/Hoje.jsx';
 
 const novaApi = (opcoes = {}) => criarApiFalsa({ atrasoMs: 0, ...opcoes });
 
-/** API falsa como a real de agora: sem Recommendation Service (sugestao = null) nem Planner PAPI. */
-function apiSemSugestao(opcoes) {
+/** API falsa como a real de agora: sem Planner PAPI (proximosEventos = []). */
+function apiSemEventos(opcoes) {
   const api = novaApi(opcoes);
   const obter = api.hoje.obter;
-  api.hoje.obter = async () => ({ ...(await obter()), sugestao: null, proximosEventos: [] });
+  api.hoje.obter = async () => ({ ...(await obter()), proximosEventos: [] });
   return api;
 }
 
@@ -49,7 +49,7 @@ describe('Ecrã Hoje (SCRUM-115)', () => {
   });
 
   it('SUG-03: sem meteorologia mostra «Meteorologia indisponível» e o resto do ecrã continua', async () => {
-    await abrir(apiSemSugestao({ cenario: 'sem-meteo' }));
+    await abrir(apiSemEventos({ cenario: 'sem-meteo' }));
     expect(await screen.findByRole('heading', { name: 'Meteorologia indisponível' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Os teus conjuntos' })).toBeTruthy();
   });
@@ -136,45 +136,18 @@ describe('Ecrã Hoje (SCRUM-115)', () => {
     expect(screen.getByLabelText('Cidade')).toBeTruthy();
   });
 
-  it('sugestao = null (sem Recommendation Service): mostra os conjuntos guardados com «Ver todos»', async () => {
-    await abrir(apiSemSugestao());
+  it('mostra os conjuntos guardados com «Ver todos», sem nenhuma referência a sugestões (#74)', async () => {
+    await abrir(apiSemEventos());
     expect(await screen.findByRole('heading', { name: 'Os teus conjuntos' })).toBeTruthy();
-    expect(screen.getByText('A sugestão do dia não está disponível de momento.')).toBeTruthy();
+    expect(screen.queryByText(/sugest/i)).toBeNull();
     expect(screen.getByRole('link', { name: 'Ver todos' }).getAttribute('href')).toBe('/outfits');
     expect(screen.queryByRole('button', { name: 'Vestir isto' })).toBeNull();
   });
 
-  it('sem sugestão e sem conjuntos: convida a criar um conjunto', async () => {
-    await abrir(apiSemSugestao({ cenario: 'vazio' }));
+  it('sem conjuntos: convida a criar um conjunto', async () => {
+    await abrir(apiSemEventos({ cenario: 'vazio' }));
     expect(await screen.findByText('Ainda não tens conjuntos guardados.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Criar conjunto' }).getAttribute('href')).toBe('/outfits/new');
-  });
-
-  it('SUG-01: com sugestão mostra as peças e os motivos', async () => {
-    await abrir();
-    expect(await screen.findByRole('heading', { name: 'Sugestão de hoje' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Porquê esta sugestão' })).toBeTruthy();
-    expect(screen.getByText('Chuva prevista: peça impermeável')).toBeTruthy();
-  });
-
-  it('SUG-02: «Trocar» mostra outra sugestão; 409 SEM_ALTERNATIVAS mostra a mensagem', async () => {
-    const api = novaApi();
-    await abrir(api);
-    fireEvent.click(await screen.findByRole('button', { name: 'Trocar' }));
-    expect(await screen.findByText('Temperatura fresca: camisola de lã')).toBeTruthy();
-    vi.spyOn(api.hoje, 'trocar').mockRejectedValue(new ErroApi(409, 'SEM_ALTERNATIVAS', 'Não há peças suficientes para outra sugestão'));
-    fireEvent.click(screen.getByRole('button', { name: 'Trocar' }));
-    expect(await screen.findByText('Não há peças suficientes para outra sugestão')).toBeTruthy();
-  });
-
-  it('SUG-08: «Vestir isto» regista o uso e esconde os botões', async () => {
-    const api = novaApi();
-    const aceitar = vi.spyOn(api.hoje, 'aceitar');
-    await abrir(api);
-    fireEvent.click(await screen.findByRole('button', { name: 'Vestir isto' }));
-    expect(await screen.findByText('Registado no teu histórico. Bom dia!')).toBeTruthy();
-    expect(aceitar).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: 'Trocar' })).toBeNull();
   });
 
   it('coluna do desktop: «Em breve» só com eventos, e o cartão dos estilos com «Editar»', async () => {
@@ -184,7 +157,7 @@ describe('Ecrã Hoje (SCRUM-115)', () => {
     expect(screen.getByText('Casual · Minimalista')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Editar' }).getAttribute('href')).toBe('/profile');
     cleanup();
-    await abrir(apiSemSugestao());
+    await abrir(apiSemEventos());
     await screen.findByText('Casual · Minimalista');
     expect(screen.queryByRole('heading', { name: 'Em breve' })).toBeNull();
   });

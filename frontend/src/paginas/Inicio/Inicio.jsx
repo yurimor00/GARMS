@@ -27,8 +27,8 @@ const DESTAQUES = [
     cor: estilos.iconeManteiga,
   },
   {
-    titulo: 'Uma sugestão por dia',
-    texto: 'Todas as manhãs, uma proposta pensada para o tempo que vai fazer e para o teu estilo.',
+    titulo: 'O tempo do dia',
+    texto: 'Vê o tempo que vai fazer e recebe alertas meteorológicos antes de escolheres o que vestir.',
     icone: 'M12 3v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.41 1.41M7.05 16.95l-1.41 1.41m12.72 0-1.41-1.41M7.05 7.05 5.64 5.64M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
     cor: estilos.iconeCeu,
   },
@@ -66,8 +66,8 @@ export function Inicio() {
               O teu guarda-roupa, sempre contigo.
             </h1>
             <p className={estilos.descricao}>
-              Fotografa as tuas peças, cria conjuntos e recebe todas as manhãs uma sugestão do que vestir,
-              pensada para o tempo que vai fazer.
+              Fotografa as tuas peças, cria conjuntos e regista o que usaste, com o tempo do dia sempre à
+              vista.
             </p>
             <div className={estilos.acoes}>
               <Botao onClick={criarConta}>Criar conta</Botao>
@@ -109,7 +109,7 @@ export function Inicio() {
   );
 }
 
-// Ilustração de uma sugestão do dia. É decorativa (aria-hidden): no telemóvel é um cartão com 4 peças;
+// Ilustração do tempo do dia e de um conjunto. É decorativa (aria-hidden): no telemóvel é um cartão com 4 peças;
 // no desktop, o painel verde com 6 peças, como no ecrã de login do Figma.
 function Exemplo() {
   return (
@@ -120,14 +120,14 @@ function Exemplo() {
             <p className={estilos.legenda}>Hoje · Ponta Delgada</p>
             <p className={estilos.tempo}>19° · Aguaceiros</p>
           </div>
-          <span className={estilos.chip}>Camadas leves</span>
+          <span className={estilos.chip}>Chuva à tarde</span>
         </div>
         <div className={estilos.pecas}>
           {[parteDeCima, calcas, casaco, sapatos].map((src) => (
             <img key={src} src={src} alt="" />
           ))}
         </div>
-        <p className={estilos.motivo}>Chuva prevista à tarde: um casaco leve e impermeável.</p>
+        <p className={estilos.motivo}>Alerta: aguaceiros fortes a partir das 15h.</p>
       </div>
 
       <div className={estilos.painel}>
@@ -142,9 +142,9 @@ function Exemplo() {
           ))}
         </div>
         <div className={estilos.cartaoPainel}>
-          <p className={estilos.legenda}>Sugestão de hoje · 19° · Aguaceiros</p>
+          <p className={estilos.legenda}>O teu conjunto · Dia de chuva</p>
           <p className={estilos.conjunto}>T-shirt respirável, calças de ganga e casaco leve</p>
-          <p className={estilos.motivoPainel}>Chuva prevista à tarde: um casaco leve e impermeável.</p>
+          <p className={estilos.motivoPainel}>Registado no teu histórico de hoje.</p>
         </div>
       </div>
     </div>

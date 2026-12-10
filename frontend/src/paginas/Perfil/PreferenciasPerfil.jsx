@@ -1,5 +1,7 @@
-// Secções «Sugestões» e «Notificações» do Perfil (F6, SCRUM-116).
-//   PreferenciasPerfil: até 3 estilos e as opções das sugestões → PER-05 PUT /me/preferences
+// Secções «O teu estilo» e «Notificações» do Perfil (F6, SCRUM-116).
+//   PreferenciasPerfil: até 3 estilos → PER-05 PUT /me/preferences
+//     Sem Recommendation Service (fora da entrega), as opções das sugestões (priorizarFavorito, evitarRepeticao,
+//     aprenderComUso) não aparecem (#74). O PUT exige-as, por isso são enviadas tal como vieram do GET.
 //   NotificacoesPerfil: dois interruptores independentes → SCRUM-97 / PER-06 PUT /me/notifications
 import { useState } from 'react';
 import { useApi } from '../../api/ContextoApi.jsx';
@@ -10,13 +12,6 @@ import { ESTILOS } from './partilhado.js';
 
 export const MAX_ESTILOS = 3;
 const MENSAGEM_ERRO = 'Não foi possível guardar. Tenta de novo.';
-
-/** Opções das sugestões (PreferenciasEstilo). */
-const OPCOES = [
-  { campo: 'priorizarFavorito', nome: 'Dar prioridade às peças favoritas' },
-  { campo: 'evitarRepeticao', nome: 'Evitar repetir o que usei há pouco' },
-  { campo: 'aprenderComUso', nome: 'Aprender com o que uso' },
-];
 
 /** @param {{ preferencias: object }} props  preferencias = PreferenciasVista (GET /me/preferences) */
 export function PreferenciasPerfil({ preferencias }) {
@@ -63,13 +58,13 @@ export function PreferenciasPerfil({ preferencias }) {
   const cheio = valores.estilos.length >= MAX_ESTILOS;
 
   return (
-    <Cartao as="section" className={estilos.secao} aria-labelledby="sugestoes-titulo">
-      <h2 id="sugestoes-titulo" className={estilos.secaoTitulo}>
-        Sugestões
+    <Cartao as="section" className={estilos.secao} aria-labelledby="estilo-titulo">
+      <h2 id="estilo-titulo" className={estilos.secaoTitulo}>
+        O teu estilo
       </h2>
       <form className={estilos.formulario} onSubmit={guardar} noValidate>
         <fieldset className={estilos.grupo} aria-describedby="estilos-ajuda">
-          <legend className={estilos.rotulo}>O teu estilo</legend>
+          <legend className={estilos.rotulo}>Estilos preferidos</legend>
           <p id="estilos-ajuda" className={estilos.ajuda}>
             Escolhe até {MAX_ESTILOS} estilos ({valores.estilos.length} de {MAX_ESTILOS}).
           </p>
@@ -89,16 +84,6 @@ export function PreferenciasPerfil({ preferencias }) {
               );
             })}
           </div>
-        </fieldset>
-
-        <fieldset className={estilos.grupo}>
-          <legend className={estilos.rotulo}>Como escolher as sugestões</legend>
-          {OPCOES.map(({ campo, nome }) => (
-            <label key={campo} className={estilos.interruptor}>
-              <input type="checkbox" checked={valores[campo]} onChange={(evento) => mudar({ [campo]: evento.target.checked })} />
-              {nome}
-            </label>
-          ))}
         </fieldset>
 
         {erro && (

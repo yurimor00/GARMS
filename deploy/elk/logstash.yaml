@@ -18,6 +18,10 @@ metadata:
   name: logstash
 spec:
   replicas: 1
+  # Recreate: numa atualização pára o Logstash antigo antes de arrancar o novo. Com RollingUpdate ficavam os
+  # dois ao mesmo tempo e a memória da VM do Docker (5 GB) esgotava-se (10/12/2026).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: logstash

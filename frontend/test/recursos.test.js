@@ -32,7 +32,7 @@ const CASOS = [
   ['conjuntos.eliminar', [9], 'DELETE', '/outfits/9'],
   ['conjuntos.marcarFavorito', [9, false], 'PUT', '/outfits/9/favourite', { corpo: { conjuntoFavorito: false } }],
   ['historico.listar', [{ from: '2026-12-07', to: '2026-12-13' }], 'GET', '/wear-logs', { query: { from: '2026-12-07', to: '2026-12-13' } }],
-  ['historico.estatisticas', [{ periodo: '90d' }], 'GET', '/wear-logs/stats', { query: { periodo: '90d' } }],  
+  ['historico.estatisticas', [{ periodo: '90d' }], 'GET', '/wear-logs/stats', { query: { periodo: '90d' } }],
   ['historico.registar', [{ idConjunto: 9, dataUso: '2026-12-01' }], 'POST', '/wear-logs', { corpo: { idConjunto: 9, dataUso: '2026-12-01' } }],
   ['hoje.obter', [], 'GET', '/today'],
   ['hoje.trocar', [], 'POST', '/today/shuffle'],
@@ -49,6 +49,18 @@ describe('recursos da API', () => {
     await funcao(criarApiReal(pedir), nome)(...args);
     if (opcoes) expect(pedir).toHaveBeenCalledWith(metodo, caminho, opcoes);
     else expect(pedir).toHaveBeenCalledWith(metodo, caminho);
+  });
+
+  it('guardarNotificacoes aceita lembretes de eventos', async () => {
+    const pedir = vi.fn(async () => ({}));
+
+    await criarApiReal(pedir).conta.guardarNotificacoes({
+      lembretesEventosAtivos: true,
+    });
+
+    expect(pedir).toHaveBeenCalledWith('PUT', '/me/notifications', {
+      corpo: { lembretesEventosAtivos: true },
+    });
   });
 
   it('os dados falsos têm exatamente as mesmas funções que a API real', () => {

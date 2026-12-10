@@ -21,7 +21,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml ps     # esperar por
 docker compose --env-file .env -f deploy/docker-compose.yml logs mysql
 ```
 
-Nos logs devem aparecer as linhas `[garms-init] V001__dw_principal.sql` … `[garms-init] concluído`.
+Nos logs devem aparecer as linhas `[garms-init] V001__dw_principal.sql` … `V003__preferencias_lembretes_eventos.sql` … `[garms-init] concluído`.
 
 ## 3. Ligar
 

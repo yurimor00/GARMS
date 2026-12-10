@@ -229,6 +229,67 @@
   accent-color: var(--cor-primaria);
 }
 
+/* SCRUM-97: interruptores visuais das notificações */
+
+.interruptorNotificacao {
+  position: relative;
+}
+
+.interruptorNotificacao input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.pistaNotificacao {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 44px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--cor-borda);
+  transition: background-color 0.2s ease;
+}
+
+.pistaNotificacao::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--cor-superficie);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  transition: transform 0.2s ease;
+}
+
+.interruptorNotificacao input:checked + .pistaNotificacao {
+  background: var(--cor-primaria);
+}
+
+.interruptorNotificacao input:checked + .pistaNotificacao::before {
+  transform: translateX(20px);
+}
+
+.interruptorNotificacao input:focus-visible + .pistaNotificacao {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 3px;
+}
+
+.interruptorNotificacao:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pistaNotificacao,
+  .pistaNotificacao::before {
+    transition: none;
+  }
+}
+
 /* Localização: cidades com alertas encontradas na pesquisa (SCRUM-103) */
 
 .cidades {

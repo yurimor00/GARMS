@@ -96,6 +96,8 @@ describe('dados falsos', () => {
     await expect(api.conta.guardarPreferencias({ estilos: ['casual', 'boho', 'elegante', 'classico'] }))
       .rejects.toMatchObject({ estado: 422 });
     expect(await api.conta.guardarNotificacoes(false)).toEqual({ notificacoesAtivas: false });
+    expect(await api.conta.guardarNotificacoes({ lembretesEventosAtivos: true })).toEqual({ lembretesEventosAtivos: true });
+    expect(await api.conta.obterPreferencias()).toMatchObject({ notificacoesAtivas: false, lembretesEventosAtivos: true });
     // Só cidades com alertas (SCRUM-103): coordenadas obrigatórias, grava a cidade com alertas mais próxima
     await expect(api.conta.guardarLocalizacao({ localizacaoAtiva: false, cidade: 'Angra' })).rejects.toMatchObject({
       estado: 422,

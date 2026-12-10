@@ -31,7 +31,10 @@ export function Perfil() {
       <div className={estilos.secoes}>
         <ContaPerfil conta={conta} favoritos={preferencias.favoritos} />
         <PreferenciasPerfil preferencias={preferencias} />
-        <NotificacoesPerfil ativas={preferencias.notificacoesAtivas} />
+        <NotificacoesPerfil
+          ativas={preferencias.notificacoesAtivas}
+          lembretesEventosAtivos={preferencias.lembretesEventosAtivos}
+        />
         <LocalizacaoPerfil preferencias={preferencias} />
       </div>
     );

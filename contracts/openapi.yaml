@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Experience API (EAPI)
-  version: 2.0.13
+  version: 2.0.14
   description: |-
     Contrato público da **Experience API (EAPI)** do Digital Wardrobe (Grupo 7, Engenharia de Software, Universidade dos Açores).
 
@@ -1609,12 +1609,17 @@ components:
       - usos
     Notificacoes:
       type: object
+      description: Enviar pelo menos uma das preferências; cada uma é independente da outra.
       properties:
         notificacoesAtivas:
           type: boolean
+          description: Controla o envio de weather:alert.
           example: true
-      required:
-      - notificacoesAtivas
+        lembretesEventosAtivos:
+          type: boolean
+          description: Preferência para futuros lembretes de eventos.
+          example: false
+      minProperties: 1
     PreferenciasEstilo:
       type: object
       properties:
@@ -2459,6 +2464,9 @@ components:
           notificacoesAtivas:
             type: boolean
             example: true
+          lembretesEventosAtivos:
+            type: boolean
+            example: false
           favoritos:
             description: null se a Wardrobe PAPI não responder (o resto das preferências vem na mesma, regra 7)
             anyOf:
@@ -2467,6 +2475,7 @@ components:
         required:
         - localizacaoAtiva
         - notificacoesAtivas
+        - lembretesEventosAtivos
         - favoritos
     LocalizacaoGuardada:
       type: object

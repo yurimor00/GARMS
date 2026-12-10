@@ -32,6 +32,7 @@ CAMPOS_PREFERENCIAS = {
     "latitude",
     "longitude",
     "notificacoesAtivas",
+    "lembretesEventosAtivos",
 }
 CAMPOS_VISTA = (CAMPOS_PREFERENCIAS - {"latitude", "longitude"}) | {"favoritos"}
 ESTILO = {"estilos": ["casual", "boho"], "priorizarFavorito": False, "evitarRepeticao": True, "aprenderComUso": False}
@@ -158,6 +159,7 @@ def test_PER04_conta_nova_tem_as_preferencias_por_omissao(account_papi, conta):
         "latitude": None,
         "longitude": None,
         "notificacoesAtivas": False,
+        "lembretesEventosAtivos": False,
     }
 
 
@@ -213,6 +215,15 @@ def test_PER06_ligar_notificacoes_fica_gravado_sem_evento(account_papi, conta, e
     assert resposta.json() == {"notificacoesAtivas": True}
     assert account_papi.get(f"{ME}/preferences", headers=como(conta)).json()["notificacoesAtivas"] is True
     assert eventos.esperar("user.preferences.updated", conta, segundos=1.5) == []
+
+
+def test_SCRUM97_lembretes_independentes_e_persistentes(account_papi, conta):
+    resposta = account_papi.put(f"{ME}/notifications", headers=como(conta), data={"lembretesEventosAtivos": True})
+    assert resposta.status == 200, resposta.text()
+    assert resposta.json() == {"lembretesEventosAtivos": True}
+    prefs = account_papi.get(f"{ME}/preferences", headers=como(conta)).json()
+    assert prefs["lembretesEventosAtivos"] is True
+    assert prefs["notificacoesAtivas"] is False
 
 
 def test_PER06_valor_que_nao_e_booleano_422(account_papi, conta):

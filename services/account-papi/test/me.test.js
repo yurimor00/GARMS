@@ -198,6 +198,45 @@ describe('PUT /me/notifications (PER-06)', () => {
     expect(userSapi.chamadas).toEqual([]);
   });
 
+  it('SCRUM-97: as duas preferências são independentes e mantêm-se após nova leitura', async () => {
+    const { pedir, userSapi } = montar();
+    const ativarLembretes = await pedir('put', '/me/notifications').send({ lembretesEventosAtivos: true });
+    expect(ativarLembretes.status).toBe(200);
+    expect(ativarLembretes.body).toEqual({ lembretesEventosAtivos: true });
+    expect(userSapi.chamadas[0]).toEqual(['alterarPreferencias', 7, { lembretesEventosAtivos: true }]);
+    expect((await pedir('get', '/me/preferences')).body).toMatchObject({
+      notificacoesAtivas: false,
+      lembretesEventosAtivos: true,
+    });
+    const ativarMeteorologia = await pedir('put', '/me/notifications').send({
+      notificacoesAtivas: true,
+    });
+
+    expect(ativarMeteorologia.status).toBe(200);
+    expect(ativarMeteorologia.body).toEqual({
+      notificacoesAtivas: true,
+    });
+
+    expect((await pedir('get', '/me/preferences')).body).toMatchObject({
+      notificacoesAtivas: true,
+      lembretesEventosAtivos: true,
+    });
+    const alterarAmbas = await pedir('put', '/me/notifications').send({
+      notificacoesAtivas: true,
+      lembretesEventosAtivos: false,
+    });
+    expect(alterarAmbas.status).toBe(200);
+    expect(alterarAmbas.body).toEqual({ notificacoesAtivas: true, lembretesEventosAtivos: false });
+  });
+
+  it('SCRUM-97: recusa lembretesEventosAtivos não booleano sem alterar os dados', async () => {
+    const { pedir, userSapi } = montar();
+    const resposta = await pedir('put', '/me/notifications').send({ lembretesEventosAtivos: 'sim' });
+    expect(resposta.status).toBe(422);
+    expect(resposta.body.campos.map(({ campo }) => campo)).toEqual(['lembretesEventosAtivos']);
+    expect(userSapi.chamadas).toEqual([]);
+  });
+
   it('404 se a conta já não existir', async () => {
     const res = await montar({ idUtilizador: '999' }).pedir('put', '/me/notifications').send({ notificacoesAtivas: false });
     expect(res.status).toBe(404);

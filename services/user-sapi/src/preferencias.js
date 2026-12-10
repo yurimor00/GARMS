@@ -5,12 +5,12 @@
 // formato do contrato (booleanos e números), para as rotas não terem de saber como a BD guarda.
 
 const COLUNAS_PREFERENCIA =
-  'localizacaoAtiva, cidade, latitude, longitude, notificacoesAtivas, priorizarFavorito, evitarRepeticao, aprenderComUso';
+  'localizacaoAtiva, cidade, latitude, longitude, notificacoesAtivas, lembretesEventosAtivos, priorizarFavorito, evitarRepeticao, aprenderComUso';
 
-const BOOLEANOS = ['localizacaoAtiva', 'notificacoesAtivas', 'priorizarFavorito', 'evitarRepeticao', 'aprenderComUso'];
+const BOOLEANOS = ['localizacaoAtiva', 'notificacoesAtivas', 'lembretesEventosAtivos', 'priorizarFavorito', 'evitarRepeticao', 'aprenderComUso'];
 
 // Colunas que o PATCH pode alterar. Só nomes desta lista entram no texto do SQL; os valores vão sempre em `?`.
-const COLUNAS_ALTERAVEIS = ['localizacaoAtiva', 'cidade', 'latitude', 'longitude', 'notificacoesAtivas'];
+const COLUNAS_ALTERAVEIS = ['localizacaoAtiva', 'cidade', 'latitude', 'longitude', 'notificacoesAtivas', 'lembretesEventosAtivos'];
 
 const paraNumero = (valor) => (valor === null ? null : Number(valor));
 const paraBd = (coluna, valor) => (BOOLEANOS.includes(coluna) ? Number(valor) : valor);
@@ -27,6 +27,7 @@ function paraContrato(linha, estilos) {
     latitude: paraNumero(linha.latitude),
     longitude: paraNumero(linha.longitude),
     notificacoesAtivas: Boolean(linha.notificacoesAtivas),
+    lembretesEventosAtivos: Boolean(linha.lembretesEventosAtivos),
   };
 }
 

@@ -120,7 +120,7 @@ describe('Perfil (SCRUM-116)', () => {
   it('PER-06: desliga as notificações e volta atrás se a API falhar', async () => {
     const api = novaApi();
     await abrir(api);
-    const interruptor = screen.getByLabelText(/Receber notificações/);
+    const interruptor = screen.getByLabelText('Receber alertas meteorológicos');
     expect(interruptor.checked).toBe(true);
 
     fireEvent.click(interruptor);
@@ -133,6 +133,27 @@ describe('Perfil (SCRUM-116)', () => {
     fireEvent.click(interruptor);
     expect(await screen.findByText('Serviço temporariamente indisponível.')).toBeTruthy();
     expect(interruptor.checked).toBe(false);
+  });
+
+  it('SCRUM-97: os dois interruptores guardam preferências distintas e mantêm-nas ao reabrir o perfil', async () => {
+    const api = novaApi();
+    await abrir(api);
+    const tempo = screen.getByLabelText('Receber alertas meteorológicos');
+    const eventos = screen.getByLabelText('Receber lembretes de eventos');
+    expect(tempo.checked).toBe(true);
+    expect(eventos.checked).toBe(false);
+
+    fireEvent.click(eventos);
+    await waitFor(() => expect(eventos.disabled).toBe(false));
+    expect((await api.conta.obterPreferencias())).toMatchObject({ notificacoesAtivas: true, lembretesEventosAtivos: true });
+    fireEvent.click(tempo);
+    await waitFor(() => expect(tempo.disabled).toBe(false));
+    expect((await api.conta.obterPreferencias())).toMatchObject({ notificacoesAtivas: false, lembretesEventosAtivos: true });
+
+    cleanup();
+    await abrir(api); // mesma API: simula uma nova leitura a partir das preferências guardadas
+    expect(screen.getByLabelText('Receber alertas meteorológicos').checked).toBe(false);
+    expect(screen.getByLabelText('Receber lembretes de eventos').checked).toBe(true);
   });
 
   it('SUG-04 + SUG-05: só grava uma cidade escolhida da lista, com as coordenadas', async () => {

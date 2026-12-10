@@ -25,6 +25,7 @@ export function preferenciasPorOmissao(extra = {}) {
     latitude: null,
     longitude: null,
     notificacoesAtivas: false,
+    lembretesEventosAtivos: false,
     ...extra,
   };
 }

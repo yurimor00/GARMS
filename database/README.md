@@ -7,6 +7,7 @@ MySQL 8.4, dois schemas: `dw_principal` (User SAPI e Wardrobe SAPI) e `dw_reco` 
 | `dw_schemas.mwb` | Modelo de referência (MySQL Workbench), com `Utilizador.authSub` e sem `TokenRenovacao` |
 | `migrations/V001__dw_principal.sql` | Cria o schema `dw_principal` (12 tabelas) |
 | `migrations/V002__dw_reco.sql` | Cria o schema `dw_reco` (3 tabelas) |
+| `migrations/V003__preferencias_lembretes_eventos.sql` | SCRUM-97: adiciona o interruptor persistente de lembretes de eventos à `PreferenciaUtilizador` |
 | `seeds/S001__catalogo.sql` | Categorias e etiquetas meteorológicas |
 | `users/utilizadores_servicos.sql` | Um utilizador MySQL por serviço, com privilégio mínimo e TLS obrigatório |
 
@@ -18,8 +19,9 @@ Quando o modelo `.mwb` mudar, a migração tem de mudar com ele (e vice-versa).
 
 1. `migrations/V001__dw_principal.sql`
 2. `migrations/V002__dw_reco.sql`
-3. `seeds/S001__catalogo.sql`
-4. `users/utilizadores_servicos.sql` (ver as instruções no topo do ficheiro: as passwords definem-se na sessão, nunca no ficheiro)
+3. `migrations/V003__preferencias_lembretes_eventos.sql`
+4. `seeds/S001__catalogo.sql`
+5. `users/utilizadores_servicos.sql` (ver as instruções no topo do ficheiro: as passwords definem-se na sessão, nunca no ficheiro)
 
 ## Azure Database for MySQL (servidor flexível)
 

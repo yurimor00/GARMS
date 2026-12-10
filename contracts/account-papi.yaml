@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Digital Wardrobe — Account PAPI (Process API)
-  version: 2.0.4
+  version: 2.0.5
   description: |-
     Process API da conta: ligação à conta do Auth0, perfil, preferências, localização, notificações e eliminação da conta (RGPD).
 
@@ -372,12 +372,17 @@ components:
       - ficheiro
     Notificacoes:
       type: object
+      description: Enviar pelo menos uma das preferências; cada uma é independente da outra.
       properties:
         notificacoesAtivas:
           type: boolean
+          description: Controla o envio de weather:alert.
           example: true
-      required:
-      - notificacoesAtivas
+        lembretesEventosAtivos:
+          type: boolean
+          description: Preferência para futuros lembretes de eventos.
+          example: false
+      minProperties: 1
     Localizacao:
       type: object
       properties:

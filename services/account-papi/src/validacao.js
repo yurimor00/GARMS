@@ -116,12 +116,19 @@ export function validarPreferenciasEstilo(corpo) {
   return { estilos, priorizarFavorito, evitarRepeticao, aprenderComUso };
 }
 
-/** PUT /me/notifications (Notificacoes): notificacoesAtivas obrigatório, booleano. */
+/** PUT /me/notifications: permite alterar uma ou ambas as preferências, sem afetar a outra. */
 export function validarNotificacoes(corpo) {
+  const dados = objeto(corpo);
   const campos = [];
-  const notificacoesAtivas = booleano(objeto(corpo).notificacoesAtivas, 'notificacoesAtivas', campos);
+  const alteracoes = {};
+  for (const campo of ['notificacoesAtivas', 'lembretesEventosAtivos']) {
+    if (Object.hasOwn(dados, campo)) alteracoes[campo] = booleano(dados[campo], campo, campos);
+  }
+  if (!Object.keys(alteracoes).length) {
+    campos.push({ campo: 'notificacoesAtivas', erro: 'enviar notificacoesAtivas ou lembretesEventosAtivos' });
+  }
   if (campos.length) throw validacao(campos);
-  return { notificacoesAtivas };
+  return alteracoes;
 }
 
 // --- SCRUM-126: localização (SUG-05) -------------------------------------------------------------

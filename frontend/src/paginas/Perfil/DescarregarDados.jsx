@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useApi } from '../../api/ContextoApi.jsx';
 import { ErroApi } from '../../api/cliente.js';
-import { Botao } from '../../componentes';
+import { Botao, Cartao } from '../../componentes';
 import estilos from './Perfil.module.css';
 
 const MENSAGEM_ERRO = 'Não foi possível descarregar os teus dados. Tenta de novo.';
@@ -41,13 +41,15 @@ export function DescarregarDados() {
   }
 
   return (
-    <section className={estilos.privacidade} aria-labelledby="privacidade-titulo">
-      <h2 id="privacidade-titulo">Privacidade e dados</h2>
+    <Cartao as="section" className={`${estilos.secao} ${estilos.privacidade}`} aria-labelledby="privacidade-titulo">
+      <h2 id="privacidade-titulo" className={estilos.secaoTitulo}>
+        Privacidade e dados
+      </h2>
       <p>Descarrega uma cópia dos teus dados em JSON: perfil, preferências, peças (com o link das fotos), conjuntos, histórico e eventos.</p>
       <Botao variante="secundario" onClick={descarregar} disabled={aDescarregar}>
         {aDescarregar ? 'A preparar…' : 'Descarregar os meus dados'}
       </Botao>
       {erro && <p role="alert">{erro}</p>}
-    </section>
+    </Cartao>
   );
 }

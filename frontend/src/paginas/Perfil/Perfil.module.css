@@ -1,12 +1,20 @@
 /*
- * Perfil (SCRUM-116, SCRUM-98, SCRUM-99, SCRUM-103): secções em cartões, uma por baixo da outra no mobile
- * e em duas colunas no desktop. Cores, espaços e raios só dos tokens.
+ * Perfil (SCRUM-116, SCRUM-98, SCRUM-99, SCRUM-103): secções em cartões, uma por baixo da outra no mobile.
+ * No desktop, duas colunas independentes: à esquerda a conta e as ações (dados, eliminar, sair), à direita
+ * as preferências (estilo, notificações, localização). Cores, espaços e raios só dos tokens.
  */
 
-.secoes {
+.grelha,
+.grupoPreferencias,
+.grupoAcoes {
   display: flex;
   flex-direction: column;
   gap: var(--espaco-4);
+}
+
+/* No mobile, as ações da conta ficam um pouco mais afastadas das preferências */
+.grupoAcoes {
+  margin-top: var(--espaco-4);
 }
 
 .secao {
@@ -322,19 +330,20 @@
 
 /* Privacidade, Eliminar conta e Terminar sessão */
 
-.privacidade,
-.sair {
-  margin-top: var(--espaco-8);
+.privacidade p {
+  margin: 0;
 }
 
-.privacidade p,
+.privacidade button {
+  align-self: flex-start;
+}
+
 .zonaPerigo p {
   margin: 0 0 var(--espaco-3);
 }
 
 /* Eliminar conta (SCRUM-99): zona de perigo, com as cores de erro dos tokens */
 .zonaPerigo {
-  margin-top: var(--espaco-8);
   padding: var(--espaco-4);
   border: 1px solid var(--cor-erro);
   border-radius: var(--raio);
@@ -342,7 +351,8 @@
 }
 
 .zonaPerigo h2 {
-  margin-top: 0;
+  margin: 0 0 var(--espaco-3);
+  font-size: 1.125rem; /* igual ao título das outras secções */
   color: var(--cor-erro);
 }
 
@@ -363,14 +373,28 @@
 }
 
 @media (min-width: 900px) {
-  .secoes {
+  /* A coluna das preferências ocupa as duas linhas: as alturas das colunas não dependem uma da outra */
+  .grelha {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'conta preferencias'
+      'acoes preferencias';
     align-items: start;
   }
 
-  .zonaPerigo {
-    padding: var(--espaco-6);
+  .grupoConta {
+    grid-area: conta;
+  }
+
+  .grupoPreferencias {
+    grid-area: preferencias;
+  }
+
+  .grupoAcoes {
+    grid-area: acoes;
+    margin-top: 0;
   }
 
   .acoes {

@@ -25,6 +25,17 @@ O resumo fica em `tests/reports/desempenho-<teste>.json` (fora do Git).
 **Antes da carga:** desligar a Elastic Stack e pôr os serviços nas 2 réplicas do manifesto (`deploy/elk/README.md`,
 «Desligar»). Com as duas coisas ligadas, a memória do cluster não chega.
 
+**Rate limiting:** a EAPI deixa cada utilizador fazer 300 pedidos por minuto (#71). Os dois testes usam um só
+utilizador de teste e passam esse valor (o do catálogo faz ~450 pedidos por minuto e a carga chega aos ~3700),
+por isso receberiam 429. Subir o limite só durante os testes e repor no fim:
+
+```bash
+kubectl -n garms set env deploy/eapi RATE_LIMIT_PER_MINUTE=100000   # reinicia as réplicas da EAPI
+tests/performance/correr.ps1 catalogo
+tests/performance/correr.ps1 carga
+kubectl -n garms set env deploy/eapi RATE_LIMIT_PER_MINUTE-          # volta aos 300
+```
+
 ## Distribuição pelas réplicas
 
 A EAPI não diz em que réplica respondeu, mas cada réplica regista cada pedido no seu log (`pino-http`). Depois da

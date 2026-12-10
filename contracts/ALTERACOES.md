@@ -265,6 +265,15 @@ Decisão «Alertas ativos guardados no Redis».
 - **openapi.yaml:** só a descrição do `/ws` muda. Ao ligar, quem tem notificações ativas e localização recebe logo um `weather:alert` por cada alerta ainda ativo.
 - **Falhas:** se a Account PAPI ou a Weather SAPI falharem ao ligar, a ligação continua, só sem os alertas antigos.
 
+### Anular um registo do histórico (HIS-04): fora desta entrega
+
+Decisão «Histórico sem anular registos».
+
+- **O que fica por implementar:** o `DELETE /wear-logs/{idRegistoUso}` (HIS-04) continua no `openapi.yaml` e no `wardrobe-sapi.yaml`, mas não existe na EAPI, na Wardrobe PAPI nem na Wardrobe SAPI, e o histórico da app não tem o botão «Anular». O evento `planner.wearlog.deleted` também não é publicado. O filtro `idPeca` do `GET /wear-logs` (WDB-03) fica igualmente por fazer.
+- **Porquê:** o HIS-04 serve só para corrigir enganos (conjunto ou dia errado), não para limpar o histórico. O volume não é um problema: cerca de um registo por dia por utilizador, o `GET /wear-logs` lê no máximo 92 dias pelo índice `ix_registo_data (idUtilizador, dataUso)` e as estatísticas só olham para 30 ou 90 dias. Implementá-lo na véspera da entrega mexia em três serviços e no frontend para um caso raro.
+- **Consequência:** um registo feito por engano fica no histórico e conta nas estatísticas (HIS-03). A BD não impede dois registos no mesmo dia.
+- **Melhoria futura:** implementar o HIS-04 como está no contrato (EAPI → Wardrobe PAPI → Wardrobe SAPI, 204, posse com 404) e avisar quando já existe um registo nesse dia.
+
 ## Fora dos contratos (por atualizar)
 
 - **`dw_schemas.mwb`:**

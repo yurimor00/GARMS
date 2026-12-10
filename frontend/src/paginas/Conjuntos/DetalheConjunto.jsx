@@ -1,12 +1,21 @@
 // Detalhe de um conjunto (rota /outfits/:idConjunto), F4 (SCRUM-114): OTF-02 (ver), OTF-06 (favorito),
 // ligação para editar (OTF-04) e eliminar com confirmação (OTF-05).
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApi } from '../../api/ContextoApi.jsx';
 import { usePedido } from '../../api/usePedido.js';
 import { ACarregar, Botao, EstadoErro } from '../../componentes';
 import { BotaoFavorito } from './BotaoFavorito.jsx';
 import estilos from './DetalheConjunto.module.css';
+
+// O conjunto (PecaNoConjunto) só traz idPeca, miniatura e se foi eliminada: os nomes vêm da lista de peças.
+const TAMANHO_PAGINA_PECAS = 100;
+const LIMITE_NOME = 22;
+
+function encurtarNome(nome, limite = LIMITE_NOME) {
+  const limpo = (nome ?? '').trim();
+  return limpo.length > limite ? `${limpo.slice(0, limite - 1).trimEnd()}…` : limpo;
+}
 
 export function DetalheConjunto() {
   const api = useApi();
@@ -20,6 +29,16 @@ export function DetalheConjunto() {
   const { dados: conjunto, erro, aCarregar, recarregar } = usePedido(
     () => api.conjuntos.obter(idConjunto),
     [idConjunto],
+  );
+
+  // Os nomes são um extra: se este pedido falhar, a página mostra na mesma as peças.
+  const { dados: dadosPecas } = usePedido(
+    () => api.pecas.listar({ page: 1, size: TAMANHO_PAGINA_PECAS }),
+    [],
+  );
+  const nomesPorId = useMemo(
+    () => new Map((dadosPecas?.items ?? []).map((p) => [p.idPeca, p.nome])),
+    [dadosPecas],
   );
 
   function pedirConfirmacao() {
@@ -124,31 +143,38 @@ export function DetalheConjunto() {
         <h2 className={estilos.subtitulo}>Peças incluídas</h2>
 
         <ul className={estilos.grelhaPecas}>
-          {pecas.map((peca, indice) => (
-            <li
-              key={`${peca.idPeca}-${indice}`}
-              className={`${estilos.cartaoPeca} ${peca.eliminada ? estilos.eliminada : ''}`}
-            >
-              <div className={estilos.moldura}>
-                {peca.miniaturaUrl ? (
-                  <img src={peca.miniaturaUrl} alt={`Peça #${peca.idPeca}`} className={estilos.imagem} />
-                ) : (
-                  <span className={estilos.semImagem}>Peça #{peca.idPeca}</span>
-                )}
-              </div>
+          {pecas.map((peca, indice) => {
+            const nomeCompleto = nomesPorId.get(peca.idPeca) ?? (peca.eliminada ? 'Peça removida' : 'Peça');
+            return (
+              <li
+                key={`${peca.idPeca}-${indice}`}
+                className={`${estilos.cartaoPeca} ${peca.eliminada ? estilos.eliminada : ''}`}
+              >
+                <div className={estilos.moldura}>
+                  {peca.miniaturaUrl ? (
+                    <img src={peca.miniaturaUrl} alt={nomeCompleto} className={estilos.imagem} />
+                  ) : (
+                    <span className={estilos.semImagem} aria-hidden="true">
+                      {nomeCompleto[0]?.toUpperCase()}
+                    </span>
+                  )}
+                </div>
 
-              <div className={estilos.infoPeca}>
-                <span className={estilos.idPeca}>Peça #{peca.idPeca}</span>
-                {peca.eliminada ? (
-                  <span className={estilos.avisoEliminada}>Removida do guarda-roupa</span>
-                ) : (
-                  <Link to={`/pieces/${peca.idPeca}`} className={estilos.ligacaoPeca}>
-                    Ver peça
-                  </Link>
-                )}
-              </div>
-            </li>
-          ))}
+                <div className={estilos.infoPeca}>
+                  <span className={estilos.nomePeca} title={nomeCompleto}>
+                    {encurtarNome(nomeCompleto)}
+                  </span>
+                  {peca.eliminada ? (
+                    <span className={estilos.avisoEliminada}>Removida do guarda-roupa</span>
+                  ) : (
+                    <Link to={`/pieces/${peca.idPeca}`} className={estilos.ligacaoPeca}>
+                      Ver peça
+                    </Link>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </section>
     </div>

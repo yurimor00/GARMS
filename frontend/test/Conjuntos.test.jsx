@@ -128,6 +128,14 @@ describe('Detalhe do conjunto (OTF-02, OTF-05, OTF-06)', () => {
     expect(screen.getByRole('button', { name: 'Remover dos favoritos' })).toBeTruthy();
   });
 
+  it('OTF-02: mostra o nome de cada peça em vez do número', async () => {
+    abrir('/outfits/9');
+    expect(await screen.findByText('Camisola de lã')).toBeTruthy();
+    expect(screen.getByText('Calças de ganga')).toBeTruthy();
+    expect(screen.getByText('Sapatilhas')).toBeTruthy();
+    expect(screen.queryByText(/Peça #/)).toBeNull();
+  });
+
   it('OTF-06: marca como favorito', async () => {
     const api = abrir('/outfits/10');
     fireEvent.click(await screen.findByRole('button', { name: 'Marcar como favorito' }));

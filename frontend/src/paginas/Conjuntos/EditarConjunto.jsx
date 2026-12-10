@@ -7,6 +7,13 @@ import { ErroApi } from '../../api/cliente.js';
 import { usePedido } from '../../api/usePedido.js';
 import { ACarregar, Botao, EstadoErro, EstadoVazio } from '../../componentes';
 import estilos from './CriarConjunto.module.css';
+import {
+  SLOTS_CONJUNTO,
+  alternarPecaNosSlots,
+  idsDosSlots,
+  mapearSlotsIniciais,
+  slotAceitaPeca,
+} from './slotsConjunto.js';
 
 const TAMANHO_PAGINA_PECAS = 100;
 
@@ -18,36 +25,6 @@ const ROTULOS_ESTILO = {
   desportivo: 'Desportivo',
   streetwear: 'Streetwear',
   boho: 'Boho',
-};
-
-const SLOTS_CONJUNTO = [
-  {
-    chave: 'top',
-    rotulo: 'Top',
-    palavras: ['top', 'camisola', 't-shirt', 'camisa', 'blusa', 'malha', 'partes de cima'],
-  },
-  {
-    chave: 'bottom',
-    rotulo: 'Bottom',
-    palavras: ['bottom', 'calça', 'calcas', 'jeans', 'saia', 'calções', 'calcoes', 'partes de baixo'],
-  },
-  {
-    chave: 'outer',
-    rotulo: 'Outer',
-    palavras: ['outer', 'casaco', 'blusão', 'blusao', 'sobretudo', 'parka', 'casacos'],
-  },
-  {
-    chave: 'shoes',
-    rotulo: 'Shoes',
-    palavras: ['shoe', 'sapat', 'ténis', 'tenis', 'bota', 'sandália', 'sandalia', 'calçado', 'calcado'],
-  },
-];
-
-const SLOTS_INICIAIS = {
-  top: null,
-  bottom: null,
-  outer: null,
-  shoes: null,
 };
 
 function rotuloEstilo(codigo) {
@@ -65,35 +42,6 @@ function chaveCategoria(peca) {
 
 function rotuloCategoria(peca) {
   return peca.categoria?.nome?.trim() || 'Outros';
-}
-
-function slotDaPeca(peca) {
-  const texto = `${peca.categoria?.nome ?? ''} ${peca.nome ?? ''}`.toLowerCase();
-  const encontrado = SLOTS_CONJUNTO.find((slot) => slot.palavras.some((palavra) => texto.includes(palavra)));
-  return encontrado?.chave ?? 'top';
-}
-
-function mapearSlotsIniciais(pecasConjunto, pecasCatalogo) {
-  const slots = { ...SLOTS_INICIAIS };
-  const usadas = new Set();
-
-  for (const item of pecasConjunto ?? []) {
-    const idPeca = typeof item === 'object' && item !== null ? item.idPeca : item;
-    if (idPeca === undefined || idPeca === null || usadas.has(idPeca)) continue;
-    usadas.add(idPeca);
-
-    const pecaCompleta = pecasCatalogo.find((p) => p.idPeca === idPeca) ?? item;
-    const preferido = slotDaPeca(pecaCompleta);
-
-    if (slots[preferido] === null) {
-      slots[preferido] = idPeca;
-    } else {
-      const livre = SLOTS_CONJUNTO.find((s) => slots[s.chave] === null);
-      if (livre) slots[livre.chave] = idPeca;
-    }
-  }
-
-  return slots;
 }
 
 function FormularioEdicaoConjunto({ conjunto, pecasAtivas, estilosDisponiveis }) {
@@ -124,7 +72,10 @@ function FormularioEdicaoConjunto({ conjunto, pecasAtivas, estilosDisponiveis })
   const [nome, setNome] = useState(() => conjunto?.nome ?? '');
   const [codigoEstilo, setCodigoEstilo] = useState(() => conjunto?.codigoEstilo ?? '');
   const [slotsSelecionados, setSlotsSelecionados] = useState(() =>
-    mapearSlotsIniciais(conjunto?.pecas ?? [], pecasDisponiveis),
+    mapearSlotsIniciais(
+      (conjunto?.pecas ?? []).map((p) => (typeof p === 'object' && p !== null ? p.idPeca : p)),
+      new Map(pecasDisponiveis.map((p) => [p.idPeca, p])),
+    ),
   );
   const [erroValidacao, setErroValidacao] = useState({});
   const [erroEnvio, setErroEnvio] = useState(null);
@@ -153,39 +104,20 @@ function FormularioEdicaoConjunto({ conjunto, pecasAtivas, estilosDisponiveis })
   }, [pecasAtivas]);
 
   const pecasVisiveis = useMemo(() => {
-    if (filtroAtivo === 'all') return pecasAtivas;
-    return pecasAtivas.filter((peca) => chaveCategoria(peca) === filtroAtivo);
-  }, [pecasAtivas, filtroAtivo]);
+    const filtradas =
+      filtroAtivo === 'all' ? pecasAtivas : pecasAtivas.filter((peca) => chaveCategoria(peca) === filtroAtivo);
+    return slotAtivo ? filtradas.filter((peca) => slotAceitaPeca(slotAtivo, peca)) : filtradas;
+  }, [pecasAtivas, filtroAtivo, slotAtivo]);
 
-  const idsSelecionados = useMemo(() => {
-    const unicos = [];
-    const vistos = new Set();
-    for (const slot of SLOTS_CONJUNTO) {
-      const id = slotsSelecionados[slot.chave];
-      if (id !== null && id !== undefined && !vistos.has(id)) {
-        vistos.add(id);
-        unicos.push(id);
-      }
-    }
-    return unicos;
-  }, [slotsSelecionados]);
+  const idsSelecionados = useMemo(() => idsDosSlots(slotsSelecionados), [slotsSelecionados]);
 
   const conjuntoIdsSelecionados = useMemo(() => new Set(idsSelecionados), [idsSelecionados]);
 
   function clicarSlot(chaveSlot) {
     if (aGuardar) return;
-    const proximoSlotAtivo = slotAtivo === chaveSlot ? null : chaveSlot;
-    setSlotAtivo(proximoSlotAtivo);
-
-    if (proximoSlotAtivo) {
-      const slot = SLOTS_CONJUNTO.find((s) => s.chave === chaveSlot);
-      const filtroCorrespondente = filtrosCategoria.find(
-        (f) => f.id !== 'all' && slot?.palavras.some((p) => f.rotulo.toLowerCase().includes(p)),
-      );
-      if (filtroCorrespondente) {
-        setFiltroAtivo(filtroCorrespondente.id);
-      }
-    }
+    // Com um espaço ativo, a grelha mostra só as peças que podem ir para esse espaço.
+    setSlotAtivo((atual) => (atual === chaveSlot ? null : chaveSlot));
+    setFiltroAtivo('all');
   }
 
   function limparSlot(evento, chaveSlot) {
@@ -202,30 +134,11 @@ function FormularioEdicaoConjunto({ conjunto, pecasAtivas, estilosDisponiveis })
   function alternarPeca(peca) {
     if (aGuardar) return;
     setErroEnvio(null);
-    setErroValidacao((prev) => ({ ...prev, pecas: undefined }));
-
-    setSlotsSelecionados((prev) => {
-      const proximo = { ...prev };
-      const destino = slotAtivo ?? slotDaPeca(peca);
-
-      if (proximo[destino] === peca.idPeca) {
-        proximo[destino] = null;
-        return proximo;
-      }
-
-      for (const slot of SLOTS_CONJUNTO) {
-        if (proximo[slot.chave] === peca.idPeca) {
-          proximo[slot.chave] = null;
-        }
-      }
-
-      proximo[destino] = peca.idPeca;
-      return proximo;
-    });
-
-    if (slotAtivo) {
-      setSlotAtivo(null);
-    }
+    const { slots, erro } = alternarPecaNosSlots(slotsSelecionados, peca, slotAtivo);
+    setErroValidacao((prev) => ({ ...prev, pecas: erro ?? undefined }));
+    if (erro) return;
+    setSlotsSelecionados(slots);
+    if (slotAtivo) setSlotAtivo(null);
   }
 
   function descartar() {
@@ -271,7 +184,7 @@ function FormularioEdicaoConjunto({ conjunto, pecasAtivas, estilosDisponiveis })
       .filter((id) => id !== undefined && id !== null);
     const pecasAlteradas =
       idsSelecionados.length !== idsAnteriores.length ||
-      idsSelecionados.some((id, idx) => id !== idsAnteriores[idx]);
+      idsSelecionados.some((id) => !idsAnteriores.includes(id));
 
     if (pecasAlteradas) {
       alteracoes.pecas = idsSelecionados;
@@ -512,7 +425,9 @@ function FormularioEdicaoConjunto({ conjunto, pecasAtivas, estilosDisponiveis })
             <EstadoVazio
               titulo="Sem peças disponíveis"
               texto={
-                filtroAtivo === 'all'
+                slotSelecionadoInfo
+                  ? `Não tens peças que possam ir para ${slotSelecionadoInfo.rotulo}.`
+                  : filtroAtivo === 'all'
                   ? 'Adiciona peças ao teu guarda-roupa antes de editares um conjunto.'
                   : 'Não há peças registadas nesta categoria.'
               }

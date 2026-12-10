@@ -137,8 +137,7 @@ export function Peca() {
                 >
                   <h2 id="eliminar-titulo">Eliminar esta peça?</h2>
                   <p id="eliminar-texto">
-                    Sai do guarda-roupa e deixa de aparecer nas sugestões. Nos conjuntos onde está, fica marcada como
-                    eliminada.
+                    Sai do guarda-roupa. Nos conjuntos e no histórico onde está, fica marcada como eliminada.
                   </p>
                   <div className={estilos.acoes}>
                     <Botao variante="perigo" onClick={eliminar} disabled={aEliminar}>

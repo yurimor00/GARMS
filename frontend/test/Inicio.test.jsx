@@ -26,7 +26,7 @@ describe('Inicio', () => {
     expect(screen.getByText('GARMS')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'O teu guarda-roupa, sempre contigo.' })).toBeTruthy();
     const destaques = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(destaques).toEqual(['O teu guarda-roupa digital', 'Conjuntos prontos a vestir', 'Uma sugestão por dia']);
+    expect(destaques).toEqual(['O teu guarda-roupa digital', 'Conjuntos prontos a vestir', 'O tempo do dia']);
   });
 
   it('«Entrar» e «Já tenho conta» abrem o login do Auth0 e voltam a «/»', () => {
@@ -48,7 +48,7 @@ describe('Inicio', () => {
     }
   });
 
-  it('a ilustração da sugestão é decorativa (escondida dos leitores de ecrã)', () => {
+  it('a ilustração é decorativa (escondida dos leitores de ecrã)', () => {
     const { container } = abrir();
     const imagens = container.querySelectorAll('img');
     expect(imagens.length).toBe(10);

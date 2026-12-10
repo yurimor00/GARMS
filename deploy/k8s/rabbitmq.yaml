@@ -58,18 +58,25 @@ spec:
               containerPort: 5672
             - name: gestao
               containerPort: 15672
+          # Probes (10/12/2026): o rabbitmq-diagnostics lança uma VM Erlang nova em cada verificação. Com o CPU
+          # disputado (ex.: ELK ligado) demorava mais do que o timeout, e a liveness reiniciava o RabbitMQ a meio
+          # do arranque, sem fim. O startupProbe dá até 5 min ao arranque; a readiness passa a TCP (barata).
+          startupProbe:
+            tcpSocket:
+              port: amqp
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
-            exec:
-              command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]
-            initialDelaySeconds: 15
+            tcpSocket:
+              port: amqp
             periodSeconds: 15
-            timeoutSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
             exec:
               command: ["rabbitmq-diagnostics", "-q", "ping"]
-            initialDelaySeconds: 60
             periodSeconds: 30
-            timeoutSeconds: 15
+            timeoutSeconds: 30
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m

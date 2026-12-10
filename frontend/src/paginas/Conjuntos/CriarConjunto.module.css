@@ -193,12 +193,13 @@
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  padding: 0.7rem 0.85rem;
-  border-radius: 0.65rem;
-  border: 1px solid #d5dbd7;
-  background: #ffffff;
-  /* 16 px: abaixo disto, o Safari do iPhone faz zoom ao tocar na caixa e ela parece sair do ecrã */
-  font-size: 1rem;
+  /* Mesmo aspeto dos campos do Perfil e do resto da app */
+  min-height: 44px;
+  padding: 0 var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pequeno);
+  background-color: var(--cor-superficie);
+  color: var(--cor-texto);
 }
 
 .catalogo {

@@ -13,7 +13,6 @@ import { rotasCatalogo } from './rotas/catalogo.js';
 import { rotasContadores } from './rotas/contadores.js';
 import { rotasExportacao } from './rotas/exportacao.js';
 import { rotasFotos } from './rotas/fotos.js';
-import { rotasLimpezaUploads } from './rotas/limpezaUploads.js';
 import { rotasPecas } from './rotas/pecas.js';
 import { rotasConjuntos } from './rotas/conjuntos.js';
 import { rotasRegistosUso } from './rotas/registosUso.js';
@@ -39,7 +38,6 @@ export function criarApp({
   catalogo,
   pecas,
   fotos,
-  limpezaUploads,
   conjuntos,
   registosUso,
   contadores,
@@ -64,7 +62,6 @@ export function criarApp({
   // Rotas do contrato (contracts/wardrobe-sapi.yaml). O /photos recebe multipart, que o express.json
   // acima ignora (só lê application/json): quem abre o ficheiro é o receberImagem() da rota.
   app.use('/api/v1', rotasFotos(fotos));
-  if (limpezaUploads) app.use('/api/v1', rotasLimpezaUploads(limpezaUploads));
   app.use('/api/v1', rotasCatalogo(catalogo));
   app.use('/api/v1', rotasPecas(pecas, fotos));
   app.use('/api/v1', rotasConjuntos(conjuntos, fotos));

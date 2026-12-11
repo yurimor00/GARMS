@@ -36,14 +36,8 @@ SET @sql = NULL;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.Utilizador            TO 'garms_user_sapi'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.PreferenciaUtilizador TO 'garms_user_sapi'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.EstiloUtilizador      TO 'garms_user_sapi'@'%';
-GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.LimpezaFotosPendente TO 'garms_user_sapi'@'%';
-GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.EliminacaoContaPendente TO 'garms_user_sapi'@'%';
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.BloqueioIdentidadeEliminada TO 'garms_user_sapi'@'%';
 
 -- --- Wardrobe SAPI ------------------------------------------------------------
-GRANT SELECT ON dw_principal.Utilizador TO 'garms_wardrobe_sapi'@'%';
-GRANT SELECT ON dw_principal.EliminacaoContaPendente TO 'garms_wardrobe_sapi'@'%';
 GRANT SELECT ON dw_principal.Categoria             TO 'garms_wardrobe_sapi'@'%';
 GRANT SELECT ON dw_principal.EtiquetaMeteorologica TO 'garms_wardrobe_sapi'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.Peca                      TO 'garms_wardrobe_sapi'@'%';
@@ -56,6 +50,3 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.Evento                    T
 
 -- --- Recommendation Service ---------------------------------------------------
 GRANT SELECT, INSERT, UPDATE, DELETE ON dw_reco.* TO 'garms_reco'@'%';
-
--- SCRUM-49 V006: diário de uploads e compensação de objetos específicos.
-GRANT SELECT, INSERT, UPDATE, DELETE ON dw_principal.UploadFotoPendente TO 'garms_wardrobe_sapi'@'%';

@@ -1,8 +1,6 @@
-// SCRUM49_PASSO214_ADAPTADO
 // Testes unitários do acesso aos dados (passo 3 do SCRUM-105), com um pool do MySQL falso.
 // Os testes contra o MySQL real ficam nos testes de integração (passo 5).
 import { describe, expect, it, vi } from 'vitest';
-import { adaptarPoolTransacional, adaptarLigacaoTransacional, chamadasSemGuarda } from './suporte-transacoes.js';
 import { ErroApi } from '@garms/common';
 import { criarRepositorioUtilizadores } from '../src/utilizadores.js';
 
@@ -41,29 +39,26 @@ function ligacaoFalsa(respostas) {
 describe('User SAPI: repositório de utilizadores', () => {
   it('ACC-01 procurarPorAuthSub: SQL parametrizado, colunas explícitas e devolve o utilizador', async () => {
     const pool = { execute: vi.fn(async () => [[SARA]]) };
-    const repo = criarRepositorioUtilizadores(adaptarPoolTransacional(pool));
+    const repo = criarRepositorioUtilizadores(pool);
 
     expect(await repo.procurarPorAuthSub('google-oauth2|123')).toEqual(SARA);
     const [sql, params] = pool.execute.mock.calls[0];
-    expect(sql).toContain('FROM Utilizador AS u');
-    expect(sql).toContain('WHERE u.authSub = ?');
-    expect(sql).toContain('FROM EliminacaoContaPendente AS e');
+    expect(sql).toBe('SELECT idUtilizador, authSub, nome, email, fotoPerfil, dataCriado FROM Utilizador WHERE authSub = ?');
     expect(params).toEqual(['google-oauth2|123']);
   });
 
   it('procurarPorAuthSub e obterPorId devolvem null quando não há linha', async () => {
     const pool = { execute: vi.fn(async () => [[]]) };
-    const repo = criarRepositorioUtilizadores(adaptarPoolTransacional(pool));
+    const repo = criarRepositorioUtilizadores(pool);
     expect(await repo.procurarPorAuthSub('nao-existe')).toBeNull();
     expect(await repo.obterPorId(999)).toBeNull();
   });
 
   it('obterPorId: o id vai como parâmetro, nunca colado no SQL', async () => {
     const pool = { execute: vi.fn(async () => [[SARA]]) };
-    await criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).obterPorId(7);
+    await criarRepositorioUtilizadores(pool).obterPorId(7);
     const [sql, params] = pool.execute.mock.calls[0];
-    expect(sql).toContain('WHERE u.idUtilizador = ?');
-    expect(sql).toContain('FROM EliminacaoContaPendente AS e');
+    expect(sql).toMatch(/WHERE idUtilizador = \?$/);
     expect(sql).not.toMatch(/\*/);
     expect(params).toEqual([7]);
   });
@@ -72,7 +67,7 @@ describe('User SAPI: repositório de utilizadores', () => {
     const ligacao = ligacaoFalsa([[{ insertId: 7 }], [{ affectedRows: 1 }], [[SARA]]]);
     const pool = { getConnection: vi.fn(async () => ligacao) };
 
-    const criado = await criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).criar({
+    const criado = await criarRepositorioUtilizadores(pool).criar({
       authSub: 'google-oauth2|123',
       nome: 'Sara Freire',
       email: 'sara@exemplo.pt',
@@ -80,11 +75,9 @@ describe('User SAPI: repositório de utilizadores', () => {
 
     expect(criado).toEqual(SARA);
     expect(ligacao.beginTransaction).toHaveBeenCalledOnce();
-    expect(ligacao.execute.mock.calls[0][0]).toContain('INSERT INTO Utilizador (authSub, nome, email)');
-    expect(ligacao.execute.mock.calls[0][0]).toContain('FROM EliminacaoContaPendente');
-    expect(ligacao.execute.mock.calls[0][0]).toContain('FROM BloqueioIdentidadeEliminada');
-    expect(ligacao.execute.mock.calls[0][1]).toEqual([
-      'google-oauth2|123', 'Sara Freire', 'sara@exemplo.pt', 'google-oauth2|123', 'google-oauth2|123',
+    expect(ligacao.execute.mock.calls[0]).toEqual([
+      'INSERT INTO Utilizador (authSub, nome, email) VALUES (?, ?, ?)',
+      ['google-oauth2|123', 'Sara Freire', 'sara@exemplo.pt'],
     ]);
     // Só o idUtilizador: os valores por omissão são os DEFAULT da tabela
     expect(ligacao.execute.mock.calls[1]).toEqual(['INSERT INTO PreferenciaUtilizador (idUtilizador) VALUES (?)', [7]]);
@@ -99,7 +92,7 @@ describe('User SAPI: repositório de utilizadores', () => {
     const pool = { getConnection: vi.fn(async () => ligacao) };
 
     await expect(
-      criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).criar({ authSub: 'a', nome: 'b', email: 'c@d.pt' }),
+      criarRepositorioUtilizadores(pool).criar({ authSub: 'a', nome: 'b', email: 'c@d.pt' }),
     ).rejects.toBe(falha);
     expect(ligacao.rollback).toHaveBeenCalledOnce();
     expect(ligacao.commit).not.toHaveBeenCalled();
@@ -110,7 +103,7 @@ describe('User SAPI: repositório de utilizadores', () => {
     const ligacao = ligacaoFalsa([erroDuplicado()]);
     const pool = { getConnection: vi.fn(async () => ligacao) };
 
-    const erro = await criarRepositorioUtilizadores(adaptarPoolTransacional(pool))
+    const erro = await criarRepositorioUtilizadores(pool)
       .criar({ authSub: 'a', nome: 'b', email: 'sara@exemplo.pt' })
       .catch((e) => e);
 
@@ -123,63 +116,26 @@ describe('User SAPI: repositório de utilizadores', () => {
 
   it('PER-01 / PER-02 alterar: só os campos enviados, parametrizado, e devolve o utilizador atualizado', async () => {
     const pool = { execute: vi.fn().mockResolvedValueOnce([{ affectedRows: 1 }]).mockResolvedValueOnce([[SARA]]) };
-    const repo = criarRepositorioUtilizadores(adaptarPoolTransacional(pool));
+    const repo = criarRepositorioUtilizadores(pool);
 
     expect(await repo.alterar(7, { nome: 'Sara F.', fotoPerfil: null })).toEqual(SARA);
-    expect(pool.execute.mock.calls[0][0]).toContain('UPDATE Utilizador AS u SET nome = ?, fotoPerfil = ?');
-    expect(pool.execute.mock.calls[0][0]).toContain('FROM EliminacaoContaPendente AS e');
-    expect(pool.execute.mock.calls[0][1]).toEqual(['Sara F.', null, 7]);
-    expect(pool.execute.mock.calls[1][0]).toContain('WHERE u.idUtilizador = ?');
-    expect(pool.execute.mock.calls[1][0]).toContain('FROM EliminacaoContaPendente AS e');
+    expect(pool.execute.mock.calls[0]).toEqual([
+      'UPDATE Utilizador SET nome = ?, fotoPerfil = ? WHERE idUtilizador = ?',
+      ['Sara F.', null, 7],
+    ]);
+    expect(pool.execute.mock.calls[1][0]).toBe(
+      'SELECT idUtilizador, authSub, nome, email, fotoPerfil, dataCriado FROM Utilizador WHERE idUtilizador = ?',
+    );
   });
 
   it('alterar devolve null quando o utilizador não existe', async () => {
     const pool = { execute: vi.fn().mockResolvedValueOnce([{ affectedRows: 0 }]).mockResolvedValueOnce([[]]) };
-    expect(await criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).alterar(999, { nome: 'X' })).toBeNull();
+    expect(await criarRepositorioUtilizadores(pool).alterar(999, { nome: 'X' })).toBeNull();
   });
 
   it('alterar ignora campos fora da lista (email e authSub não se alteram aqui)', async () => {
     const pool = { execute: vi.fn().mockResolvedValueOnce([{}]).mockResolvedValueOnce([[SARA]]) };
-    await criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).alterar(7, { nome: 'Sara', email: 'outro@x.pt', authSub: 'x' });
-    expect(pool.execute.mock.calls[0][0]).toContain('UPDATE Utilizador AS u SET nome = ?');
-    expect(pool.execute.mock.calls[0][0]).toContain('FROM EliminacaoContaPendente AS e');
-  });
-});
-
-
-describe('SCRUM-49: conta com eliminacao pendente', () => {
-  it('oculta a conta das consultas por authSub', async () => {
-    const pool = { execute: vi.fn(async () => [[]]) };
-    expect(await criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).procurarPorAuthSub('auth0|pendente')).toBeNull();
-    expect(pool.execute.mock.calls[0][0]).toContain('NOT EXISTS');
-    expect(pool.execute.mock.calls[0][0]).toContain('EliminacaoContaPendente');
-  });
-
-  it('oculta a conta das consultas por id', async () => {
-    const pool = { execute: vi.fn(async () => [[]]) };
-    expect(await criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).obterPorId(7)).toBeNull();
-    expect(pool.execute.mock.calls[0][0]).toContain('NOT EXISTS');
-    expect(pool.execute.mock.calls[0][1]).toEqual([7]);
-  });
-
-  it('nao modifica uma conta quando ha intencao pendente', async () => {
-    const pool = {
-      execute: vi.fn()
-        .mockResolvedValueOnce([{ affectedRows: 0 }])
-        .mockResolvedValueOnce([[]]),
-    };
-    expect(await criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).alterar(7, { nome: 'Novo' })).toBeNull();
-    expect(pool.execute.mock.calls[0][0]).toContain('NOT EXISTS');
-    expect(pool.execute.mock.calls[1][0]).toContain('NOT EXISTS');
-  });
-
-  it('rejeita a recriacao com authSub ainda pendente e faz rollback', async () => {
-    const ligacao = ligacaoFalsa([[{ affectedRows: 0, insertId: 0 }]]);
-    const pool = { getConnection: vi.fn(async () => ligacao) };
-    await expect(
-      criarRepositorioUtilizadores(adaptarPoolTransacional(pool)).criar({ authSub: 'auth0|pendente', nome: 'Teste', email: 'teste@exemplo.pt' }),
-    ).rejects.toMatchObject({ estado: 409, codigo: 'CONTA_EM_ELIMINACAO' });
-    expect(ligacao.rollback).toHaveBeenCalledOnce();
-    expect(ligacao.commit).not.toHaveBeenCalled();
+    await criarRepositorioUtilizadores(pool).alterar(7, { nome: 'Sara', email: 'outro@x.pt', authSub: 'x' });
+    expect(pool.execute.mock.calls[0][0]).toBe('UPDATE Utilizador SET nome = ? WHERE idUtilizador = ?');
   });
 });

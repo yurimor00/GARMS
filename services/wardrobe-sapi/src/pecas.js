@@ -13,7 +13,6 @@
 //     utilizador garms_wardrobe_sapi não tem permissões na tabela «pai» (ex.: Utilizador). Foi o
 //     teste contra o MySQL real (tests/api) que mostrou isto.
 import { validacao } from '@garms/common';
-import { contaAtivaNaTransacao } from './contaAtivaTransacao.js';
 
 // ER_NO_REFERENCED_ROW_2: a chave estrangeira aponta para uma linha que não existe
 const MYSQL_REFERENCIA_INEXISTENTE = 1452;
@@ -185,9 +184,6 @@ export function criarRepositorioPecas(pool) {
       let idPeca;
       try {
         await ligacao.beginTransaction();
-        if (!(await contaAtivaNaTransacao(ligacao, idUtilizador))) {
-          throw validacao([UTILIZADOR_INEXISTENTE]);
-        }
         await confirmarCategoria(ligacao, idCategoria);
         // Com a categoria confirmada, a única chave estrangeira que pode falhar aqui é a do utilizador
         const [resultado] = await executarComReferencia(
@@ -238,10 +234,6 @@ export function criarRepositorioPecas(pool) {
       const ligacao = await pool.getConnection();
       try {
         await ligacao.beginTransaction();
-        if (!(await contaAtivaNaTransacao(ligacao, idUtilizador))) {
-          await ligacao.rollback();
-          return null;
-        }
         // Posse primeiro (e bloqueia a linha até ao fim da transação): de outra pessoa = não existe
         const [donas] = await ligacao.execute(
           'SELECT idPeca FROM Peca WHERE idPeca = ? AND idUtilizador = ? FOR UPDATE',

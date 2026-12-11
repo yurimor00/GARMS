@@ -44,15 +44,6 @@ export function caminhoMiniatura(caminho) {
   return `${caminho.replace(/\.[A-Za-z0-9]+$/, '')}_thumb.webp`;
 }
 
-/** Cria caminhos únicos ANTES de iniciar as chamadas remotas do upload. */
-export function planearFoto(idUtilizador, tipo, formato) {
-  const pasta = PASTAS[tipo];
-  const ext = FORMATOS_IMAGEM[formato]?.extensao;
-  if (!Number.isSafeInteger(idUtilizador) || idUtilizador < 1 || !pasta || !ext) throw formatoInvalido();
-  const foto = `${pasta}/${idUtilizador}/${randomUUID()}.${ext}`;
-  return { foto, miniatura: tipo === 'peca' ? caminhoMiniatura(foto) : null };
-}
-
 /**
  * Grava a imagem outra vez com o sharp: sem metadados (o sharp não os copia), rodada pela orientação do EXIF
  * e reduzida. Para as peças, gera também a miniatura WebP. Se o sharp não conseguir ler a imagem (ficheiro
@@ -105,7 +96,6 @@ export function criarFotosSemArmazenamento() {
     guardar: semBucket,
     fotoDoUtilizador: semBucket,
     apagarDoUtilizador: semBucket,
-    apagarCaminhos: semBucket,
   };
 }
 
@@ -201,17 +191,9 @@ export function criarFotosSupabase({
      * A miniatura vai primeiro: se a foto existe, a miniatura também (o POST /pieces só confirma a foto).
      * @returns {Promise<{ foto: string, url: string }>} Foto do contrato: caminho e link assinado
      */
-    async guardar(idUtilizador, tipo, { bytes, formato }, plano = null) {
+    async guardar(idUtilizador, tipo, { bytes, formato }) {
       const { original, miniatura } = await prepararImagem(bytes, formato, tipo);
-      const foto = plano?.foto ?? planearFoto(idUtilizador, tipo, formato).foto;
-      // O caminho pré-registado só pode pertencer à pasta e formato desta pessoa.
-      // Impede substituir caminhos de outro utilizador por engano.
-      const pertence = tipo === 'peca' ? caminhoDoUtilizador(foto, idUtilizador) : avatarDoUtilizador(foto, idUtilizador);
-      const extensao = FORMATOS_IMAGEM[formato]?.extensao;
-      if (!pertence || !extensao || !foto.endsWith(`.${extensao}`) ||
-          (plano && (plano.miniatura ?? null) !== (tipo === 'peca' ? caminhoMiniatura(foto) : null))) {
-        throw formatoInvalido();
-      }
+      const foto = `${PASTAS[tipo]}/${idUtilizador}/${randomUUID()}.${FORMATOS_IMAGEM[formato].extensao}`;
       if (miniatura) await enviar(caminhoMiniatura(foto), miniatura, FORMATOS_IMAGEM.webp.tipo);
       await enviar(foto, original, FORMATOS_IMAGEM[formato].tipo);
       const links = await assinar([foto]);
@@ -230,25 +212,6 @@ export function criarFotosSupabase({
       if (resposta.ok) return true;
       if (resposta.status === 400 || resposta.status === 404) return false;
       throw indisponivel(`Supabase respondeu ${resposta.status} a confirmar a foto`);
-    },
-
-    /**
-     * SCRUM-49: compensação por upload, apaga APENAS os caminhos registados no diário.
-     * O DELETE do Storage aceita repetir caminhos que já não existem.
-     */
-    async apagarCaminhos(idUtilizador, caminhos) {
-      if (!Number.isSafeInteger(idUtilizador) || idUtilizador < 1 || !Array.isArray(caminhos) ||
-          !caminhos.every((caminho) => caminhoDoUtilizador(caminho, idUtilizador) || avatarDoUtilizador(caminho, idUtilizador))) {
-        throw new Error('Limpeza de upload: caminhos fora da pasta do utilizador.');
-      }
-      const unicos = [...new Set(caminhos)];
-      for (let i = 0; i < unicos.length; i += LOTE) {
-        await exigirOk(
-          await pedido('DELETE', `/object/${bucket}`, { json: { prefixes: unicos.slice(i, i + LOTE) } }),
-          'apagar caminhos de upload',
-        );
-      }
-      return unicos.length;
     },
 
     /** DELETE /photos: apaga todas as fotos (peças e avatar) do utilizador. Usado quando a conta é eliminada. */

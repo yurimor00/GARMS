@@ -2,7 +2,6 @@
 // conhece (ela só procura e cria linhas). Não sabe nada de HTTP: recebe o cliente da User SAPI
 // (funções que devolvem um utilizador ou null) e devolve objetos `Conta` do contrato.
 import { ErroApi, naoEncontrado, servicoIndisponivel } from '@garms/common';
-import { authIndisponivel } from './auth0.js';
 
 // Mensagem do exemplo do 409 em contracts/account-papi.yaml (a app mostra-a ao utilizador)
 export const MENSAGEM_EMAIL_JA_REGISTADO =
@@ -120,44 +119,21 @@ export function criarServicoContas(userSapi, { auth0, eventos, wardrobeSapi = nu
     /**
      * PER-08 (DELETE /me): elimina a conta e todos os dados (RGPD). A EAPI já confirmou que o login é recente.
      *
-     * Ordem segura para recuperação:
-     * 1. Obtém o authSub na User SAPI; se a conta não existir, devolve 404.
-     * 2. Regista no MySQL a intenção persistente de eliminação, antes de contactar o Auth0.
-     * 3. Elimina a identidade no Auth0 (o cliente aceita 404 como sucesso).
-     * 4. Elimina a conta e os seus dados na User SAPI; o DELETE regista a limpeza das fotografias
-     *    na mesma transação MySQL. Um 404 aqui (outro pedido já apagou) não é erro.
-     * 5. Tenta publicar user.deleted. Se o RabbitMQ falhar, a intenção permanece para recuperação.
-     *
-     * A tarefa fica pendente mesmo depois do sucesso síncrono: apenas o processador com reserva válida
-     * pode concluí-la. Isto pode repetir user.deleted; os consumidores devem ser idempotentes.
-     * A execução periódica de recuperação tem de estar configurada antes do deployment.
+     * Ordem do contrato:
+     * 1. User SAPI GET /users/{id}, para obter o authSub. 404 se a conta já não existir.
+     * 2. Auth0 DELETE /api/v2/users/{authSub}. Se falhar, ainda não se apagou nada: 502 AUTH_INDISPONIVEL.
+     * 3. User SAPI DELETE /users/{id}. O CASCADE de dw_principal apaga preferências, estilos, peças,
+     *    conjuntos, histórico e eventos. Um 404 aqui (outro pedido apagou entretanto) não é erro.
+     * 4. Publica user.deleted: a Wardrobe PAPI apaga as fotos no bucket e o Recommendation Service limpa
+     *    o dw_reco. Se o RabbitMQ falhar, a conta fica apagada na mesma e o erro fica no log com o eventId.
      */
     async eliminarConta(idUtilizador) {
       const utilizador = await userSapi.obterPorId(idUtilizador);
       if (!utilizador) throw naoEncontrado();
 
-      // Uma configuração sabidamente incompleta não deve iniciar uma operação de eliminação.
-      if (auth0?.configurado === false) {
-        throw authIndisponivel('credenciais da Management API do Auth0 não configuradas');
-      }
-
-      // Ponto durável: se Auth0, MySQL ou RabbitMQ falharem depois disto,
-      // o processador de recuperação poderá retomar a eliminação.
-      // Nunca contactar o Auth0 se não for possível persistir esta intenção.
-      await userSapi.registarEliminacaoConta(idUtilizador, utilizador.authSub);
-
       await auth0.eliminarUtilizador(utilizador.authSub);
       await userSapi.eliminar(idUtilizador);
-
-      // Mantém a resposta 204 do contrato quando a conta foi removida do Auth0 e MySQL.
-      // O evento é secundário: a tarefa persistente NÃO é apagada nesta rota.
-      const publicado = await eventos.publicarSemFalhar(
-        EVENTO_CONTA_ELIMINADA,
-        { idUtilizador, data: {} },
-      );
-      if (!publicado) {
-        logger?.warn({ idUtilizador }, 'user.deleted pendente para recuperação');
-      }
+      await eventos.publicarSemFalhar(EVENTO_CONTA_ELIMINADA, { idUtilizador, data: {} });
     },
   };
 }

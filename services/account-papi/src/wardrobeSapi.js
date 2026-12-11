@@ -46,24 +46,6 @@ export function criarClienteWardrobeSapi({
     },
 
     /**
-     * PER-08 / SCRUM-49: elimina todas as fotografias e avatares
-     * de um utilizador através da Wardrobe SAPI.
-     *
-     * Só considera a limpeza concluída após receber HTTP 204.
-     * Qualquer falha é propagada ao processador, para permitir
-     * uma nova tentativa posterior.
-     */
-    async apagarFotosDoUtilizador(idUtilizador) {
-      const resposta = await fotos.pedido('DELETE', '/photos', {
-        consulta: { idUtilizador },
-      });
-
-      if (resposta.estado !== 204) {
-        throw respostaInesperada(SERVICO, 'DELETE /photos', resposta);
-      }
-    },
-
-    /**
      * Link assinado da foto de perfil guardada em Utilizador.fotoPerfil.
      * @returns {Promise<string | null>} o link, ou null (sem Supabase configurado, ou foto que não é do utilizador)
      */

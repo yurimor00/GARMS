@@ -11,6 +11,8 @@ import {
 } from '@garms/common';
 import { rotasPreferencias } from './rotas/preferencias.js';
 import { rotasUtilizadores } from './rotas/utilizadores.js';
+import { rotasLimpezaFotos } from './rotas/limpezaFotos.js';
+import { rotasEliminacoesConta } from './rotas/eliminacoesConta.js';
 
 export const SERVICO = 'user-sapi';
 
@@ -20,11 +22,13 @@ export const SERVICO = 'user-sapi';
  *   chaveInterna: string,
  *   utilizadores: ReturnType<typeof import('./utilizadores.js').criarRepositorioUtilizadores>,
  *   preferencias: ReturnType<typeof import('./preferencias.js').criarRepositorioPreferencias>,
+ *   limpezaFotos?: ReturnType<typeof import('./limpezaFotos.js').criarRepositorioLimpezaFotos> | null,
+ *   eliminacoesConta?: ReturnType<typeof import('./eliminacoesConta.js').criarRepositorioEliminacoesConta> | null,
  *   versao?: string,
  *   verificacoes?: Record<string, () => Promise<unknown>>,
  * }} opcoes
  */
-export function criarApp({ logger, chaveInterna, utilizadores, preferencias, versao, verificacoes = {} }) {
+export function criarApp({ logger, chaveInterna, utilizadores, preferencias, limpezaFotos = null, eliminacoesConta = null, versao, verificacoes = {} }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -42,6 +46,17 @@ export function criarApp({ logger, chaveInterna, utilizadores, preferencias, ver
   // Rotas do contrato (contracts/user-sapi.yaml)
   app.use('/api/v1', rotasUtilizadores(utilizadores));
   app.use('/api/v1', rotasPreferencias(preferencias));
+  // SCRUM-49: tarefas internas de limpeza de fotografias.
+  // Registadas após exigirChaveInterna.
+  if (limpezaFotos) {
+    app.use('/api/v1', rotasLimpezaFotos(limpezaFotos));
+  }
+
+  // SCRUM-49: registo interno de eliminacoes de contas.
+  // Protegido pela chave interna, tal como as restantes rotas.
+  if (eliminacoesConta) {
+    app.use('/api/v1', rotasEliminacoesConta({ eliminacoesConta }));
+  }
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

@@ -47,14 +47,87 @@ describe('DELETE /users/{idUtilizador} (PER-08)', () => {
   });
 });
 
-describe('repositório: eliminar', () => {
-  it('DELETE parametrizado; true se apagou uma linha, false se não havia', async () => {
-    const pool = { execute: vi.fn(async () => [{ affectedRows: 1 }]) };
-    const repositorio = criarRepositorioUtilizadores(pool);
-    expect(await repositorio.eliminar(7)).toBe(true);
-    expect(pool.execute).toHaveBeenCalledWith('DELETE FROM Utilizador WHERE idUtilizador = ?', [7]);
 
-    pool.execute.mockResolvedValueOnce([{ affectedRows: 0 }]);
+describe('repositório: eliminar', () => {
+  function montarRepositorio({ linhasApagadas = 1, falhaInsercao = false } = {}) {
+    const ligacao = {
+      beginTransaction: vi.fn(async () => {}),
+      execute: vi.fn(async (sql) => {
+        if (sql.startsWith('DELETE FROM Utilizador')) {
+          return [{ affectedRows: linhasApagadas }];
+        }
+
+        if (sql.startsWith('INSERT INTO LimpezaFotosPendente')) {
+          if (falhaInsercao) {
+            throw new Error('Falha ao registar limpeza pendente');
+          }
+          return [{ affectedRows: 1 }];
+        }
+
+        throw new Error(`SQL inesperado: ${sql}`);
+      }),
+      commit: vi.fn(async () => {}),
+      rollback: vi.fn(async () => {}),
+      release: vi.fn(),
+    };
+
+    const pool = {
+      getConnection: vi.fn(async () => ligacao),
+    };
+
+    return {
+      repositorio: criarRepositorioUtilizadores(pool),
+      ligacao,
+    };
+  }
+
+  it('elimina a conta e regista a limpeza na mesma transação', async () => {
+    const { repositorio, ligacao } = montarRepositorio();
+
+    expect(await repositorio.eliminar(7)).toBe(true);
+
+    expect(ligacao.beginTransaction).toHaveBeenCalledOnce();
+
+    expect(ligacao.execute).toHaveBeenNthCalledWith(
+      1,
+      'DELETE FROM Utilizador WHERE idUtilizador = ?',
+      [7],
+    );
+
+    expect(ligacao.execute).toHaveBeenNthCalledWith(
+      2,
+      'INSERT INTO LimpezaFotosPendente (idUtilizador) VALUES (?)',
+      [7],
+    );
+
+    expect(ligacao.commit).toHaveBeenCalledOnce();
+    expect(ligacao.rollback).not.toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalledOnce();
+  });
+
+  it('não cria tarefa quando o utilizador não existe', async () => {
+    const { repositorio, ligacao } = montarRepositorio({
+      linhasApagadas: 0,
+    });
+
     expect(await repositorio.eliminar(7)).toBe(false);
+
+    expect(ligacao.execute).toHaveBeenCalledOnce();
+    expect(ligacao.commit).toHaveBeenCalledOnce();
+    expect(ligacao.release).toHaveBeenCalledOnce();
+  });
+
+  it('reverte a transação quando o registo da limpeza falha', async () => {
+    const { repositorio, ligacao } = montarRepositorio({
+      falhaInsercao: true,
+    });
+
+    await expect(repositorio.eliminar(7)).rejects.toThrow(
+      'Falha ao registar limpeza pendente',
+    );
+
+    expect(ligacao.rollback).toHaveBeenCalledOnce();
+    expect(ligacao.commit).not.toHaveBeenCalled();
+    expect(ligacao.release).toHaveBeenCalledOnce();
   });
 });

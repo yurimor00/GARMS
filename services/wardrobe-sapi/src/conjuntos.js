@@ -1,4 +1,5 @@
 import { validacao } from '@garms/common';
+import { contaAtivaNaTransacao } from './contaAtivaTransacao.js';
 
 const MYSQL_REFERENCIA_INEXISTENTE = 1452;
 
@@ -137,6 +138,9 @@ export function criarRepositorioConjuntos(pool) {
       let idConjunto;
       try {
         await ligacao.beginTransaction();
+        if (!(await contaAtivaNaTransacao(ligacao, idUtilizador))) {
+          throw validacao([UTILIZADOR_INEXISTENTE]);
+        }
         const [resultado] = await executarComReferencia(
           ligacao,
           'INSERT INTO Conjunto (idUtilizador, nome, codigoEstilo) VALUES (?, ?, ?)',
@@ -163,6 +167,10 @@ export function criarRepositorioConjuntos(pool) {
       const ligacao = await pool.getConnection();
       try {
         await ligacao.beginTransaction();
+        if (!(await contaAtivaNaTransacao(ligacao, idUtilizador))) {
+          await ligacao.rollback();
+          return null;
+        }
 
         const [existentes] = await ligacao.execute(
           'SELECT idConjunto FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ?',
@@ -217,11 +225,26 @@ export function criarRepositorioConjuntos(pool) {
      * @returns {Promise<boolean>} false se não existir ou for de outra pessoa (→ 404)
      */
     async eliminar(idUtilizador, idConjunto) {
-      const [resultado] = await pool.execute(
-        'DELETE FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ?',
-        [idConjunto, idUtilizador],
-      );
-      return resultado.affectedRows > 0;
+      // Antes era um DELETE autonomo: nao esperava pelo bloqueio da conta.
+      const ligacao = await pool.getConnection();
+      try {
+        await ligacao.beginTransaction();
+        if (!(await contaAtivaNaTransacao(ligacao, idUtilizador))) {
+          await ligacao.rollback();
+          return false;
+        }
+        const [resultado] = await ligacao.execute(
+          'DELETE FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ?',
+          [idConjunto, idUtilizador],
+        );
+        await ligacao.commit();
+        return resultado.affectedRows > 0;
+      } catch (erro) {
+        await ligacao.rollback().catch(() => {});
+        throw erro;
+      } finally {
+        ligacao.release();
+      }
     },
   };
 

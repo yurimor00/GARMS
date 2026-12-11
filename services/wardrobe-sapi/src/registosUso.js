@@ -1,3 +1,5 @@
+import { contaAtivaNaTransacao } from './contaAtivaTransacao.js';
+
 // Acesso aos registos de uso (RegistoUso, RegistoUsoPeca, em dw_principal): HIS-01 (SCRUM-33), HIS-02 (SCRUM-34)
 // e HIS-03 (SCRUM-35).
 // É o único sítio da Wardrobe SAPI que escreve SQL do histórico: a rota valida o pedido e chama estas funções.
@@ -99,6 +101,10 @@ export function criarRepositorioRegistosUso(pool) {
       let idRegistoUso;
       try {
         await ligacao.beginTransaction();
+        if (!(await contaAtivaNaTransacao(ligacao, idUtilizador))) {
+          await ligacao.rollback();
+          return null;
+        }
 
         const [conjuntos] = await ligacao.execute(
           'SELECT c.nome FROM Conjunto c WHERE c.idConjunto = ? AND c.idUtilizador = ?',

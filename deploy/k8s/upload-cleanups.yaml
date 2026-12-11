@@ -1,0 +1,58 @@
+# SCRUM-49: compensação durável de uploads parcialmente gravados no Supabase.
+# Apenas chama a API interna autenticada da Wardrobe SAPI.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: upload-cleanups
+spec:
+  schedule: "*/5 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: upload-cleanups
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            runAsGroup: 101
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: upload-cleanups
+              image: curlimages/curl:8.11.1
+              env:
+                - name: INTERNAL_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: garms-wardrobe-sapi
+                      key: INTERNAL_API_KEY
+              command: ["sh", "-c"]
+              args:
+                - >-
+                  printf 'X-Internal-Api-Key: %s\n' "$INTERNAL_API_KEY" |
+                  curl --fail --silent --show-error --connect-timeout 10 --max-time 200 -X POST
+                  -H @- -H "X-Correlation-Id: upload-cleanups-$(date -u +%Y%m%dT%H%M)"
+                  http://wardrobe-sapi:3002/api/v1/jobs/upload-cleanups/run
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]

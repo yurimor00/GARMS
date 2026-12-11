@@ -9,6 +9,8 @@ import { lerConfig } from './config.js';
 import { criarRepositorioContadores } from './contadores.js';
 import { criarRepositorioExportacao } from './exportacao.js';
 import { criarFotosSemArmazenamento, criarFotosSupabase } from './fotos.js';
+import { protegerFotosComContaAtiva } from './protecaoUploads.js';
+import { criarRepositorioUploadsPendentes, criarServicoLimpezaUploads } from './uploadsPendentes.js';
 import { criarRepositorioPecas } from './pecas.js';
 import { criarRepositorioConjuntos } from './conjuntos.js';
 import { criarRepositorioRegistosUso } from './registosUso.js';
@@ -34,6 +36,10 @@ if (config.supabase) {
   logger.warn('sem SUPABASE_URL/SUPABASE_SERVICE_KEY: as peças ficam sem imagens e o envio de fotos responde 503');
 }
 
+// SCRUM-49: diário durável de cada tentativa de escrita no Storage.
+const diarioUploads = criarRepositorioUploadsPendentes(mysql.pool);
+const limpezaUploads = criarServicoLimpezaUploads({ repositorio: diarioUploads, fotos, logger });
+
 const app = criarApp({
   logger,
   versao,
@@ -43,7 +49,10 @@ const app = criarApp({
   conjuntos: criarRepositorioConjuntos(mysql.pool),
   registosUso: criarRepositorioRegistosUso(mysql.pool),
   // Provisório até ao SCRUM-120 (Supabase Storage)
-  fotos,
+  // SCRUM-49: os uploads mantêm um bloqueio partilhado da conta até o Storage terminar.
+  // O registo da eliminação adquire FOR UPDATE sobre a mesma linha e espera por uploads em curso.
+  fotos: protegerFotosComContaAtiva(fotos, mysql.pool, { diario: diarioUploads }),
+  limpezaUploads,
   contadores: criarRepositorioContadores(mysql.pool),
   exportacao: criarRepositorioExportacao(mysql.pool),
   verificacoes: { mysql: () => mysql.verificar() },

@@ -2,6 +2,7 @@
 // falso e rota POST /outfits com um repositório falso.
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
+import { SQL_CONTA_PARTILHADA, SQL_ELIMINACAO_PENDENTE } from '../src/contaAtivaTransacao.js';
 import { criarLogger, validacao } from '@garms/common';
 import { criarApp } from '../src/app.js';
 import { criarRepositorioConjuntos } from '../src/conjuntos.js';
@@ -59,6 +60,11 @@ const CONJUNTO_RESPOSTA = {
   usos: 0,
 };
 
+function chamadasNegocio(ligacao) {
+  return ligacao.execute.mock.calls.filter(([sql]) =>
+    sql !== SQL_CONTA_PARTILHADA && sql !== SQL_ELIMINACAO_PENDENTE);
+}
+
 function ligacaoFalsa(respostas) {
   const fila = [...respostas];
   return {
@@ -66,7 +72,10 @@ function ligacaoFalsa(respostas) {
     commit: vi.fn(async () => {}),
     rollback: vi.fn(async () => {}),
     release: vi.fn(),
-    execute: vi.fn(async () => {
+    execute: vi.fn(async (sql) => {
+      // As consultas de seguranca nao consomem as respostas dos testes de negocio.
+      if (sql === SQL_CONTA_PARTILHADA) return [[{ idUtilizador: 7 }]];
+      if (sql === SQL_ELIMINACAO_PENDENTE) return [[]];
       const r = fila.shift();
       if (r instanceof Error) throw r;
       return r;
@@ -167,27 +176,26 @@ describe('POST /outfits (OTF-03)', () => {
 
 describe('Wardrobe SAPI: repositório dos conjuntos, eliminar (OTF-05)', () => {
   it('devolve true quando apaga o conjunto do utilizador', async () => {
-    const pool = {
-      execute: vi.fn(async () => [{ affectedRows: 1 }]),
-    };
+    const ligacao = ligacaoFalsa([[{ affectedRows: 1 }]]);
+    const pool = { getConnection: vi.fn(async () => ligacao) };
 
     const eliminado = await criarRepositorioConjuntos(pool).eliminar(7, 21);
 
     expect(eliminado).toBe(true);
-    expect(pool.execute).toHaveBeenCalledWith(
+    expect(chamadasNegocio(ligacao)).toContainEqual([
       'DELETE FROM Conjunto WHERE idConjunto = ? AND idUtilizador = ?',
       [21, 7],
-    );
+    ]);
   });
 
   it('devolve false quando o conjunto não existe ou pertence a outro utilizador', async () => {
-    const pool = {
-      execute: vi.fn(async () => [{ affectedRows: 0 }]),
-    };
+    const ligacao = ligacaoFalsa([[{ affectedRows: 0 }]]);
+    const pool = { getConnection: vi.fn(async () => ligacao) };
 
     const eliminado = await criarRepositorioConjuntos(pool).eliminar(7, 21);
 
     expect(eliminado).toBe(false);
+    expect(ligacao.commit).toHaveBeenCalledOnce();
   });
 });
 

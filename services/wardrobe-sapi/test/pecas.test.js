@@ -2,6 +2,7 @@
 // repositório falso. Os testes contra o MySQL real ficam nos testes de API (tests/api).
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
+import { SQL_CONTA_PARTILHADA, SQL_ELIMINACAO_PENDENTE } from '../src/contaAtivaTransacao.js';
 import { criarLogger, validacao } from '@garms/common';
 import { criarApp } from '../src/app.js';
 import { criarFotosSemArmazenamento } from '../src/fotos.js';
@@ -306,6 +307,11 @@ const DADOS_CRIAR = {
 };
 
 /** Ligação falsa: cada execute devolve a resposta seguinte da lista (ou lança, se for um Error). */
+function chamadasNegocio(ligacao) {
+  return ligacao.execute.mock.calls.filter(([sql]) =>
+    sql !== SQL_CONTA_PARTILHADA && sql !== SQL_ELIMINACAO_PENDENTE);
+}
+
 function ligacaoFalsa(respostas) {
   const fila = [...respostas];
   return {
@@ -313,7 +319,10 @@ function ligacaoFalsa(respostas) {
     commit: vi.fn(async () => {}),
     rollback: vi.fn(async () => {}),
     release: vi.fn(),
-    execute: vi.fn(async () => {
+    execute: vi.fn(async (sql) => {
+      // As consultas de seguranca nao consomem as respostas dos testes de negocio.
+      if (sql === SQL_CONTA_PARTILHADA) return [[{ idUtilizador: 7 }]];
+      if (sql === SQL_ELIMINACAO_PENDENTE) return [[]];
       const r = fila.shift();
       if (r instanceof Error) throw r;
       return r;
@@ -366,7 +375,7 @@ describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
     expect(ligacao.release).toHaveBeenCalled();
 
     const [[sqlCategoria, paramsCategoria], [sqlPeca, paramsPeca], [sqlEtiquetas, paramsEtiquetas]] =
-      ligacao.execute.mock.calls;
+      chamadasNegocio(ligacao);
     expect(sqlCategoria).toBe('SELECT idCategoria FROM Categoria WHERE idCategoria = ?');
     expect(paramsCategoria).toEqual([3]);
     expect(sqlPeca).toBe(
@@ -382,7 +391,7 @@ describe('Wardrobe SAPI: repositório das peças, criar (ADD-02)', () => {
   it('sem etiquetas: só a categoria e o INSERT da Peca', async () => {
     const ligacao = ligacaoFalsa([CATEGORIA_OK, [{ insertId: 43 }]]);
     await criarRepositorioPecas(montarPool(ligacao)).criar({ ...DADOS_CRIAR, etiquetasMeteo: [] });
-    expect(ligacao.execute).toHaveBeenCalledTimes(2);
+    expect(chamadasNegocio(ligacao)).toHaveLength(2);
     expect(ligacao.commit).toHaveBeenCalled();
   });
 
@@ -523,12 +532,12 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
     const peca = await criarRepositorioPecas(pool).alterar(7, 42, { nome: 'Casaco de chuva', favorita: false });
 
     expect(peca).toMatchObject({ idPeca: 42, idUtilizador: 7 });
-    const [[sqlPosse, paramsPosse], [sqlUpdate, paramsUpdate]] = ligacao.execute.mock.calls;
+    const [[sqlPosse, paramsPosse], [sqlUpdate, paramsUpdate]] = chamadasNegocio(ligacao);
     expect(sqlPosse).toBe('SELECT idPeca FROM Peca WHERE idPeca = ? AND idUtilizador = ? FOR UPDATE');
     expect(paramsPosse).toEqual([42, 7]);
     expect(sqlUpdate).toBe('UPDATE Peca SET nome = ?, favorita = ? WHERE idPeca = ? AND idUtilizador = ?');
     expect(paramsUpdate).toEqual(['Casaco de chuva', 0, 42, 7]);
-    expect(ligacao.execute).toHaveBeenCalledTimes(2); // etiquetas não enviadas: não se mexe nelas
+    expect(chamadasNegocio(ligacao)).toHaveLength(2); // etiquetas não enviadas: não se mexe nelas
     expect(ligacao.commit).toHaveBeenCalled();
     expect(ligacao.release).toHaveBeenCalled();
   });
@@ -547,8 +556,8 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
       foto: 'pecas/7/9a7e11.jpg',
     });
     // Mudar a categoria: primeiro confirma que existe
-    expect(ligacao.execute.mock.calls[1]).toEqual(['SELECT idCategoria FROM Categoria WHERE idCategoria = ?', [3]]);
-    const [sql, params] = ligacao.execute.mock.calls[2];
+    expect(chamadasNegocio(ligacao)[1]).toEqual(['SELECT idCategoria FROM Categoria WHERE idCategoria = ?', [3]]);
+    const [sql, params] = chamadasNegocio(ligacao)[2];
     expect(sql).toBe(
       'UPDATE Peca SET nome = ?, idCategoria = ?, corNome = ?, corCodigo = ?, eliminadaData = ?, estacao = ?, ' +
         'favorita = ?, foto = ?, estadoFoto = ? WHERE idPeca = ? AND idUtilizador = ?',
@@ -559,7 +568,7 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
   it('WDB-06 com null: volta a pôr a peça no catálogo (eliminadaData = NULL)', async () => {
     const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 1 }]]);
     await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, { eliminadaData: null });
-    expect(ligacao.execute.mock.calls[1]).toEqual([
+    expect(chamadasNegocio(ligacao)[1]).toEqual([
       'UPDATE Peca SET eliminadaData = ? WHERE idPeca = ? AND idUtilizador = ?',
       [null, 42, 7],
     ]);
@@ -568,17 +577,17 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
   it('etiquetas: apaga as anteriores e grava as novas, sem UPDATE se só mudam as etiquetas', async () => {
     const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 3 }], [{ affectedRows: 2 }]]);
     await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, { etiquetasMeteo: [2, 6] });
-    const sqls = ligacao.execute.mock.calls.map(([sql]) => sql);
+    const sqls = chamadasNegocio(ligacao).map(([sql]) => sql);
     expect(sqls[1]).toBe('DELETE FROM PecaEtiquetaMeteorologica WHERE idPeca = ?');
     expect(sqls[2]).toMatch(/^INSERT INTO PecaEtiquetaMeteorologica .* VALUES \(\?, \?\), \(\?, \?\)$/);
-    expect(ligacao.execute.mock.calls[2][1]).toEqual([42, 2, 42, 6]);
+    expect(chamadasNegocio(ligacao)[2][1]).toEqual([42, 2, 42, 6]);
     expect(sqls.some((sql) => sql.startsWith('UPDATE'))).toBe(false);
   });
 
   it('etiquetas vazias: só apaga as anteriores', async () => {
     const ligacao = ligacaoFalsa([POSSE_OK, [{ affectedRows: 3 }]]);
     await criarRepositorioPecas(montarPool(ligacao)).alterar(7, 42, { etiquetasMeteo: [] });
-    expect(ligacao.execute).toHaveBeenCalledTimes(2);
+    expect(chamadasNegocio(ligacao)).toHaveLength(2);
     expect(ligacao.commit).toHaveBeenCalled();
   });
 
@@ -586,7 +595,7 @@ describe('Wardrobe SAPI: repositório das peças, alterar (WDB-04, 05, 06)', () 
     const ligacao = ligacaoFalsa([[[]]]);
     const pool = montarPool(ligacao);
     expect(await criarRepositorioPecas(pool).alterar(8, 42, { nome: 'Roubado' })).toBeNull();
-    expect(ligacao.execute).toHaveBeenCalledTimes(1);
+    expect(chamadasNegocio(ligacao)).toHaveLength(1);
     expect(ligacao.rollback).toHaveBeenCalled();
     expect(ligacao.commit).not.toHaveBeenCalled();
     expect(ligacao.release).toHaveBeenCalled();

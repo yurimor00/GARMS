@@ -2,7 +2,6 @@
 // e rota POST /wear-logs com um repositório falso.
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { SQL_CONTA_PARTILHADA, SQL_ELIMINACAO_PENDENTE } from '../src/contaAtivaTransacao.js';
 import { criarLogger } from '@garms/common';
 import { criarApp } from '../src/app.js';
 import { criarFotosSemArmazenamento } from '../src/fotos.js';
@@ -46,11 +45,6 @@ const REGISTO = {
 };
 
 /** Ligação falsa: cada execute devolve a próxima resposta da fila. */
-function chamadasNegocio(ligacao) {
-  return ligacao.execute.mock.calls.filter(([sql]) =>
-    sql !== SQL_CONTA_PARTILHADA && sql !== SQL_ELIMINACAO_PENDENTE);
-}
-
 function ligacaoFalsa(respostas) {
   const fila = [...respostas];
   return {
@@ -58,10 +52,7 @@ function ligacaoFalsa(respostas) {
     commit: vi.fn(async () => {}),
     rollback: vi.fn(async () => {}),
     release: vi.fn(),
-    execute: vi.fn(async (sql) => {
-      // As consultas de seguranca nao consomem as respostas dos testes de negocio.
-      if (sql === SQL_CONTA_PARTILHADA) return [[{ idUtilizador: 7 }]];
-      if (sql === SQL_ELIMINACAO_PENDENTE) return [[]];
+    execute: vi.fn(async () => {
       const r = fila.shift();
       if (r instanceof Error) throw r;
       return r;
@@ -104,15 +95,15 @@ describe('Wardrobe SAPI: repositório dos registos de uso, criar (HIS-01)', () =
     expect(ligacao.commit).toHaveBeenCalled();
     expect(ligacao.release).toHaveBeenCalled();
 
-    const [sqlConjunto, paramsConjunto] = chamadasNegocio(ligacao)[0];
+    const [sqlConjunto, paramsConjunto] = ligacao.execute.mock.calls[0];
     expect(sqlConjunto).toContain('idUtilizador = ?');
     expect(paramsConjunto).toEqual([9, 7]);
 
-    const [, paramsRegisto] = chamadasNegocio(ligacao)[2];
+    const [, paramsRegisto] = ligacao.execute.mock.calls[2];
     expect(paramsRegisto).toEqual([7, 9, '2026-12-09', 'Ida à faculdade', 'chuva', 17.5, 'manual']);
 
     // A peça eliminada (50) não entra no registo
-    const [sqlPecas, paramsPecas] = chamadasNegocio(ligacao)[3];
+    const [sqlPecas, paramsPecas] = ligacao.execute.mock.calls[3];
     expect(sqlPecas).toContain('INSERT INTO RegistoUsoPeca');
     expect(paramsPecas).toEqual([130, 42, 130, 45]);
   });
@@ -129,7 +120,7 @@ describe('Wardrobe SAPI: repositório dos registos de uso, criar (HIS-01)', () =
       [{ affectedRows: 2 }],
     ]);
     await criarRepositorioRegistosUso(montarPool(ligacao)).criar(DADOS);
-    expect(chamadasNegocio(ligacao)[3][1]).toEqual([131, 42, 131, 45]);
+    expect(ligacao.execute.mock.calls[3][1]).toEqual([131, 42, 131, 45]);
   });
 
   it('conjunto inexistente ou de outra pessoa: devolve null, sem gravar nada', async () => {
@@ -137,7 +128,7 @@ describe('Wardrobe SAPI: repositório dos registos de uso, criar (HIS-01)', () =
     const registo = await criarRepositorioRegistosUso(montarPool(ligacao)).criar(DADOS);
 
     expect(registo).toBeNull();
-    expect(chamadasNegocio(ligacao)).toHaveLength(1);
+    expect(ligacao.execute).toHaveBeenCalledTimes(1);
     expect(ligacao.rollback).toHaveBeenCalled();
     expect(ligacao.commit).not.toHaveBeenCalled();
     expect(ligacao.release).toHaveBeenCalled();

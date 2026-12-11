@@ -5,9 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createClient } from 'redis';
 import { criarLogger, criarLigacaoRabbit } from '@garms/common';
 import { criarClienteAccountPapi } from './accountPapi.js';
-import { criarProtecaoContaAtiva } from './contaAtiva.js';
 import { criarApp, SERVICO } from './app.js';
-import { criarVerificadorToken, validarToken, exigirIdadeToken, verificarIdadeToken } from './auth.js';
+import { criarVerificadorToken, validarToken } from './auth.js';
 import { criarCacheCatalogo } from './catalogo.js';
 import { lerConfig } from './config.js';
 import { limitarPedidos } from './limitePedidos.js';
@@ -54,8 +53,6 @@ const rabbit = criarLigacaoRabbit({ url: config.rabbitmqUrl, logger, nomeLigacao
 // Clientes das PAPIs e cache sub → idUtilizador, partilhados pela autenticação e pelas rotas
 const cache = criarCacheUtilizadores(redis, { logger });
 const accountPapi = criarClienteAccountPapi({ url: config.accountPapiUrl, chaveInterna: config.chaveInterna });
-// SCRUM-49: mesmo com um id em cache, confirmar que a conta permanece ativa.
-const protecaoContaAtiva = criarProtecaoContaAtiva({ cache, accountPapi });
 const wardrobePapi = criarClienteWardrobePapi({ url: config.wardrobePapiUrl, chaveInterna: config.chaveInterna });
 // Catálogo (WDB-02): leitura direta à Wardrobe SAPI, com 1 h de cache em memória
 const wardrobeSapi = criarClienteWardrobeSapi({ url: config.wardrobeSapiUrl, chaveInterna: config.chaveInterna });
@@ -68,10 +65,8 @@ const weatherSapi = criarClienteWeatherSapi({ url: config.weatherSapiUrl, chaveI
 // O rate limiting (#71) fica no meio: precisa do sub do token e protege também a criação da conta.
 const autenticar = [
   validarToken({ dominio: config.auth0Dominio, audience: config.auth0Audience, logger }),
-  exigirIdadeToken,
   limitarPedidos({ redis, limitePorMinuto: config.limitePedidosPorMinuto, logger }),
   resolverUtilizador({ cache, accountPapi }),
-  protecaoContaAtiva.middleware,
 ];
 
 // SUG-07: sem segredo o webhook recusa tudo com 503; avisa já no arranque para não ser descoberto na demo
@@ -112,24 +107,12 @@ const servidor = app.listen(config.porta, () => {
 const tempoReal = criarTempoReal({
   servidorHttp: servidor,
   verificarToken: criarVerificadorToken({ dominio: config.auth0Dominio, audience: config.auth0Audience }),
-  resolverId: async (payload) => {
-    verificarIdadeToken(payload); // antes de consultar Redis ou POST /accounts
-    const idUtilizador = await idUtilizadorDoToken({ cache, accountPapi, log: logger }, payload);
-    // O handshake WebSocket passa pela mesma verificacao do REST.
-    return protecaoContaAtiva.verificar({ idUtilizador, authSub: payload.sub, log: logger });
-  },
+  resolverId: (payload) => idUtilizadorDoToken({ cache, accountPapi, log: logger }, payload),
   accountPapi,
   weatherSapi,
   logger,
-  // Revalidar sessoes ja ligadas: um user.deleted perdido nao pode manter acesso indefinidamente.
-  revalidarConta: ({ idUtilizador, authSub, log }) =>
-    protecaoContaAtiva.verificar({ idUtilizador, authSub, log }),
 });
-// Cada replica recebe ambos os tipos de evento na sua propria fila temporaria.
-// A revalidacao periodica e a alternativa de seguranca para eventos nao entregues.
-rabbit.consumir('eapi.ws', (envelope) => tempoReal.tratarEvento(envelope), {
-  temporaria: ['weather.alert', 'user.deleted'],
-});
+rabbit.consumir('eapi.ws', (envelope) => tempoReal.tratarAlerta(envelope), { temporaria: ['weather.alert'] });
 
 // Encerramento limpo (SIGTERM do Kubernetes/Docker): deixa de aceitar pedidos, acaba os que estão
 // a meio e fecha as ligações. Se demorar mais de 10 s, sai à força.

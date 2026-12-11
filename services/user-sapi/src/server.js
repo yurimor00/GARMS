@@ -7,8 +7,6 @@ import { criarApp, SERVICO } from './app.js';
 import { lerConfig } from './config.js';
 import { criarRepositorioPreferencias } from './preferencias.js';
 import { criarRepositorioUtilizadores } from './utilizadores.js';
-import { criarRepositorioLimpezaFotos } from './limpezaFotos.js';
-import { criarRepositorioEliminacoesConta } from './eliminacoesConta.js';
 
 const { version: versao } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -27,8 +25,6 @@ const app = criarApp({
   chaveInterna: config.chaveInterna,
   utilizadores: criarRepositorioUtilizadores(mysql.pool),
   preferencias: criarRepositorioPreferencias(mysql.pool),
-  limpezaFotos: criarRepositorioLimpezaFotos(mysql.pool),
-  eliminacoesConta: criarRepositorioEliminacoesConta(mysql.pool),
   verificacoes: { mysql: () => mysql.verificar() },
 });
 

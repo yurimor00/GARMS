@@ -139,46 +139,6 @@ describe('Wardrobe SAPI (cliente da Account PAPI)', () => {
     await expect(cliente.enviarAvatar(7, { bytes: PNG, formato: 'png' })).rejects.toMatchObject({ estado: esperado });
   });
 
-  it('apagarFotosDoUtilizador: DELETE /photos devolve sucesso com 204', async () => {
-    const { cliente, pedidos } = clienteCom(204);
-
-    await expect(cliente.apagarFotosDoUtilizador(7)).resolves.toBeUndefined();
-
-    expect(pedidos).toHaveLength(1);
-    expect(pedidos[0].metodo).toBe('DELETE');
-    expect(pedidos[0].url).toBe(
-      'http://wardrobe-sapi:3002/api/v1/photos?idUtilizador=7',
-    );
-  });
-
-  it.each([500, 503])(
-    'apagarFotosDoUtilizador: erro HTTP %i permite repetir a limpeza',
-    async (estado) => {
-      const { cliente } = clienteCom(estado, {
-        codigo: 'SERVICO_INDISPONIVEL',
-        mensagem: 'Não foi possível eliminar as fotografias.',
-      });
-
-      await expect(cliente.apagarFotosDoUtilizador(7)).rejects.toMatchObject({
-        estado: 503,
-      });
-    },
-  );
-
-  it('apagarFotosDoUtilizador: falha de rede não é tratada como sucesso', async () => {
-    const cliente = criarClienteWardrobeSapi({
-      url: 'http://wardrobe-sapi:3002/api/v1',
-      chaveInterna: 'x',
-      fetch: vi.fn(async () => {
-        throw new Error('Ligação indisponível');
-      }),
-    });
-
-    await expect(cliente.apagarFotosDoUtilizador(7)).rejects.toMatchObject({
-      estado: 503,
-    });
-  });
-
   it('linkDoAvatar: GET /photos/link → url; null no 404 e quando não há Supabase', async () => {
     const { cliente, pedidos } = clienteCom(200, { url: 'https://x/a' });
     expect(await cliente.linkDoAvatar(7, 'avatares/7/a.png')).toBe('https://x/a');

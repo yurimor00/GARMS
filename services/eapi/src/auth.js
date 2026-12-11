@@ -25,32 +25,6 @@ const FALHAS_CHAVES = new Set(['ERR_JWKS_TIMEOUT', 'ERR_JWKS_INVALID']);
  * @returns {(token: string) => Promise<object>} devolve o payload; lança 401 NAO_AUTENTICADO se o token for
  *   inválido ou 503 se não conseguir obter as chaves do Auth0
  */
-// SCRUM-49 (Passo 219): tokens de acesso demasiado antigos nao podem recriar
-// contas apagadas, mesmo que o issuer tenha emitido exp mais distante.
-// A retencao de bloqueios (48 h) e superior a este maximo (24 h).
-export const IDADE_MAXIMA_ACCESS_TOKEN_SEGUNDOS = 24 * 60 * 60;
-const DESVIO_RELOGIO_SEGUNDOS = 60;
-
-/** A mesma politica de idade protege REST e WebSocket, antes de resolver/criar conta. */
-export function verificarIdadeToken(payload, agoraSegundos = Math.floor(Date.now() / 1000)) {
-  const emitidoEm = payload?.iat;
-  if (!Number.isSafeInteger(emitidoEm) || emitidoEm <= 0 ||
-      emitidoEm > agoraSegundos + DESVIO_RELOGIO_SEGUNDOS ||
-      agoraSegundos - emitidoEm > IDADE_MAXIMA_ACCESS_TOKEN_SEGUNDOS) {
-    throw naoAutenticado('Sessao invalida ou expirada. Inicie sessao novamente.');
-  }
-  return payload;
-}
-
-export function exigirIdadeToken(req, _res, next) {
-  try {
-    verificarIdadeToken(req.auth?.payload);
-    next();
-  } catch (erro) {
-    next(erro);
-  }
-}
-
 export function criarVerificadorToken({ dominio, audience, jwksUri }) {
   const chaves = createRemoteJWKSet(new URL(jwksUri ?? `https://${dominio}/.well-known/jwks.json`));
   return async function verificarToken(token) {

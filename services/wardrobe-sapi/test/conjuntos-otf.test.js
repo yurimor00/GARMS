@@ -3,7 +3,6 @@ import pino from 'pino';
 import request from 'supertest';
 import { criarApp } from '../src/app.js';
 import { criarRepositorioConjuntos } from '../src/conjuntos.js';
-import { SQL_CONTA_PARTILHADA, SQL_ELIMINACAO_PENDENTE } from '../src/contaAtivaTransacao.js';
 
 const CHAVE = 'chave-teste-sapi';
 const logger = pino({ level: 'silent' });
@@ -13,8 +12,6 @@ function criarPoolFake(estadoInicial = {}) {
   const conjuntoPecas = estadoInicial.conjuntoPecas ?? [];
   const pecas = estadoInicial.pecas ?? [];
   const registosUso = estadoInicial.registosUso ?? [];
-  const utilizadoresAtivos = new Set(estadoInicial.utilizadoresAtivos ?? conjuntos.map((c) => Number(c.idUtilizador)));
-  const eliminacoesPendentes = new Set(estadoInicial.eliminacoesPendentes ?? []);
 
   let proximoId = estadoInicial.proximoId ?? 100;
   let commitChamado = false;
@@ -22,17 +19,6 @@ function criarPoolFake(estadoInicial = {}) {
 
   const executor = async (sql, params = []) => {
     const q = sql.trim();
-
-    // SCRUM-49: simular as duas leituras do bloqueio de conta, antes de qualquer escrita.
-    // O guard usa exatamente estes SQL dentro da mesma transacao.
-    if (q === SQL_CONTA_PARTILHADA) {
-      const idUtilizador = Number(params[0]);
-      return [utilizadoresAtivos.has(idUtilizador) ? [{ idUtilizador }] : []];
-    }
-    if (q === SQL_ELIMINACAO_PENDENTE) {
-      const idUtilizador = Number(params[0]);
-      return [eliminacoesPendentes.has(idUtilizador) ? [{ idUtilizador }] : []];
-    }
 
     if (q.startsWith('SELECT COUNT(*) AS total FROM Conjunto c')) {
       const filtrados = filtrarConjuntos(conjuntos, q, params);

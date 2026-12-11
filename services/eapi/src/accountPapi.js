@@ -3,7 +3,7 @@
 // sempre com o X-User-Id do utilizador autenticado.
 // O transporte (chave interna, correlationId, tempo limite, 503 se não responder) é o criarClienteInterno
 // do @garms/common, igual em todos os serviços; aqui fica só o que cada estado HTTP da Account PAPI quer dizer.
-import { CABECALHO_ID_UTILIZADOR, ErroApi, criarClienteInterno, naoAutenticado, respostaInesperada } from '@garms/common';
+import { CABECALHO_ID_UTILIZADOR, ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
 
 const SERVICO = 'account-papi';
 // PER-02: o upload leva até 5 MB e passa pela Account PAPI, pela Wardrobe SAPI (sharp) e pelo Supabase
@@ -40,10 +40,6 @@ export function criarClienteAccountPapi({ url, chaveInterna, timeoutMs, fetch })
 
       if ((estado === 200 || estado === 201) && Number.isInteger(corpo?.idUtilizador) && corpo.idUtilizador >= 1) {
         return corpo.idUtilizador;
-      }
-      // O bloqueio interno nao deve aparecer ao cliente como email duplicado.
-      if (estado === 409 && corpo?.codigo === 'CONTA_EM_ELIMINACAO') {
-        throw naoAutenticado('A conta já não está ativa. Inicie sessão novamente.');
       }
       if (estado === 409) {
         throw new ErroApi(409, 'EMAIL_JA_REGISTADO', corpo?.mensagem ?? MENSAGEM_EMAIL_JA_REGISTADO);

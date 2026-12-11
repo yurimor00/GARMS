@@ -85,7 +85,7 @@ paths:
         '401':
           $ref: '#/components/responses/ChaveInterna'
         '409':
-          description: Já existe um Utilizador com este authSub/email (EMAIL_JA_REGISTADO), ou a identidade está bloqueada por eliminação (CONTA_EM_ELIMINACAO).
+          description: Já existe um Utilizador com este authSub ou com este email
           content:
             application/json:
               schema:

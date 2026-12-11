@@ -22,6 +22,9 @@ resources:
   - k8s/rabbitmq.yaml
   - k8s/user-sapi.yaml
   - k8s/account-papi.yaml
+  - k8s/photo-cleanups.yaml
+  - k8s/account-deletions.yaml
+  - k8s/upload-cleanups.yaml
   - k8s/eapi.yaml
   - k8s/wardrobe-sapi.yaml
   - k8s/wardrobe-papi.yaml

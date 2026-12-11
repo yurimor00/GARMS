@@ -5,7 +5,7 @@
 // Estados previstos pelo contrato → resultado; qualquer outro (401 chave errada, 422, 5xx, resposta sem
 // idUtilizador) → 503 SERVICO_INDISPONIVEL, com o detalhe no log. Um 422 da User SAPI quer dizer um bug
 // nosso (a Account PAPI já validou os dados), não um erro de quem usa a app.
-import { criarClienteInterno, respostaInesperada } from '@garms/common';
+import { ErroApi, criarClienteInterno, respostaInesperada } from '@garms/common';
 
 const SERVICO = 'user-sapi';
 
@@ -20,6 +20,26 @@ function preferenciasValidas(corpo) {
 }
 
 const caminhoUtilizador = (idUtilizador) => `/users/${encodeURIComponent(idUtilizador)}`;
+
+const caminhoEliminacaoConta = (idUtilizador) =>
+  `/jobs/account-deletions/${encodeURIComponent(idUtilizador)}`;
+
+const FORMATO_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function eliminacaoReclamadaValida(corpo) {
+  return (
+    Number.isSafeInteger(corpo?.idUtilizador) &&
+    corpo.idUtilizador >= 1 &&
+    typeof corpo.authSub === 'string' &&
+    corpo.authSub.trim().length > 0 &&
+    corpo.authSub.length <= 255 &&
+    typeof corpo.reservaToken === 'string' &&
+    FORMATO_UUID.test(corpo.reservaToken) &&
+    Number.isSafeInteger(corpo.tentativas) &&
+    corpo.tentativas >= 1
+  );
+}
 
 /**
  * @param {{ url: string, chaveInterna: string, timeoutMs?: number, fetch?: typeof fetch }} opcoes
@@ -55,6 +75,10 @@ export function criarClienteUserSapi({ url, chaveInterna, timeoutMs, fetch }) {
     async criar({ authSub, nome, email }) {
       const resposta = await cliente.pedido('POST', '/users', { corpo: { authSub, nome, email } });
       if (resposta.estado === 201 && utilizadorValido(resposta.corpo)) return resposta.corpo;
+      // Este conflito NAO e um email duplicado: impede o acesso a contas apagadas.
+      if (resposta.estado === 409 && resposta.corpo?.codigo === 'CONTA_EM_ELIMINACAO') {
+        throw new ErroApi(409, 'CONTA_EM_ELIMINACAO', 'A conta já não está ativa. Inicie sessão novamente.');
+      }
       if (resposta.estado === 409) return null;
       throw respostaInesperada(SERVICO, 'POST /users', resposta);
     },
@@ -108,6 +132,182 @@ export function criarClienteUserSapi({ url, chaveInterna, timeoutMs, fetch }) {
         corpo: campos,
       });
       return preferenciasOuNull('PATCH /users/{idUtilizador}/preferences', resposta);
+    },
+
+    /**
+     * SCRUM-49: reclama uma tarefa pendente de limpeza.
+     * 200: tarefa reclamada; 204: nenhuma tarefa disponível.
+     */
+    async reclamarLimpezaFotos() {
+      const resposta = await cliente.pedido(
+        'POST',
+        '/jobs/photo-cleanups/claim',
+      );
+
+      if (resposta.estado === 204) return null;
+
+      const { idUtilizador, reservaToken, tentativas } = resposta.corpo ?? {};
+
+      if (
+        resposta.estado === 200 &&
+        Number.isSafeInteger(idUtilizador) &&
+        idUtilizador >= 1 &&
+        typeof reservaToken === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservaToken) &&
+        Number.isSafeInteger(tentativas) &&
+        tentativas >= 1
+      ) {
+        return { idUtilizador, reservaToken, tentativas };
+      }
+
+      throw respostaInesperada(
+        SERVICO,
+        'POST /jobs/photo-cleanups/claim',
+        resposta,
+      );
+    },
+
+    /**
+     * SCRUM-49: confirma a limpeza após sucesso na Wardrobe SAPI.
+     * Uma reserva inválida ou expirada não é tratada como sucesso.
+     */
+    async concluirLimpezaFotos(idUtilizador, reservaToken) {
+      const resposta = await cliente.pedido(
+        'POST',
+        `/jobs/photo-cleanups/${encodeURIComponent(idUtilizador)}/complete`,
+        { corpo: { reservaToken } },
+      );
+
+      if (resposta.estado === 204) return;
+
+      throw respostaInesperada(
+        SERVICO,
+        'POST /jobs/photo-cleanups/{idUtilizador}/complete',
+        resposta,
+      );
+    },
+
+    /**
+     * SCRUM-49: reagenda a tarefa quando a limpeza falha.
+     */
+    async reagendarLimpezaFotos(idUtilizador, reservaToken) {
+      const resposta = await cliente.pedido(
+        'POST',
+        `/jobs/photo-cleanups/${encodeURIComponent(idUtilizador)}/retry`,
+        { corpo: { reservaToken } },
+      );
+
+      if (resposta.estado === 204) return;
+
+      throw respostaInesperada(
+        SERVICO,
+        'POST /jobs/photo-cleanups/{idUtilizador}/retry',
+        resposta,
+      );
+    },
+
+    /**
+     * SCRUM-49: regista a intencao de eliminar uma conta.
+     * Tem de ocorrer antes do DELETE no Auth0.
+     */
+    async registarEliminacaoConta(idUtilizador, authSub) {
+      const resposta = await cliente.pedido(
+        'POST',
+        `${caminhoEliminacaoConta(idUtilizador)}/register`,
+        { corpo: { authSub } },
+      );
+
+      if (
+        resposta.estado === 200 &&
+        Number.isSafeInteger(resposta.corpo?.idUtilizador) &&
+        resposta.corpo.idUtilizador === idUtilizador
+      ) {
+        return resposta.corpo;
+      }
+
+      throw respostaInesperada(
+        SERVICO,
+        'POST /jobs/account-deletions/{idUtilizador}/register',
+        resposta,
+      );
+    },
+
+    /**
+     * SCRUM-49: reclama uma eliminacao pendente.
+     * 200: tarefa com idUtilizador, authSub, token e tentativas.
+     * 204: nao existem tarefas disponiveis.
+     */
+    async reclamarEliminacaoConta() {
+      const resposta = await cliente.pedido(
+        'POST',
+        '/jobs/account-deletions/claim',
+      );
+
+      if (resposta.estado === 204) return null;
+
+      if (
+        resposta.estado === 200 &&
+        eliminacaoReclamadaValida(resposta.corpo)
+      ) {
+        const {
+          idUtilizador,
+          authSub,
+          reservaToken,
+          tentativas,
+        } = resposta.corpo;
+
+        return {
+          idUtilizador,
+          authSub,
+          reservaToken,
+          tentativas,
+        };
+      }
+
+      throw respostaInesperada(
+        SERVICO,
+        'POST /jobs/account-deletions/claim',
+        resposta,
+      );
+    },
+
+    /**
+     * SCRUM-49: conclui uma eliminacao apos confirmar
+     * todas as etapas necessarias.
+     */
+    async concluirEliminacaoConta(idUtilizador, reservaToken) {
+      const resposta = await cliente.pedido(
+        'POST',
+        `${caminhoEliminacaoConta(idUtilizador)}/complete`,
+        { corpo: { reservaToken } },
+      );
+
+      if (resposta.estado === 204) return;
+
+      throw respostaInesperada(
+        SERVICO,
+        'POST /jobs/account-deletions/{idUtilizador}/complete',
+        resposta,
+      );
+    },
+
+    /**
+     * SCRUM-49: reagenda uma eliminacao interrompida.
+     */
+    async reagendarEliminacaoConta(idUtilizador, reservaToken) {
+      const resposta = await cliente.pedido(
+        'POST',
+        `${caminhoEliminacaoConta(idUtilizador)}/retry`,
+        { corpo: { reservaToken } },
+      );
+
+      if (resposta.estado === 204) return;
+
+      throw respostaInesperada(
+        SERVICO,
+        'POST /jobs/account-deletions/{idUtilizador}/retry',
+        resposta,
+      );
     },
   };
 }

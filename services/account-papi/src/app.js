@@ -14,6 +14,10 @@ import { criarServicoContas } from './contas.js';
 import { criarServicoPreferencias } from './preferencias.js';
 import { rotasContas } from './rotas/contas.js';
 import { rotasMe } from './rotas/me.js';
+import { criarServicoLimpezaFotos } from './limpezaFotos.js';
+import { rotasLimpezaFotos } from './rotas/limpezaFotos.js';
+import { criarServicoEliminacoesConta } from './eliminacoesConta.js';
+import { rotasEliminacoesConta } from './rotas/eliminacoesConta.js';
 
 export const SERVICO = 'account-papi';
 
@@ -22,7 +26,10 @@ export const SERVICO = 'account-papi';
  *   logger: import('pino').Logger,
  *   chaveInterna: string,
  *   userSapi: ReturnType<typeof import('./userSapi.js').criarClienteUserSapi>,
- *   eventos: { publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null> },
+ *   eventos: {
+ *     publicarSemFalhar: (tipo: string, evento: object) => Promise<object | null>,
+ *     publicar?: (tipo: string, evento: object) => Promise<object>,
+ *   },
  *   auth0?: ReturnType<typeof import('./auth0.js').criarClienteAuth0>,
  *   wardrobeSapi?: ReturnType<typeof import('./wardrobeSapi.js').criarClienteWardrobeSapi> | null,
  *   weatherSapi?: ReturnType<typeof import('./weatherSapi.js').criarClienteWeatherSapi> | null,
@@ -33,15 +40,15 @@ export const SERVICO = 'account-papi';
  *   weatherSapi: só para a localização (SUG-05, cidade com alertas mais próxima). Sem ela, o PUT /me/location responde 503.
  */
 export function criarApp({
-  logger,
-  chaveInterna,
-  userSapi,
-  eventos,
-  auth0 = criarClienteAuth0({}),
-  wardrobeSapi = null,
-  weatherSapi = null,
-  versao,
-}) {
+                           logger,
+                           chaveInterna,
+                           userSapi,
+                           eventos,
+                           auth0 = criarClienteAuth0({}),
+                           wardrobeSapi = null,
+                           weatherSapi = null,
+                           versao,
+                         }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -63,6 +70,26 @@ export function criarApp({
   const contas = criarServicoContas(userSapi, { auth0, eventos, wardrobeSapi, logger });
   app.use('/api/v1', rotasContas(contas));
   app.use('/api/v1', rotasMe({ contas, preferencias: criarServicoPreferencias({ userSapi, weatherSapi, eventos }) }));
+
+  // SCRUM-49: execução periódica de tarefas de limpeza.
+  // Esta rota está protegida pelo middleware exigirChaveInterna.
+  const limpezaFotos = criarServicoLimpezaFotos({
+    userSapi,
+    wardrobeSapi,
+    logger,
+  });
+
+  app.use('/api/v1', rotasLimpezaFotos(limpezaFotos));
+
+  // SCRUM-49: recuperacao de eliminacoes pendentes.
+  // Endpoint interno, protegido por exigirChaveInterna acima.
+  const eliminacoesConta = criarServicoEliminacoesConta({
+    userSapi,
+    auth0,
+    eventos,
+    logger,
+  });
+  app.use('/api/v1', rotasEliminacoesConta(eliminacoesConta));
 
   app.use(rotaInexistente());
   app.use(tratarErros(logger));

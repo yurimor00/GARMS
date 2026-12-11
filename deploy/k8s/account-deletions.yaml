@@ -1,0 +1,72 @@
+# SCRUM-49: recuperacao periodica de eliminacoes de contas pendentes.
+# Executa a rota interna da Account PAPI: POST /api/v1/jobs/account-deletions/run.
+# As tarefas persistem no MySQL ate Auth0, User SAPI e RabbitMQ confirmarem.
+# Nao cria nem elimina contas diretamente: somente invoca a API interna autenticada.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: account-deletions
+spec:
+  schedule: "*/5 * * * *"
+  timeZone: Etc/UTC
+
+  # Evita sobreposicoes dentro deste CronJob. O MySQL protege tambem
+  # reclamacoes concorrentes (reservaToken/reservadoAte), entre replicas/jobs.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 3600
+
+      template:
+        metadata:
+          labels:
+            app: account-deletions
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            runAsGroup: 101
+            seccompProfile:
+              type: RuntimeDefault
+
+          containers:
+            - name: account-deletions
+              image: curlimages/curl:8.11.1
+              env:
+                - name: INTERNAL_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: garms-account-papi
+                      key: INTERNAL_API_KEY
+
+              # A chave e enviada ao curl por stdin, nao como argumento.
+              # --fail faz o Job falhar se a Account PAPI devolver 4xx/5xx.
+              command: ["sh", "-c"]
+              args:
+                - >-
+                  printf 'X-Internal-Api-Key: %s\n' "$INTERNAL_API_KEY" |
+                  curl --fail --silent --show-error --connect-timeout 10 --max-time 200 -X POST
+                  -H @- -H "X-Correlation-Id: account-deletions-$(date -u +%Y%m%dT%H%M)"
+                  http://account-papi:3004/api/v1/jobs/account-deletions/run
+
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]

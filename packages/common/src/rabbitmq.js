@@ -4,7 +4,9 @@
 // - Envelope: { eventId, type, version, occurredAt, correlationId, idUtilizador, data }. O type é também
 //   a routing key (ex.: wardrobe.piece.changed). O correlationId vem do pedido HTTP em curso.
 // - Mensagens persistentes, num canal com publisher confirms: o publicar só termina quando o broker
-//   confirma que guardou a mensagem (ou falha, se não confirmar em 5 s).
+//   confirma que recebeu a mensagem (ou falha, se não confirmar em 5 s).
+// - user.deleted exige uma fila com binding correspondente (AMQP mandatory + basic.return).
+//   Um confirm positivo sem binding não é suficiente para concluir a eliminação.
 // - O canal é criado só no primeiro evento: quem não publica (ex.: a EAPI) só usa a ligação.
 //
 // Consumir (consumir(fila, tratar)):
@@ -29,6 +31,9 @@ const ESPERA_INICIAL_MS = 1000;
 const ESPERA_MAXIMA_MS = 30000;
 const TEMPO_CONFIRMACAO_MS = 5000;
 export const EXCHANGE_EVENTOS = 'dw.events';
+
+// Eventos de segurança que nunca devem ser contabilizados como publicados sem destino.
+const EVENTOS_COM_ROTA_OBRIGATORIA = new Set(['user.deleted']);
 
 /**
  * Envelope de um evento do GARMS.
@@ -107,34 +112,69 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
     return canal;
   }
 
-  /** Publica um envelope e espera pela confirmação do broker (com tempo limite). */
+  /**
+   * Publica e espera pelo publisher confirm. Para eventos obrigatórios, basic.return
+   * significa que não existe nenhuma fila com binding correspondente. Uma mensagem
+   * devolvida pode ser também confirmada pelo broker: o return prevalece sobre o ack.
+   * Confirms NÃO demonstram que um consumidor já processou a mensagem.
+   */
   async function enviar(envelope) {
     const aberto = await obterCanal();
     const conteudo = Buffer.from(JSON.stringify(envelope));
+    const exigirRota = EVENTOS_COM_ROTA_OBRIGATORIA.has(envelope.type);
+
     await new Promise((resolve, reject) => {
-      const limite = setTimeout(
-        () => reject(new Error(`o RabbitMQ não confirmou o evento em ${TEMPO_CONFIRMACAO_MS} ms`)),
+      let terminado = false;
+      let limite;
+      const limpar = () => {
+        clearTimeout(limite);
+        aberto.off('close', aoFechar);
+        aberto.off('error', aoErro);
+        if (exigirRota) aberto.off('return', aoDevolver);
+      };
+      const terminar = (erro) => {
+        if (terminado) return;
+        terminado = true;
+        limpar();
+        if (erro) reject(erro);
+        else resolve();
+      };
+      const aoFechar = () => terminar(new Error('Canal RabbitMQ fechado antes da confirmação do evento.'));
+      const aoErro = (erro) => terminar(erro);
+      const aoDevolver = (mensagem) => {
+        // Várias publicações podem partilhar o mesmo confirm channel.
+        if (mensagem?.properties?.messageId !== envelope.eventId) return;
+        terminar(new Error(`O evento ${envelope.type} não tem fila destinatária no RabbitMQ.`));
+      };
+
+      aberto.on('close', aoFechar);
+      aberto.on('error', aoErro);
+      if (exigirRota) aberto.on('return', aoDevolver);
+      limite = setTimeout(
+        () => terminar(new Error(`o RabbitMQ não confirmou o evento em ${TEMPO_CONFIRMACAO_MS} ms`)),
         TEMPO_CONFIRMACAO_MS,
       );
       limite.unref();
-      aberto.publish(
-        exchange,
-        envelope.type,
-        conteudo,
-        {
-          persistent: true,
-          contentType: 'application/json',
-          messageId: envelope.eventId,
-          type: envelope.type,
-          timestamp: Math.floor(Date.parse(envelope.occurredAt) / 1000),
-          ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
-        },
-        (erro) => {
-          clearTimeout(limite);
-          if (erro) reject(erro);
-          else resolve();
-        },
-      );
+
+      try {
+        aberto.publish(
+          exchange,
+          envelope.type,
+          conteudo,
+          {
+            persistent: true,
+            ...(exigirRota ? { mandatory: true } : {}),
+            contentType: 'application/json',
+            messageId: envelope.eventId,
+            type: envelope.type,
+            timestamp: Math.floor(Date.parse(envelope.occurredAt) / 1000),
+            ...(envelope.correlationId ? { correlationId: envelope.correlationId } : {}),
+          },
+          (erro) => terminar(erro ?? null),
+        );
+      } catch (erro) {
+        terminar(erro);
+      }
     });
   }
 
@@ -166,8 +206,11 @@ export function criarLigacaoRabbit({ url, logger, nomeLigacao, exchange = EXCHAN
     let envelope;
     try {
       envelope = JSON.parse(mensagem.content.toString('utf8'));
+      if (envelope === null || typeof envelope !== 'object' || Array.isArray(envelope)) {
+        throw new Error('Envelope de evento não é um objeto.');
+      }
     } catch {
-      logger.error({ fila, messageId: mensagem.properties.messageId }, 'mensagem que não é JSON: vai para a dead-letter queue');
+      logger.error({ fila, messageId: mensagem.properties.messageId }, 'envelope inválido: vai para a dead-letter queue');
       canalConsumo.nack(mensagem, false, false);
       return;
     }

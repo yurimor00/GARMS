@@ -59,6 +59,11 @@ jobs:
   api:
     name: API (pytest + Playwright)
     runs-on: ubuntu-latest
+    # Um job de API de cada vez, em todas as branches: as execuções partilham o bucket do Supabase e os utilizadores
+    # de teste, e a limpeza do fim (DELETE /photos) de uma apagava as fotos que outra ainda estava a usar.
+    concurrency:
+      group: testes-api-supabase
+      cancel-in-progress: false
     env:
       COMPOSE: docker compose --env-file ci.env -f deploy/docker-compose.yml
     steps:
